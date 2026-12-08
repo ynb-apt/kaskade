@@ -207,30 +207,32 @@ impl Selection {
     pub fn warnings(&self, stats: Option<&RelayStats>) -> Vec<String> {
         let mut w = Vec::new();
         if !self.entry.is_empty() {
-            w.push("Entry fest: ersetzt deine Guards, leichter zu fingerprinten".into());
+            w.push(t!("Entry fest: ersetzt deine Guards, leichter zu fingerprinten", "Fixed entry: replaces your guards, easier to fingerprint").into());
         }
         let same: Vec<String> =
             self.entry.iter().filter(|c| self.exit.contains(c)).map(|c| c.to_uppercase()).collect();
         if !same.is_empty() {
-            w.push(format!("Entry und Exit im selben Land ({})", same.join(", ")));
+            w.push(tf!("Entry und Exit im selben Land ({})", "Entry and exit in the same country ({})", same.join(", ")));
         }
         if let Some(st) = stats {
             // Große Relay-Länder zu sperren verkleinert die Auswahl, in der du dich versteckst.
             if !self.exclude.is_empty() {
                 let left = st.exit_share_without(&self.exclude);
                 if left < 0.5 {
-                    w.push(format!("Gesperrt: nur noch {:.0} % der Exit-Kapazität übrig", left * 100.0));
+                    let p = left * 100.0;
+                    w.push(tf!("Gesperrt: nur noch {p:.0} % der Exit-Kapazität übrig", "Blocked: only {p:.0}% of exit capacity left"));
                 }
             }
             for r in Role::ALL {
                 if let Some(n) = self.available(r, st) {
                     if n < MIN_RELAYS {
                         let what = match r {
-                            Role::Entry => "Guards",
-                            Role::Middle => "Relays",
-                            Role::Exit => "Exits",
+                            Role::Entry => t!("Guards", "guards"),
+                            Role::Middle => t!("Relays", "relays"),
+                            Role::Exit => t!("Exits", "exits"),
                         };
-                        w.push(format!("Nur {n} {what} für {} – evtl. kein Circuit", r.label()));
+                        let role = r.label();
+                        w.push(tf!("Nur {n} {what} für {role} – evtl. kein Circuit", "Only {n} {what} for {role} – maybe no circuit"));
                     }
                 }
             }

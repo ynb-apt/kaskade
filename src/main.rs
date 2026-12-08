@@ -1,3 +1,6 @@
+#[macro_use]
+mod i18n;
+
 mod app;
 mod appnet;
 mod bridges;
@@ -24,11 +27,12 @@ use ratatui::crossterm::event::{self, DisableMouseCapture, EnableMouseCapture, E
 use ratatui::crossterm::execute;
 
 use app::{App, MarkerStyle};
+use i18n::Lang;
 use relays::RelayStats;
 use tor::TorSettings;
 use worker::{Level, Worker};
 
-const HELP: &str = "\
+const HELP_DE: &str = "\
 kaskade – Tor mit frei wählbaren Entry-/Middle-/Exit-Ländern, optional hinter WireGuard-VPN
 
 Benutzung:  kaskade [Optionen]          (nur Tor)
@@ -45,6 +49,7 @@ Optionen:
   --http-port <port>         HTTP-Proxy (Standard: SOCKS-Port + 2, also 9252; abschaltbar mit o)
   --tor-browser <ordner>     Tor Browser hier statt an den üblichen Orten suchen
   --marker <stil>            Kartenstil: braille (Standard), halfblock, dot
+  --lang <de|en>             Sprache (Standard: Systemsprache; umschaltbar mit o)
   --allow-tor-without-vpn    Tor ohne VPN starten, obwohl VPN-Configs vorhanden sind
   -V, --version              Version anzeigen
   -h, --help                 Diese Hilfe
@@ -54,7 +59,37 @@ dagegen helfen Bridges, siehe o).
 In der TUI zeigt ? alle Tasten. Klick auf ein Land öffnet das Rollen-Menü,
 / sucht ein Land, p verwaltet Profile (gespeichert in ~/.config/kaskade/profiles.conf),
 o öffnet die Extras: Tor Browser, Programm über Tor, Geschwindigkeit, Länder sperren,
-Bridges, Auto-Neuverbinden, Routen-Timer, HTTP-Proxy.
+Bridges, Auto-Neuverbinden, Routen-Timer, HTTP-Proxy, Sprache.
+";
+
+const HELP_EN: &str = "\
+kaskade – Tor with selectable entry/middle/exit countries, optionally behind a WireGuard VPN
+
+Usage:  kaskade [options]          (Tor only)
+        sudo kaskade [options]     (with a VPN from ~/.config/kaskade/<provider>/*.conf,
+                                    the VPN applies to Tor only)
+
+Options:
+  -c, --connect              Connect right after starting
+  --profile <name|no>        Start and connect with this saved profile
+  --configs <dir>            WireGuard configs (default: ~/.config/kaskade)
+                             Layout: <dir>/mullvad/*.conf, <dir>/proton/*.conf
+  --socks-port <port>        Tor SOCKS port (default: 9250)
+  --control-port <port>      Tor control port (default: 9251)
+  --http-port <port>         HTTP proxy (default: SOCKS port + 2, i.e. 9252; can be turned off with o)
+  --tor-browser <dir>        Look for Tor Browser here instead of the usual places
+  --marker <style>           Map style: braille (default), halfblock, dot
+  --lang <de|en>             Language (default: system language; can be changed with o)
+  --allow-tor-without-vpn    Start Tor without a VPN even though VPN configs exist
+  -V, --version              Show the version
+  -h, --help                 This help
+
+Without VPN configs Tor connects directly (your ISP then sees that you use Tor;
+bridges help against that, see o).
+In the TUI, ? shows all keys. Clicking a country opens the role menu,
+/ searches for a country, p manages profiles (saved in ~/.config/kaskade/profiles.conf),
+o opens the extras: Tor Browser, run a program over Tor, speed test, block countries,
+bridges, auto-reconnect, route timer, HTTP proxy, language.
 ";
 
 struct Args {
@@ -83,10 +118,10 @@ fn parse_args() -> Result<Args, String> {
     };
     let mut it = env::args().skip(1);
     while let Some(arg) = it.next() {
-        let mut val = |name: &str| it.next().ok_or(format!("{name} braucht einen Wert"));
+        let mut val = |name: &str| it.next().ok_or(tf!("{name} braucht einen Wert", "{name} needs a value"));
         match arg.as_str() {
             "-h" | "--help" => {
-                print!("{HELP}");
+                print!("{}", t!(HELP_DE, HELP_EN));
                 std::process::exit(0);
             }
             "-V" | "--version" => {
@@ -94,25 +129,48 @@ fn parse_args() -> Result<Args, String> {
                 std::process::exit(0);
             }
             "--configs" => a.configs = Some(PathBuf::from(val("--configs")?)),
-            "--socks-port" => a.socks_port = val("--socks-port")?.parse().map_err(|_| "ungültiger Port")?,
-            "--control-port" => a.control_port = val("--control-port")?.parse().map_err(|_| "ungültiger Port")?,
+            "--socks-port" => a.socks_port = val("--socks-port")?.parse().map_err(|_| bad_port())?,
+            "--control-port" => a.control_port = val("--control-port")?.parse().map_err(|_| bad_port())?,
             "--marker" => {
                 let v = val("--marker")?;
-                a.marker = Some(MarkerStyle::parse(&v).ok_or(format!("unbekannter Stil {v} (braille, halfblock, dot)"))?);
+                let e = tf!("unbekannter Stil {v} (braille, halfblock, dot)", "unknown style {v} (braille, halfblock, dot)");
+                a.marker = Some(MarkerStyle::parse(&v).ok_or(e)?);
+            }
+            // Die Sprache gilt da schon (pick_lang), hier nur prüfen.
+            "--lang" => {
+                let v = val("--lang")?;
+                Lang::parse(&v).ok_or(tf!("unbekannte Sprache {v} (de, en)", "unknown language {v} (de, en)"))?;
             }
             "--allow-tor-without-vpn" => a.allow_tor_without_vpn = true,
             "-c" | "--connect" => a.connect = true,
             "--profile" | "--profil" => a.profile = Some(val("--profile")?),
-            "--http-port" => a.http_port = Some(val("--http-port")?.parse().map_err(|_| "ungültiger Port")?),
+            "--http-port" => a.http_port = Some(val("--http-port")?.parse().map_err(|_| bad_port())?),
             "--tor-browser" => a.tor_browser = Some(PathBuf::from(val("--tor-browser")?)),
-            other => return Err(format!("Unbekannte Option: {other} (--help)")),
+            other => return Err(tf!("Unbekannte Option: {other} (--help)", "Unknown option: {other} (--help)")),
         }
     }
     let ports = [a.socks_port, a.control_port, a.http_port.unwrap_or(a.socks_port.wrapping_add(2))];
     if ports[0] == ports[1] || ports[0] == ports[2] || ports[1] == ports[2] {
-        return Err(format!("SOCKS-, Control- und HTTP-Port müssen verschieden sein ({}, {}, {}).", ports[0], ports[1], ports[2]));
+        return Err(tf!(
+            "SOCKS-, Control- und HTTP-Port müssen verschieden sein ({}, {}, {}).",
+            "SOCKS, control and HTTP port must differ ({}, {}, {}).",
+            ports[0],
+            ports[1],
+            ports[2]
+        ));
     }
     Ok(a)
+}
+
+fn bad_port() -> String {
+    t!("ungültiger Port", "invalid port").to_string()
+}
+
+/// Sprache vor allem anderen, damit schon --help und Fehlermeldungen passen:
+/// `--lang`, sonst die gemerkte Wahl aus ui.toml, sonst die Systemsprache.
+fn pick_lang(args: &[String], saved: Option<Lang>) -> Lang {
+    let flag = args.iter().position(|a| a == "--lang").and_then(|i| args.get(i + 1)).and_then(|v| Lang::parse(v));
+    flag.or(saved).unwrap_or_else(|| Lang::from_env(|k| env::var(k).ok()))
 }
 
 /// Effektive UID aus /proc (spart eine libc-Abhängigkeit).
@@ -171,6 +229,10 @@ fn find_profile(list: &[store::Profile], want: &str) -> Option<usize> {
 }
 
 fn main() -> io::Result<()> {
+    let home = user_home();
+    let ui_path = home.join(".config/kaskade/ui.toml");
+    let state = fs::read_to_string(&ui_path).map(|t| store::parse_state(&t)).unwrap_or_default();
+    i18n::set(pick_lang(&env::args().collect::<Vec<_>>(), state.settings.lang));
     let args = match parse_args() {
         Ok(a) => a,
         Err(e) => {
@@ -194,9 +256,7 @@ fn main() -> io::Result<()> {
     };
     fs::create_dir_all(&run_dir)?;
 
-    let home = user_home();
     let owner = if is_root { sudo_ids } else { None };
-    let ui_path = home.join(".config/kaskade/ui.toml");
     let profiles_path = home.join(".config/kaskade/profiles.conf");
     let profiles = fs::read_to_string(&profiles_path).map(|t| store::parse_profiles(&t)).unwrap_or_default();
     // Unbekanntes Profil: noch vor der TUI abbrechen, mit der Liste der vorhandenen.
@@ -207,15 +267,21 @@ fn main() -> io::Result<()> {
             None => {
                 let names: Vec<String> = profiles.iter().enumerate().map(|(i, p)| format!("  {}  {}", i + 1, p.name)).collect();
                 if names.is_empty() {
-                    eprintln!("Profil „{want}“ gibt es nicht – noch keine Profile gespeichert (in kaskade: p).");
+                    eprintln!(
+                        "{}",
+                        tf!(
+                            "Profil „{want}“ gibt es nicht – noch keine Profile gespeichert (in kaskade: p).",
+                            "There is no profile “{want}” – no profiles saved yet (in kaskade: p)."
+                        )
+                    );
                 } else {
-                    eprintln!("Profil „{want}“ gibt es nicht. Vorhanden:\n{}", names.join("\n"));
+                    let list = names.join("\n");
+                    eprintln!("{}", tf!("Profil „{want}“ gibt es nicht. Vorhanden:\n{list}", "There is no profile “{want}”. Available:\n{list}"));
                 }
                 std::process::exit(2);
             }
         },
     };
-    let state = fs::read_to_string(&ui_path).map(|t| store::parse_state(&t)).unwrap_or_default();
     let cache_path = home.join(".cache/kaskade/relays.tsv");
     let config_dir = args.configs.clone().unwrap_or_else(|| home.join(".config/kaskade"));
     let (providers, configs, warnings) = vpn::discover(&config_dir);
@@ -277,7 +343,7 @@ fn main() -> io::Result<()> {
         restored.middle.clear();
     }
     let restored_note = (!restored.is_empty() && start_profile.is_none())
-        .then(|| format!("Letzte Auswahl: {} (a: alles automatisch).", worker::summary(&restored)));
+        .then(|| tf!("Letzte Auswahl: {} (a: alles automatisch).", "Last selection: {} (a: all automatic).", worker::summary(&restored)));
     if restored_note.is_some() {
         app.sel = restored;
     }
@@ -286,37 +352,65 @@ fn main() -> io::Result<()> {
     }
 
     match middle {
-        None => app.log(Level::Err, "tor nicht gefunden – sudo apt install tor"),
+        None => app.log(Level::Err, t!("tor nicht gefunden – sudo apt install tor", "tor not found – sudo apt install tor")),
         Some(false) => app.log(
             Level::Warn,
-            "Diese Tor-Version kennt MiddleNodes nicht – Middle-Rolle deaktiviert (ab Tor 0.4.3 verfügbar).",
+            t!(
+                "Diese Tor-Version kennt MiddleNodes nicht – Middle-Rolle deaktiviert (ab Tor 0.4.3 verfügbar).",
+                "This Tor version does not know MiddleNodes – middle role disabled (available from Tor 0.4.3)."
+            ),
         ),
         Some(true) => {}
     }
     if has_configs {
-        app.log(Level::Info, format!("{} VPN-Configs aus {}", app.configs.len(), config_dir.display()));
+        let (n, dir) = (app.configs.len(), config_dir.display());
+        app.log(Level::Info, tf!("{n} VPN-Configs aus {dir}", "{n} VPN configs from {dir}"));
         if args.allow_tor_without_vpn {
-            app.log(Level::Info, "--allow-tor-without-vpn: VPN bleibt aus, bis du einen Server wählst (v, s).");
+            app.log(
+                Level::Info,
+                t!(
+                    "--allow-tor-without-vpn: VPN bleibt aus, bis du einen Server wählst (v, s).",
+                    "--allow-tor-without-vpn: the VPN stays off until you pick a server (v, s)."
+                ),
+            );
         }
     } else {
-        app.log(Level::Info, "Kein VPN eingerichtet: Tor verbindet direkt über deinen ISP. [c] startet Tor.");
+        app.log(
+            Level::Info,
+            t!(
+                "Kein VPN eingerichtet: Tor verbindet direkt über deinen ISP. [c] startet Tor.",
+                "No VPN set up: Tor connects directly through your ISP. [c] starts Tor."
+            ),
+        );
     }
     for w in warnings {
         app.log(Level::Warn, w);
     }
     if is_root && sudo_ids.is_none() {
-        app.log(Level::Warn, "Direkt als root gestartet – Tor läuft dann ebenfalls als root. Besser: sudo kaskade.");
+        app.log(
+            Level::Warn,
+            t!(
+                "Direkt als root gestartet – Tor läuft dann ebenfalls als root. Besser: sudo kaskade.",
+                "Started directly as root – Tor then runs as root too. Better: sudo kaskade."
+            ),
+        );
     }
     if app.stats.is_some() {
-        app.log(Level::Info, "Relay-Länder aus dem Cache; frische Daten nach dem Tor-Start.");
+        app.log(Level::Info, t!("Relay-Länder aus dem Cache; frische Daten nach dem Tor-Start.", "Relay countries from the cache; fresh data once Tor has started."));
     }
     if let Some(n) = restored_note {
         app.log(Level::Info, n);
     }
     if app.profiles.is_empty() {
-        app.log(Level::Info, "Land anklicken oder / zum Suchen · c verbindet · ? zeigt alle Tasten.");
+        app.log(Level::Info, t!("Land anklicken oder / zum Suchen · c verbindet · ? zeigt alle Tasten.", "Click a country or / to search · c connects · ? shows all keys."));
     } else {
-        app.log(Level::Info, "Profile mit 1–9 laden · Land anklicken oder / zum Suchen · ? zeigt alle Tasten.");
+        app.log(
+            Level::Info,
+            t!(
+                "Profile mit 1–9 laden · Land anklicken oder / zum Suchen · ? zeigt alle Tasten.",
+                "Load profiles with 1–9 · click a country or / to search · ? shows all keys."
+            ),
+        );
     }
     match start_profile {
         Some(i) => app.apply_profile(i),
@@ -351,9 +445,9 @@ fn main() -> io::Result<()> {
 
     let _ = execute!(io::stdout(), DisableMouseCapture);
     ratatui::restore();
-    println!("kaskade: trenne Tor und VPN …");
+    println!("{}", t!("kaskade: trenne Tor und VPN …", "kaskade: disconnecting Tor and VPN …"));
     let _ = cmd_tx.send(worker::Cmd::Quit);
     let _ = worker.join();
-    println!("kaskade: fertig.");
+    println!("{}", t!("kaskade: fertig.", "kaskade: done."));
     res
 }

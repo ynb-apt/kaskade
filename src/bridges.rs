@@ -40,7 +40,7 @@ pub enum BridgeMode {
 impl BridgeMode {
     pub const ALL: [BridgeMode; 4] = [BridgeMode::Off, BridgeMode::Obfs4, BridgeMode::Snowflake, BridgeMode::Custom];
 
-    /// Wert in ui.toml.
+    /// Wert in ui.toml (in jeder Sprache gleich).
     pub fn key(self) -> &'static str {
         match self {
             BridgeMode::Off => "aus",
@@ -51,15 +51,29 @@ impl BridgeMode {
     }
 
     pub fn parse(s: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|m| m.key().eq_ignore_ascii_case(s.trim()))
+        match s.trim().to_ascii_lowercase().as_str() {
+            "off" => Some(BridgeMode::Off),
+            "custom" => Some(BridgeMode::Custom),
+            s => Self::ALL.into_iter().find(|m| m.key() == s),
+        }
+    }
+
+    /// Kurz für die Statuszeile.
+    pub fn short(self) -> &'static str {
+        match self {
+            BridgeMode::Off => t!("aus", "off"),
+            BridgeMode::Obfs4 => "obfs4",
+            BridgeMode::Snowflake => "snowflake",
+            BridgeMode::Custom => t!("eigene", "custom"),
+        }
     }
 
     pub fn label(self) -> &'static str {
         match self {
-            BridgeMode::Off => "aus",
-            BridgeMode::Obfs4 => "obfs4 (eingebaut)",
+            BridgeMode::Off => t!("aus", "off"),
+            BridgeMode::Obfs4 => t!("obfs4 (eingebaut)", "obfs4 (built in)"),
             BridgeMode::Snowflake => "Snowflake",
-            BridgeMode::Custom => "eigene (bridges.txt)",
+            BridgeMode::Custom => t!("eigene (bridges.txt)", "custom (bridges.txt)"),
         }
     }
 }
@@ -106,9 +120,13 @@ pub fn torrc(mode: BridgeMode, custom: Option<&str>, dirs: &[&str]) -> Result<Op
         BridgeMode::Custom => {
             let l = parse_lines(custom.unwrap_or(""));
             if l.is_empty() {
-                return Err("Eigene Bridges: ~/.config/kaskade/bridges.txt fehlt oder ist leer \
-                            (Bridges gibt es auf https://bridges.torproject.org)."
-                    .into());
+                return Err(t!(
+                    "Eigene Bridges: ~/.config/kaskade/bridges.txt fehlt oder ist leer \
+                     (Bridges gibt es auf https://bridges.torproject.org).",
+                    "Custom bridges: ~/.config/kaskade/bridges.txt is missing or empty \
+                     (get bridges at https://bridges.torproject.org)."
+                )
+                .into());
             }
             l
         }
@@ -117,10 +135,14 @@ pub fn torrc(mode: BridgeMode, custom: Option<&str>, dirs: &[&str]) -> Result<Op
     let mut by_bin: Vec<(PathBuf, Vec<String>)> = Vec::new();
     for t in lines.iter().filter_map(|l| transport_of(l)) {
         let Some((names, pkg)) = plugins(t) else {
-            return Err(format!("Unbekannter Bridge-Transport „{t}“ (geht: obfs4, snowflake, webtunnel, meek_lite)."));
+            return Err(tf!(
+                "Unbekannter Bridge-Transport „{t}“ (geht: obfs4, snowflake, webtunnel, meek_lite).",
+                "Unknown bridge transport “{t}” (supported: obfs4, snowflake, webtunnel, meek_lite)."
+            ));
         };
         let Some(bin) = find_in(dirs, names) else {
-            return Err(format!("{t}-Bridges brauchen {}: sudo apt install {pkg}", names.join(" oder ")));
+            let alt = names.join(t!(" oder ", " or "));
+            return Err(tf!("{t}-Bridges brauchen {alt}: sudo apt install {pkg}", "{t} bridges need {alt}: sudo apt install {pkg}"));
         };
         match by_bin.iter_mut().find(|(b, _)| *b == bin) {
             Some((_, ts)) if ts.iter().any(|x| x == t) => {}
@@ -200,5 +222,12 @@ mod tests {
         }
         assert_eq!(BridgeMode::parse("Snowflake"), Some(BridgeMode::Snowflake));
         assert_eq!(BridgeMode::parse("quatsch"), None);
+        // Englische Werte von Hand in ui.toml geschrieben.
+        assert_eq!(BridgeMode::parse("off"), Some(BridgeMode::Off));
+        assert_eq!(BridgeMode::parse("Custom"), Some(BridgeMode::Custom));
+        crate::i18n::set(crate::i18n::Lang::En);
+        assert_eq!(BridgeMode::Custom.label(), "custom (bridges.txt)");
+        assert_eq!(BridgeMode::Custom.key(), "eigene", "Dateiwert bleibt");
+        crate::i18n::set(crate::i18n::Lang::De);
     }
 }

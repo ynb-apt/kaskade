@@ -80,7 +80,13 @@ pub struct ExitCheck {
     pub error: Option<String>,
 }
 
-const NEED_ROOT: &str = "Für das VPN kaskade mit sudo starten – ohne VPN: kaskade --allow-tor-without-vpn";
+fn need_root() -> String {
+    t!(
+        "Für das VPN kaskade mit sudo starten – ohne VPN: kaskade --allow-tor-without-vpn",
+        "For the VPN, start kaskade with sudo – without VPN: kaskade --allow-tor-without-vpn"
+    )
+    .into()
+}
 
 /// Wie lange die Relay-Daten gelten, bevor sie neu geholt werden (Konsens ändert sich stündlich).
 const RELAY_REFRESH: Duration = Duration::from_secs(60 * 60);
@@ -162,11 +168,11 @@ impl Worker {
         // Reste eines abgestürzten Laufs (Namespace mit kas0) entfernen.
         if self.is_root && std::path::Path::new("/run/netns").join(vpn::NETNS).exists() {
             vpn::down(&self.run_dir);
-            log(Level::Info, "Reste eines früheren VPN-Laufs aufgeräumt.".into());
+            log(Level::Info, t!("Reste eines früheren VPN-Laufs aufgeräumt.", "Cleaned up leftovers of an earlier VPN run.").into());
         }
         if self.is_root && appnet::exists() {
             appnet::down(None);
-            log(Level::Info, "Reste eines früheren Programm-Netzes aufgeräumt.".into());
+            log(Level::Info, t!("Reste eines früheren Programm-Netzes aufgeräumt.", "Cleaned up leftovers of an earlier program network.").into());
         }
         loop {
             match rx.recv_timeout(Duration::from_millis(1000)) {
@@ -176,7 +182,14 @@ impl Worker {
                     if self.is_root && (st.app_net || appnet::exists()) {
                         appnet::down(None);
                         if !st.apps.is_empty() {
-                            log(Level::Info, "Programm-Netz entfernt – noch laufende Programme haben kein Netz mehr.".into());
+                            log(
+                                Level::Info,
+                                t!(
+                                    "Programm-Netz entfernt – noch laufende Programme haben kein Netz mehr.",
+                                    "Program network removed – programs still running have no network anymore."
+                                )
+                                .into(),
+                            );
                         }
                     }
                     return;
@@ -192,7 +205,14 @@ impl Worker {
             // Kill Switch: Tor sitzt im VPN-Namespace, ohne kas0 hat er dort keine Route mehr und
             // kommt gar nicht ins Netz. kaskade räumt dann auf und sagt Bescheid.
             if st.vpn.is_some() && !vpn::is_up() {
-                log(Level::Err, "VPN-Interface verschwunden – Tor war sofort vom Netz getrennt und wird gestoppt.".into());
+                log(
+                    Level::Err,
+                    t!(
+                        "VPN-Interface verschwunden – Tor war sofort vom Netz getrennt und wird gestoppt.",
+                        "VPN interface gone – Tor was cut off at once and is being stopped."
+                    )
+                    .into(),
+                );
                 st.vpn = None;
                 let _ = tx.send(Event::Vpn(None));
                 if let Some(t) = st.tor.take() {
@@ -210,17 +230,21 @@ impl Worker {
                 if stale && !st.vpn_stale {
                     log(
                         Level::Warn,
-                        "VPN-Server antwortet nicht mehr – Tor ist blockiert, bis er wieder antwortet. \
-                         Anderen Server: v, s, dann c."
-                            .into(),
+                        t!(
+                            "VPN-Server antwortet nicht mehr – Tor ist blockiert, bis er wieder antwortet. \
+                             Anderen Server: v, s, dann c.",
+                            "VPN server stopped answering – Tor is blocked until it answers again. \
+                             Other server: v, s, then c."
+                        )
+                        .into(),
                     );
                 } else if !stale && st.vpn_stale {
-                    log(Level::Ok, "VPN-Server antwortet wieder.".into());
+                    log(Level::Ok, t!("VPN-Server antwortet wieder.", "VPN server answers again.").into());
                 }
                 st.vpn_stale = stale;
                 // Mit Auto-Neuverbinden: VPN und Tor neu aufbauen (hilft z. B. nach Standby/WLAN-Wechsel).
                 if stale && st.settings.auto_reconnect && st.want.is_some() {
-                    log(Level::Info, "Baue VPN und Tor neu auf …".into());
+                    log(Level::Info, t!("Baue VPN und Tor neu auf …", "Rebuilding VPN and Tor …").into());
                     self.stop_tor(&mut st, &tx);
                     st.vpn = None;
                     vpn::down(&self.run_dir);
@@ -236,7 +260,8 @@ impl Worker {
                 let _ = tx.send(Event::Reconnect(None));
                 if let Some((vpn, direct)) = st.want.clone() {
                     let sel = st.sel.clone();
-                    log(Level::Info, format!("Automatisch neu verbinden (Versuch {}) …", st.attempts));
+                    let n = st.attempts;
+                    log(Level::Info, tf!("Automatisch neu verbinden (Versuch {n}) …", "Reconnecting automatically (attempt {n}) …"));
                     let _ = tx.send(Event::Busy(true));
                     self.handle(Cmd::Connect { vpn, sel, direct }, &mut st, &tx);
                     let _ = tx.send(Event::Busy(false));
@@ -260,7 +285,8 @@ impl Worker {
                                     Some(at) if Instant::now() >= at => {
                                         st.rotate_at = Some(Instant::now() + every);
                                         if t.new_identity().is_ok() {
-                                            log(Level::Ok, format!("Neue Route (Timer, alle {} Min.)", st.settings.rotate_min));
+                                            let m = st.settings.rotate_min;
+                                            log(Level::Ok, tf!("Neue Route (Timer, alle {m} Min.)", "New route (timer, every {m} min)"));
                                             st.verify_at = Some(Instant::now() + VERIFY_DELAY);
                                         }
                                     }
@@ -291,7 +317,7 @@ impl Worker {
                         }
                     }
                     Err(e) => {
-                        log(Level::Err, format!("Tor reagiert nicht mehr: {e}"));
+                        log(Level::Err, tf!("Tor reagiert nicht mehr: {e}", "Tor stopped responding: {e}"));
                         self.stop_tor(&mut st, &tx);
                         self.schedule_reconnect(&mut st, &tx);
                     }
@@ -308,8 +334,9 @@ impl Worker {
                 *index = relays::index(&rel);
                 let _ = tx.send(Event::Log(
                     Level::Ok,
-                    format!(
+                    tf!(
                         "Relay-Daten: {} Relays in {} Ländern ({} ms)",
+                        "Relay data: {} relays in {} countries ({} ms)",
                         stats.total,
                         stats.by_cc.len(),
                         started.elapsed().as_millis()
@@ -317,13 +344,13 @@ impl Worker {
                 ));
                 if let Some((path, owner)) = &self.relay_cache {
                     if let Err(e) = crate::write_user_file(path, &stats.to_tsv(), *owner) {
-                        let _ = tx.send(Event::Log(Level::Warn, format!("Relay-Cache: {e}")));
+                        let _ = tx.send(Event::Log(Level::Warn, tf!("Relay-Cache: {e}", "Relay cache: {e}")));
                     }
                 }
                 let _ = tx.send(Event::Relays(stats));
             }
             Err(e) => {
-                let _ = tx.send(Event::Log(Level::Warn, format!("Relay-Daten nicht lesbar: {e}")));
+                let _ = tx.send(Event::Log(Level::Warn, tf!("Relay-Daten nicht lesbar: {e}", "Cannot read relay data: {e}")));
             }
         }
     }
@@ -348,7 +375,7 @@ impl Worker {
                 if vpn_changed {
                     // Reihenfolge: erst Tor runter, dann VPN wechseln, dann Tor wieder hoch.
                     if let Some(t) = st.tor.take() {
-                        log(Level::Info, "Tor wird für den VPN-Wechsel gestoppt …".into());
+                        log(Level::Info, t!("Tor wird für den VPN-Wechsel gestoppt …", "Stopping Tor to switch the VPN …").into());
                         t.stop();
                         let _ = tx.send(Event::Tor(None));
                         let _ = tx.send(Event::Circuit(vec![]));
@@ -356,10 +383,11 @@ impl Worker {
                     match &want_vpn {
                         Some(cfg) => {
                             if !self.is_root {
-                                log(Level::Err, NEED_ROOT.into());
+                                log(Level::Err, need_root());
                                 return;
                             }
-                            log(Level::Info, format!("VPN: verbinde {} / {} …", cfg.provider, cfg.name));
+                            let (p, n) = (&cfg.provider, &cfg.name);
+                            log(Level::Info, tf!("VPN: verbinde {p} / {n} …", "VPN: connecting {p} / {n} …"));
                             match vpn::up(cfg, &self.run_dir) {
                                 Ok(notes) => {
                                     for n in notes {
@@ -377,7 +405,8 @@ impl Worker {
                             st.vpn_checked = Instant::now();
                             st.vpn_stale = false;
                             let _ = tx.send(Event::Vpn(st.vpn.clone()));
-                            log(Level::Ok, format!("VPN steht ({}, nur für Tor).", vpn::IFACE));
+                            let i = vpn::IFACE;
+                            log(Level::Ok, tf!("VPN steht ({i}, nur für Tor).", "VPN is up ({i}, for Tor only)."));
                         }
                         None => {
                             if st.vpn.take().is_some() {
@@ -389,8 +418,16 @@ impl Worker {
                 }
 
                 if st.vpn.is_none() && self.vpn_required() && !direct {
-                    let why = if self.is_root { "Kein VPN gewählt – mit s einen Server oder „ohne VPN“ wählen." } else { NEED_ROOT };
-                    log(Level::Warn, why.into());
+                    let why = if self.is_root {
+                        t!(
+                            "Kein VPN gewählt – mit s einen Server oder „ohne VPN“ wählen.",
+                            "No VPN chosen – use s to pick a server or “no VPN”."
+                        )
+                        .into()
+                    } else {
+                        need_root()
+                    };
+                    log(Level::Warn, why);
                     return;
                 }
 
@@ -404,7 +441,11 @@ impl Worker {
                         if st.vpn.is_none() && st.settings.bridges == BridgeMode::Off {
                             log(
                                 Level::Warn,
-                                "Ohne VPN: Tor verbindet direkt. Dein ISP sieht, dass du Tor nutzt.".into(),
+                                t!(
+                                    "Ohne VPN: Tor verbindet direkt. Dein ISP sieht, dass du Tor nutzt.",
+                                    "No VPN: Tor connects directly. Your ISP sees that you use Tor."
+                                )
+                                .into(),
                             );
                         }
                         self.start_tor(st, &sel, tx);
@@ -417,22 +458,26 @@ impl Worker {
                 if old.rotate_min != st.settings.rotate_min {
                     st.rotate_at = None;
                     match st.settings.rotate_min {
-                        0 => log(Level::Info, "Routen-Timer aus.".into()),
-                        n => log(Level::Info, format!("Neue Route alle {n} Min.")),
+                        0 => log(Level::Info, t!("Routen-Timer aus.", "Route timer off.").into()),
+                        n => log(Level::Info, tf!("Neue Route alle {n} Min.", "New route every {n} min.")),
                     }
                 }
                 if old.auto_reconnect != st.settings.auto_reconnect {
                     if !st.settings.auto_reconnect && st.reconnect_at.take().is_some() {
                         let _ = tx.send(Event::Reconnect(None));
                     }
-                    log(Level::Info, format!("Auto-Neuverbinden {}.", if st.settings.auto_reconnect { "an" } else { "aus" }));
+                    let msg = match st.settings.auto_reconnect {
+                        true => t!("Auto-Neuverbinden an.", "Auto-reconnect on."),
+                        false => t!("Auto-Neuverbinden aus.", "Auto-reconnect off."),
+                    };
+                    log(Level::Info, msg.into());
                 }
                 // Bridges und HTTP-Proxy brauchen einen Neustart von Tor.
                 if st.tor.is_some() && (old.bridges != st.settings.bridges || old.http_proxy != st.settings.http_proxy) {
                     match self.start_opts(&st.settings) {
                         Ok(o) if o == st.tor_opts => {}
                         Ok(_) => {
-                            log(Level::Info, "Tor startet mit den neuen Einstellungen neu …".into());
+                            log(Level::Info, t!("Tor startet mit den neuen Einstellungen neu …", "Restarting Tor with the new settings …").into());
                             self.stop_tor(st, tx);
                             let sel = st.sel.clone();
                             self.start_tor(st, &sel, tx);
@@ -443,7 +488,7 @@ impl Worker {
             }
             Cmd::SpeedTest => match st.tor.as_mut().map(|t| t.bootstrap()) {
                 Some(Ok(100)) => {
-                    log(Level::Info, "Geschwindigkeitstest über die aktuelle Route (ca. 10 s) …".into());
+                    log(Level::Info, t!("Geschwindigkeitstest über die aktuelle Route (ca. 10 s) …", "Speed test over the current route (about 10 s) …").into());
                     let tx = tx.clone();
                     let socks = self.tor.socks_port;
                     std::thread::spawn(move || {
@@ -451,7 +496,7 @@ impl Worker {
                     });
                 }
                 _ => {
-                    let _ = tx.send(Event::Speed(Err("Tor ist noch nicht verbunden.".into())));
+                    let _ = tx.send(Event::Speed(Err(t!("Tor ist noch nicht verbunden.", "Tor is not connected yet.").into())));
                 }
             },
             Cmd::TorBrowser => self.tor_browser(st, tx),
@@ -469,20 +514,20 @@ impl Worker {
                 st.attempts = 0;
                 if st.reconnect_at.take().is_some() {
                     let _ = tx.send(Event::Reconnect(None));
-                    log(Level::Info, "Automatisches Neuverbinden abgebrochen.".into());
+                    log(Level::Info, t!("Automatisches Neuverbinden abgebrochen.", "Automatic reconnect cancelled.").into());
                 }
                 self.teardown(st, tx)
             }
             Cmd::NewIdentity => match st.tor.as_mut() {
                 Some(t) => match t.new_identity() {
                     Ok(_) => {
-                        log(Level::Ok, "Neue Tor-Route angefordert.".into());
+                        log(Level::Ok, t!("Neue Tor-Route angefordert.", "New Tor route requested.").into());
                         st.verify_at = Some(Instant::now() + VERIFY_DELAY);
                         st.rotate_at = None;
                     }
                     Err(e) => log(Level::Err, e),
                 },
-                None => log(Level::Warn, "Tor läuft nicht.".into()),
+                None => log(Level::Warn, t!("Tor läuft nicht.", "Tor is not running.").into()),
             },
             Cmd::CheckIp => {
                 self.spawn_net_ip(tx);
@@ -514,21 +559,30 @@ impl Worker {
         };
         let via = match st.settings.bridges {
             BridgeMode::Off => String::new(),
-            b => format!(", Bridges: {}", b.label()),
+            b => tf!(", Bridges: {}", ", bridges: {}", b.label()),
         };
-        log(Level::Info, format!("Tor startet ({}{via}) …", summary(sel)));
+        let s = summary(sel);
+        log(Level::Info, tf!("Tor startet ({s}{via}) …", "Starting Tor ({s}{via}) …"));
         if opts.bridges.is_some() && !sel.entry.is_empty() {
-            log(Level::Warn, "Mit Bridges ist die Bridge der Einstieg – die Entry-Länder gelten nicht.".into());
+            log(
+                Level::Warn,
+                t!(
+                    "Mit Bridges ist die Bridge der Einstieg – die Entry-Länder gelten nicht.",
+                    "With bridges, the bridge is the entry – the entry countries do not apply."
+                )
+                .into(),
+            );
         }
         let netns = st.vpn.as_ref().map(|_| vpn::NETNS);
         match TorInstance::start(&self.tor, sel, netns, &opts) {
             Ok(t) => {
-                let wo = if netns.is_some() { " im VPN-Namespace" } else { "" };
+                let wo = if netns.is_some() { t!(" im VPN-Namespace", " in the VPN namespace") } else { "" };
                 let http = match (&t.http_error, opts.http_port) {
-                    (None, Some(p)) => format!(", HTTP-Proxy auf 127.0.0.1:{p}"),
+                    (None, Some(p)) => tf!(", HTTP-Proxy auf 127.0.0.1:{p}", ", HTTP proxy on 127.0.0.1:{p}"),
                     _ => String::new(),
                 };
-                log(Level::Ok, format!("Tor läuft{wo}, SOCKS5 auf 127.0.0.1:{}{http}", self.tor.socks_port));
+                let port = self.tor.socks_port;
+                log(Level::Ok, tf!("Tor läuft{wo}, SOCKS5 auf 127.0.0.1:{port}{http}", "Tor is running{wo}, SOCKS5 on 127.0.0.1:{port}{http}"));
                 if let Some(e) = &t.http_error {
                     log(Level::Warn, e.clone());
                 }
@@ -540,7 +594,7 @@ impl Worker {
                 if st.app_net {
                     st.app_net = false;
                     if let Err(e) = self.attach_apps(st) {
-                        log(Level::Err, format!("Programm-Netz: {e}"));
+                        log(Level::Err, tf!("Programm-Netz: {e}", "Program network: {e}"));
                     }
                 }
                 true
@@ -570,12 +624,15 @@ impl Worker {
         let at = Instant::now() + Duration::from_secs(wait);
         st.reconnect_at = Some(at);
         let _ = tx.send(Event::Reconnect(Some(at)));
-        let _ = tx.send(Event::Log(Level::Info, format!("Verbinde in {wait} s neu (Auto-Neuverbinden; d bricht ab).")));
+        let _ = tx.send(Event::Log(
+            Level::Info,
+            tf!("Verbinde in {wait} s neu (Auto-Neuverbinden; d bricht ab).", "Reconnecting in {wait} s (auto-reconnect; d cancels)."),
+        ));
     }
 
     /// Verbindet den App-Namespace mit Tor und öffnet TransPort/DNSPort.
     fn attach_apps(&self, st: &mut State) -> Result<(), String> {
-        let Some(t) = st.tor.as_mut() else { return Err("Tor läuft nicht.".into()) };
+        let Some(t) = st.tor.as_mut() else { return Err(t!("Tor läuft nicht.", "Tor is not running.").into()) };
         let tor_ns = st.vpn.as_ref().map(|_| vpn::NETNS);
         appnet::attach(tor_ns)?;
         t.set_trans(Some(appnet::TOR_IP))?;
@@ -588,19 +645,26 @@ impl Worker {
             let _ = tx.send(Event::Log(l, m));
         };
         if !self.is_root {
-            log(Level::Err, "„Programm über Tor“ braucht einen eigenen Netz-Namespace: kaskade mit sudo starten.".into());
+            log(Level::Err, crate::app::need_sudo_for_apps().into());
             return;
         }
         if st.tor.is_none() {
-            log(Level::Warn, "Erst verbinden (c), dann das Programm starten.".into());
+            log(Level::Warn, t!("Erst verbinden (c), dann das Programm starten.", "Connect first (c), then start the program.").into());
             return;
         }
         if !st.app_net {
             if let Err(e) = self.attach_apps(st) {
-                log(Level::Err, format!("Programm-Netz: {e}"));
+                log(Level::Err, tf!("Programm-Netz: {e}", "Program network: {e}"));
                 return;
             }
-            log(Level::Ok, "Programm-Netz steht: TCP und DNS nur über Tor, alles andere gesperrt.".into());
+            log(
+                Level::Ok,
+                t!(
+                    "Programm-Netz steht: TCP und DNS nur über Tor, alles andere gesperrt.",
+                    "Program network is up: TCP and DNS only over Tor, everything else blocked."
+                )
+                .into(),
+            );
         }
         let out = self.run_dir.join("apps.log");
         match appnet::launch(cmdline, self.user, &self.home, &out) {
@@ -609,12 +673,17 @@ impl Worker {
                     .first()
                     .map(|p| p.rsplit('/').next().unwrap_or(p).to_string())
                     .unwrap_or_default();
-                log(Level::Ok, format!("„{name}“ läuft über Tor (PID {}). Ausgaben: {}", child.id(), out.display()));
+                let (pid, path) = (child.id(), out.display());
+                log(Level::Ok, tf!("„{name}“ läuft über Tor (PID {pid}). Ausgaben: {path}", "“{name}” runs over Tor (PID {pid}). Output: {path}"));
                 log(
                     Level::Info,
-                    "Läuft das Programm schon außerhalb, kann es sich dort öffnen – ohne Tor. Vorher schließen \
-                     oder ein eigenes Profil nehmen (firefox -P tor)."
-                        .into(),
+                    t!(
+                        "Läuft das Programm schon außerhalb, kann es sich dort öffnen – ohne Tor. Vorher schließen \
+                         oder ein eigenes Profil nehmen (firefox -P tor).",
+                        "If the program is already running outside, it may open there – without Tor. Close it \
+                         first or use a separate profile (firefox -P tor)."
+                    )
+                    .into(),
                 );
                 st.apps.push((name, child));
                 let _ = tx.send(Event::Apps(st.apps.iter().map(|a| a.0.clone()).collect()));
@@ -630,10 +699,10 @@ impl Worker {
             Ok(Some(status)) => {
                 let how = match status.code() {
                     Some(0) => String::new(),
-                    Some(c) => format!(" (Code {c})"),
-                    None => " (Signal)".into(),
+                    Some(c) => tf!(" (Code {c})", " (code {c})"),
+                    None => t!(" (Signal)", " (signal)").into(),
                 };
-                let _ = tx.send(Event::Log(Level::Info, format!("„{name}“ beendet{how}.")));
+                let _ = tx.send(Event::Log(Level::Info, tf!("„{name}“ beendet{how}.", "“{name}” exited{how}.")));
                 false
             }
             Ok(None) => true,
@@ -649,15 +718,19 @@ impl Worker {
             let _ = tx.send(Event::Log(l, m));
         };
         if st.tor.is_none() {
-            log(Level::Warn, "Erst verbinden (c), dann den Tor Browser starten.".into());
+            log(Level::Warn, t!("Erst verbinden (c), dann den Tor Browser starten.", "Connect first (c), then start Tor Browser.").into());
             return;
         }
         let Some(script) = browser::find(&self.home, self.tor_browser.as_deref()) else {
             log(
                 Level::Warn,
-                "Tor Browser nicht gefunden. Einrichten: sudo apt install torbrowser-launcher, einmal \
-                 torbrowser-launcher starten – oder den Ordner mit --tor-browser angeben."
-                    .into(),
+                t!(
+                    "Tor Browser nicht gefunden. Einrichten: sudo apt install torbrowser-launcher, einmal \
+                     torbrowser-launcher starten – oder den Ordner mit --tor-browser angeben.",
+                    "Tor Browser not found. Set it up: sudo apt install torbrowser-launcher, run \
+                     torbrowser-launcher once – or give the folder with --tor-browser."
+                )
+                .into(),
             );
             return;
         };
@@ -671,7 +744,10 @@ impl Worker {
             home: &self.home,
         };
         match browser::launch(&l) {
-            Ok(()) => log(Level::Ok, format!("Tor Browser startet über kaskades Tor ({}).", script.display())),
+            Ok(()) => {
+                let p = script.display();
+                log(Level::Ok, tf!("Tor Browser startet über kaskades Tor ({p}).", "Tor Browser is starting over kaskade's Tor ({p})."))
+            }
             Err(e) => log(Level::Err, e),
         }
     }
@@ -681,7 +757,7 @@ impl Worker {
             Ok(closed) => {
                 let _ = tx.send(Event::Log(
                     Level::Ok,
-                    format!("Tor-Rollen → {} ({closed} alte Circuits geschlossen)", summary(sel)),
+                    tf!("Tor-Rollen → {} ({closed} alte Circuits geschlossen)", "Tor roles → {} ({closed} old circuits closed)", summary(sel)),
                 ));
                 let _ = tx.send(Event::Circuit(vec![]));
                 true
@@ -724,7 +800,7 @@ impl Worker {
                     let extra = if mv { " · Mullvad" } else { "" };
                     Event::Ip { text: format!("{ip} ({country}{extra})"), ok: true }
                 }
-                Err(e) => Event::Ip { text: format!("Fehler: {e}"), ok: false },
+                Err(e) => Event::Ip { text: tf!("Fehler: {e}", "Error: {e}"), ok: false },
             };
             let _ = tx.send(ev);
         });
@@ -733,11 +809,11 @@ impl Worker {
     fn teardown(&self, st: &mut State, tx: &Sender<Event>) {
         if let Some(t) = st.tor.take() {
             t.stop();
-            let _ = tx.send(Event::Log(Level::Info, "Tor gestoppt.".into()));
+            let _ = tx.send(Event::Log(Level::Info, t!("Tor gestoppt.", "Tor stopped.").into()));
         }
         if st.vpn.take().is_some() {
             vpn::down(&self.run_dir);
-            let _ = tx.send(Event::Log(Level::Info, "VPN getrennt.".into()));
+            let _ = tx.send(Event::Log(Level::Info, t!("VPN getrennt.", "VPN disconnected.").into()));
         }
         let _ = tx.send(Event::Tor(None));
         let _ = tx.send(Event::Vpn(None));
@@ -818,7 +894,7 @@ pub fn speed_test(socks: u16) -> Result<Speed, String> {
         }
         let secs = t0.elapsed().as_secs_f64().max(0.001);
         if bytes < 64 * 1024 {
-            last = "zu wenig Daten erhalten".into();
+            last = t!("zu wenig Daten erhalten", "received too little data").into();
             continue;
         }
         return Ok(Speed { mbit: bytes as f64 * 8.0 / secs / 1e6, ttfb_ms: ttfb.as_millis() as u64, bytes });
@@ -826,7 +902,7 @@ pub fn speed_test(socks: u16) -> Result<Speed, String> {
     Err(last)
 }
 
-/// Kurzform für das Log: "Entry DE · Exit DE,NL" bzw. "alles automatisch".
+/// Kurzform für das Log: "Entry DE · Exit DE,NL" bzw. "alles automatisch" / "all automatic".
 pub fn summary(sel: &Selection) -> String {
     let parts: Vec<String> = Role::ALL
         .into_iter()
@@ -837,12 +913,12 @@ pub fn summary(sel: &Selection) -> String {
     if !sel.exclude.is_empty() {
         let list = sel.exclude.iter().map(|c| c.to_uppercase()).collect::<Vec<_>>().join(",");
         parts.push(match sel.preset_name() {
-            Some(name) => format!("ohne {name}"),
-            None => format!("nie {list}"),
+            Some(name) => tf!("ohne {name}", "no {name}"),
+            None => tf!("nie {list}", "never {list}"),
         });
     }
     if parts.is_empty() {
-        "alles automatisch".into()
+        t!("alles automatisch", "all automatic").into()
     } else {
         parts.join(" · ")
     }

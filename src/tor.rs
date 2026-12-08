@@ -70,7 +70,7 @@ pub fn supports_option(name: &str) -> Option<bool> {
 /// (damit ein Hintergrund-Thread den Worker nicht blockiert).
 pub fn geoip_lookup(control_port: u16, cookie: &Path, ip: &str) -> Result<Option<&'static str>, String> {
     if ip.is_empty() || !ip.chars().all(|c| c.is_ascii_hexdigit() || c == '.' || c == ':') {
-        return Err(format!("ungültige IP: {ip}"));
+        return Err(tf!("ungültige IP: {ip}", "invalid IP: {ip}"));
     }
     let mut c = Control::connect(control_port, cookie)?;
     let mut cc = None;
@@ -113,7 +113,7 @@ impl TorInstance {
                 for (port, name) in [(s.socks_port, SOCKS_SOCK), (s.control_port, CONTROL_SOCK)] {
                     let sock = s.data_dir.join(name);
                     let _ = fs::remove_file(&sock);
-                    fwd.push(Forward::unix(port, sock).map_err(|e| format!("127.0.0.1:{port}: {e} (Port belegt?)"))?);
+                    fwd.push(Forward::unix(port, sock).map_err(|e| tf!("127.0.0.1:{port}: {e} (Port belegt?)", "127.0.0.1:{port}: {e} (port in use?)"))?);
                 }
                 // `ip netns exec` und `setpriv` ersetzen sich per exec durch tor: Die PID ist Tors.
                 let mut c = crate::vpn::sys("ip");
@@ -139,7 +139,7 @@ impl TorInstance {
             Ok((a, b)) => cmd.stdout(a).stderr(b),
             Err(_) => cmd.stdout(Stdio::null()).stderr(Stdio::null()),
         };
-        let mut child = cmd.spawn().map_err(|e| format!("tor starten: {e} (ist tor installiert?)"))?;
+        let mut child = cmd.spawn().map_err(|e| tf!("tor starten: {e} (ist tor installiert?)", "starting tor: {e} (is tor installed?)"))?;
 
         // Warten bis der Control-Port lauscht und das Cookie existiert.
         let cookie_path = Self::cookie_path(s);
@@ -147,10 +147,11 @@ impl TorInstance {
         let ctl = loop {
             if let Ok(Some(status)) = child.try_wait() {
                 let why = last_problem(&[out_path.as_path(), &s.data_dir.join("notice.log")])
-                    .unwrap_or_else(|| "Port belegt?".into());
-                return Err(format!(
-                    "tor beendet sich sofort ({status}): {why} – `tor -f {}` manuell testen.",
-                    torrc_path.display()
+                    .unwrap_or_else(|| t!("Port belegt?", "port in use?").into());
+                let p = torrc_path.display();
+                return Err(tf!(
+                    "tor beendet sich sofort ({status}): {why} – `tor -f {p}` manuell testen.",
+                    "tor exits right away ({status}): {why} – try `tor -f {p}` by hand."
                 ));
             }
             if cookie_path.exists() {
@@ -160,7 +161,7 @@ impl TorInstance {
             }
             if Instant::now() > deadline {
                 let _ = child.kill();
-                return Err("Timeout beim Verbinden mit dem Tor-Control-Port".into());
+                return Err(t!("Timeout beim Verbinden mit dem Tor-Control-Port", "Timeout connecting to Tor's control port").into());
             }
             std::thread::sleep(Duration::from_millis(200));
         };
@@ -172,7 +173,7 @@ impl TorInstance {
             };
             match Forward::http(port, up) {
                 Ok(f) => fwd.push(f),
-                Err(e) => http_error = Some(format!("HTTP-Proxy 127.0.0.1:{port}: {e} (Port belegt?)")),
+                Err(e) => http_error = Some(tf!("HTTP-Proxy 127.0.0.1:{port}: {e} (Port belegt?)", "HTTP proxy 127.0.0.1:{port}: {e} (port in use?)")),
             }
         }
         Ok(Self { child, ctl, middle_supported: s.middle_supported, bridges: opts.bridges.is_some(), _fwd: fwd, http_error })
@@ -235,7 +236,7 @@ impl TorInstance {
         self.ctl.command_with("GETINFO ns/all", |l| p.feed(l))?;
         let mut relays = p.relays;
         if relays.is_empty() {
-            return Err("Konsens leer (Tor noch nicht fertig?)".into());
+            return Err(t!("Konsens leer (Tor noch nicht fertig?)", "Consensus empty (Tor not ready yet?)").into());
         }
 
         // Jede IP nur einmal fragen, 1000 pro Befehl.
@@ -419,7 +420,7 @@ impl Control {
         stream.set_read_timeout(Some(Duration::from_secs(10))).ok();
         let writer = stream.try_clone().map_err(|e| e.to_string())?;
         let mut c = Self { reader: BufReader::with_capacity(64 * 1024, stream), writer };
-        let cookie = fs::read(cookie).map_err(|e| format!("Cookie lesen: {e}"))?;
+        let cookie = fs::read(cookie).map_err(|e| tf!("Cookie lesen: {e}", "Reading cookie: {e}"))?;
         let hex = cookie.iter().fold(String::with_capacity(cookie.len() * 2), |mut s, b| {
             use std::fmt::Write as _;
             let _ = write!(s, "{b:02X}");
@@ -446,7 +447,7 @@ impl Control {
     fn command_with(&mut self, cmd: &str, f: impl FnMut(&str)) -> Result<(), String> {
         self.writer
             .write_all(format!("{cmd}\r\n").as_bytes())
-            .map_err(|e| format!("Control-Port: {e}"))?;
+            .map_err(|e| tf!("Control-Port: {e}", "Control port: {e}"))?;
         read_reply(&mut self.reader, f)
     }
 }
@@ -468,9 +469,9 @@ fn read_reply(r: &mut impl BufRead, mut f: impl FnMut(&str)) -> Result<(), Strin
     let mut in_data = false;
     loop {
         buf.clear();
-        let n = r.read_line(&mut buf).map_err(|e| format!("Control-Port: {e}"))?;
+        let n = r.read_line(&mut buf).map_err(|e| tf!("Control-Port: {e}", "Control port: {e}"))?;
         if n == 0 {
-            return Err("Control-Port geschlossen".into());
+            return Err(t!("Control-Port geschlossen", "Control port closed").into());
         }
         let line = buf.trim_end_matches(['\r', '\n']);
         if in_data {

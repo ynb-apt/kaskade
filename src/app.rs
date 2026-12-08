@@ -10,6 +10,7 @@ use ratatui::symbols::Marker;
 
 use crate::bridges::BridgeMode;
 use crate::countries::{self, FALLBACK_RELAY_COUNTRIES};
+use crate::i18n::{self, decimal};
 use crate::relays::{self, Counts, RelayStats};
 use crate::selection::{Role, Selection, PRESETS};
 use crate::store::{self, LayoutPrefs, Profile, Settings, VpnChoice, ROTATE_STEPS};
@@ -112,10 +113,11 @@ pub enum Extra {
     AutoReconnect,
     Rotate,
     HttpProxy,
+    Language,
 }
 
 impl Extra {
-    pub const ALL: [Extra; 8] = [
+    pub const ALL: [Extra; 9] = [
         Extra::TorBrowser,
         Extra::LaunchApp,
         Extra::SpeedTest,
@@ -124,6 +126,7 @@ impl Extra {
         Extra::AutoReconnect,
         Extra::Rotate,
         Extra::HttpProxy,
+        Extra::Language,
     ];
 
     /// Einstellung (‹ Wert ›) oder Knopf, der etwas startet.
@@ -139,6 +142,8 @@ pub struct ExtraRow {
     pub label: String,
     /// Wert einer Einstellung, oder die Taste eines Knopfs.
     pub value: String,
+    /// Einstellung ist eingeschaltet (Wert grün statt grau).
+    pub on: bool,
     /// Kurze Erklärung unter der Liste, wenn die Zeile gewählt ist.
     pub note: String,
 }
@@ -272,7 +277,15 @@ impl Traffic {
     }
 }
 
-/// „12,4 MB“ – deutsche Schreibweise, Zehnerpotenzen.
+/// Meldung, wenn „Programm über Tor“ ohne sudo gewählt wird (TUI und Worker).
+pub fn need_sudo_for_apps() -> &'static str {
+    t!(
+        "„Programm über Tor“ braucht einen eigenen Netz-Namespace: kaskade mit sudo starten.",
+        "“Run a program over Tor” needs its own network namespace: start kaskade with sudo."
+    )
+}
+
+/// „12,4 MB“ (deutsch) bzw. „12.4 MB“ (englisch), Zehnerpotenzen.
 pub fn human_bytes(b: f64) -> String {
     let (v, unit) = match b {
         b if b < 1e3 => return format!("{b:.0} B"),
@@ -280,25 +293,26 @@ pub fn human_bytes(b: f64) -> String {
         b if b < 1e9 => (b / 1e6, "MB"),
         b => (b / 1e9, "GB"),
     };
-    let s = if v < 10.0 { format!("{v:.1}") } else { format!("{v:.0}") };
-    format!("{} {unit}", s.replace('.', ","))
+    let s = decimal(v, if v < 10.0 { 1 } else { 0 });
+    format!("{s} {unit}")
 }
 
-/// „0:12:34“
-/// „12,3 Mbit/s“
+/// „12,3 Mbit/s“ / „12.3 Mbit/s“
 pub fn mbit(x: f64) -> String {
-    format!("{x:.1} Mbit/s").replace('.', ",")
+    format!("{} Mbit/s", decimal(x, 1))
 }
 
-/// Anteil als „12 %“, kleine Werte als „<1 %“.
+/// Anteil als „12 %“ (deutsch) bzw. „12%“, kleine Werte als „<1 %“.
 pub fn percent(x: f64) -> String {
+    let sp = t!(" ", "");
     if x > 0.0 && x < 0.01 {
-        "<1 %".into()
+        format!("<1{sp}%")
     } else {
-        format!("{:.0} %", x * 100.0)
+        format!("{:.0}{sp}%", x * 100.0)
     }
 }
 
+/// „0:12:34“
 pub fn human_duration(secs: u64) -> String {
     format!("{}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60)
 }
@@ -725,7 +739,7 @@ impl App {
                 }
             }
         }
-        self.log(Level::Info, "Größe zurückgesetzt.");
+        self.log(Level::Info, t!("Größe zurückgesetzt.", "Size reset."));
         self.save_state();
     }
 
@@ -744,7 +758,7 @@ impl App {
     /// Vorschlag für den Namen eines neuen Profils.
     pub fn profile_suggestion(&self) -> String {
         if self.sel.is_empty() {
-            return "Automatisch".into();
+            return t!("Automatisch", "Automatic").into();
         }
         store::clean_name(&crate::worker::summary(&self.sel))
     }
@@ -752,16 +766,19 @@ impl App {
     /// Lädt ein Profil und verbindet damit (läuft Tor schon, wird es live umgestellt).
     pub fn apply_profile(&mut self, i: usize) {
         let Some(p) = self.profiles.get(i).cloned() else {
-            self.log(Level::Info, format!("Kein Profil {} – mit p anlegen.", i + 1));
+            let n = i + 1;
+            self.log(Level::Info, tf!("Kein Profil {n} – mit p anlegen.", "No profile {n} – create one with p."));
             return;
         };
         self.direct_ok |= p.vpn == VpnChoice::Off;
         if !self.apply_vpn_choice(&p.vpn) {
-            self.log(Level::Warn, format!("Profil „{}“: {} nicht gefunden – VPN bleibt, wie es ist.", p.name, p.vpn.label()));
+            let (n, v) = (&p.name, p.vpn.label());
+            self.log(Level::Warn, tf!("Profil „{n}“: {v} nicht gefunden – VPN bleibt, wie es ist.", "Profile “{n}”: {v} not found – VPN stays as it is."));
         }
         let vpn = p.vpn.label();
         let extra = if vpn.is_empty() { String::new() } else { format!(" · {vpn}") };
-        self.log(Level::Info, format!("Profil „{}“: {}{extra}", p.name, crate::worker::summary(&p.sel)));
+        let (n, s) = (&p.name, crate::worker::summary(&p.sel));
+        self.log(Level::Info, tf!("Profil „{n}“: {s}{extra}", "Profile “{n}”: {s}{extra}"));
         self.take_sel(p.sel);
         if self.tor_live.is_some() {
             self.exit_check = None;
@@ -774,7 +791,7 @@ impl App {
     pub fn save_profile(&mut self, name: &str) {
         let name = store::clean_name(name);
         if name.is_empty() {
-            self.log(Level::Warn, "Ein Profil braucht einen Namen.");
+            self.log(Level::Warn, t!("Ein Profil braucht einen Namen.", "A profile needs a name."));
             return;
         }
         let p = Profile { name: name.clone(), sel: self.sel.clone(), vpn: self.vpn_choice() };
@@ -789,15 +806,17 @@ impl App {
             }
         };
         self.write_profiles();
-        let key = if i < 9 { format!(" – Taste {}", i + 1) } else { String::new() };
-        self.log(Level::Ok, format!("Profil „{name}“ gespeichert{key}."));
+        let n = i + 1;
+        let key = if i < 9 { tf!(" – Taste {n}", " – key {n}") } else { String::new() };
+        self.log(Level::Ok, tf!("Profil „{name}“ gespeichert{key}.", "Profile “{name}” saved{key}."));
     }
 
     pub fn delete_profile(&mut self, i: usize) {
         if i < self.profiles.len() {
             let p = self.profiles.remove(i);
             self.write_profiles();
-            self.log(Level::Info, format!("Profil „{}“ gelöscht.", p.name));
+            let n = &p.name;
+            self.log(Level::Info, tf!("Profil „{n}“ gelöscht.", "Profile “{n}” deleted."));
         }
     }
 
@@ -826,7 +845,8 @@ impl App {
                 if c.code == q || countries::normalize(&q) == Some(c.code) {
                     return Some((0, relays(c.code), c.code));
                 }
-                let names = std::iter::once(c.name)
+                let names = [c.name, c.name_en]
+                    .into_iter()
                     .chain(countries::ALIASES.iter().filter(|(cc, _)| *cc == c.code).map(|(_, n)| *n));
                 let score = names
                     .filter_map(|n| {
@@ -903,65 +923,132 @@ impl App {
     /// Inhalt des Extras-Dialogs.
     pub fn extra_rows(&self) -> Vec<ExtraRow> {
         let set = &self.settings;
-        let row = |item, label: &str, value: String, note: &str| ExtraRow { item, label: label.into(), value, note: note.into() };
+        let row = |item, label: &str, value: String, on: bool, note: &str| ExtraRow {
+            item,
+            label: label.into(),
+            value,
+            on,
+            note: note.into(),
+        };
+        let on_off = |b: bool| if b { t!("an", "on") } else { t!("aus", "off") }.to_string();
         Extra::ALL
             .iter()
             .map(|&item| match item {
-                Extra::TorBrowser => row(item, "Tor Browser starten", "b".into(), "Nutzt kaskades Tor (Länder, VPN). Den Tor Browser selbst installieren: torbrowser-launcher."),
+                Extra::TorBrowser => row(
+                    item,
+                    t!("Tor Browser starten", "Start Tor Browser"),
+                    "b".into(),
+                    true,
+                    t!(
+                        "Nutzt kaskades Tor (Länder, VPN). Den Tor Browser selbst installieren: torbrowser-launcher.",
+                        "Uses kaskade's Tor (countries, VPN). Install Tor Browser itself with torbrowser-launcher."
+                    ),
+                ),
                 Extra::LaunchApp => row(
                     item,
-                    "Programm über Tor starten …",
+                    t!("Programm über Tor starten …", "Run a program over Tor …"),
                     "r".into(),
-                    if self.is_root {
-                        "Eigener Netz-Namespace: nur TCP und DNS über Tor, alles andere gesperrt."
-                    } else {
-                        "Braucht sudo (eigener Netz-Namespace)."
+                    true,
+                    match self.is_root {
+                        true => t!(
+                            "Eigener Netz-Namespace: nur TCP und DNS über Tor, alles andere gesperrt.",
+                            "Own network namespace: only TCP and DNS over Tor, everything else blocked."
+                        ),
+                        false => t!("Braucht sudo (eigener Netz-Namespace).", "Needs sudo (own network namespace)."),
                     },
                 ),
                 Extra::SpeedTest => {
                     let v = match (&self.speed, self.speed_running) {
-                        (_, true) => "läuft …".into(),
+                        (_, true) => t!("läuft …", "running …").into(),
                         (Some(Ok(sp)), _) => mbit(sp.mbit),
                         _ => "t".into(),
                     };
-                    row(item, "Geschwindigkeit testen", v, "Lädt 10 s über die aktuelle Route (Cloudflare bzw. Hetzner).")
+                    let note = t!(
+                        "Lädt 10 s über die aktuelle Route (Cloudflare bzw. Hetzner).",
+                        "Downloads for 10 s over the current route (Cloudflare or Hetzner)."
+                    );
+                    row(item, t!("Geschwindigkeit testen", "Test speed"), v, true, note)
                 }
                 Extra::Exclude => {
+                    let n = self.sel.exclude.len();
                     let v = match self.sel.preset_name() {
-                        Some(n) => n.into(),
-                        None if self.sel.exclude.is_empty() => "aus".into(),
-                        None => format!("eigene ({})", self.sel.exclude.len()),
+                        Some(name) => name.into(),
+                        None if n == 0 => on_off(false),
+                        None => tf!("eigene ({n})", "custom ({n})"),
                     };
-                    row(item, "Länder sperren", v, "ExcludeNodes: Tor nutzt dort keine Relays. Einzelne Länder: anklicken → Nie verwenden.")
+                    let note = t!(
+                        "ExcludeNodes: Tor nutzt dort keine Relays. Einzelne Länder: anklicken → Nie verwenden.",
+                        "ExcludeNodes: Tor uses no relays there. Single countries: click → Never use."
+                    );
+                    row(item, t!("Länder sperren", "Block countries"), v, n > 0, note)
                 }
                 Extra::Bridges => row(
                     item,
                     "Bridges",
                     set.bridges.label().into(),
+                    set.bridges != BridgeMode::Off,
                     match set.bridges {
-                        BridgeMode::Off => "Gegen Tor-Sperren und damit dein Netz Tor nicht erkennt.",
-                        BridgeMode::Obfs4 => "Braucht obfs4proxy (sudo apt install obfs4proxy).",
-                        BridgeMode::Snowflake => "Braucht snowflake-client (sudo apt install snowflake-client).",
-                        BridgeMode::Custom => "Eine Bridge pro Zeile in ~/.config/kaskade/bridges.txt.",
+                        BridgeMode::Off => t!(
+                            "Gegen Tor-Sperren und damit dein Netz Tor nicht erkennt.",
+                            "Against Tor blocking, and so your network does not see Tor."
+                        ),
+                        BridgeMode::Obfs4 => t!(
+                            "Braucht obfs4proxy (sudo apt install obfs4proxy).",
+                            "Needs obfs4proxy (sudo apt install obfs4proxy)."
+                        ),
+                        BridgeMode::Snowflake => t!(
+                            "Braucht snowflake-client (sudo apt install snowflake-client).",
+                            "Needs snowflake-client (sudo apt install snowflake-client)."
+                        ),
+                        BridgeMode::Custom => t!(
+                            "Eine Bridge pro Zeile in ~/.config/kaskade/bridges.txt.",
+                            "One bridge per line in ~/.config/kaskade/bridges.txt."
+                        ),
                     },
                 ),
                 Extra::AutoReconnect => row(
                     item,
-                    "Auto-Neuverbinden",
-                    if set.auto_reconnect { "an" } else { "aus" }.into(),
-                    "Bricht Tor oder das VPN ab, verbindet kaskade selbst neu.",
+                    t!("Auto-Neuverbinden", "Auto-reconnect"),
+                    on_off(set.auto_reconnect),
+                    set.auto_reconnect,
+                    t!(
+                        "Bricht Tor oder das VPN ab, verbindet kaskade selbst neu.",
+                        "If Tor or the VPN drops, kaskade reconnects by itself."
+                    ),
                 ),
-                Extra::Rotate => row(
-                    item,
-                    "Neue Route alle",
-                    if set.rotate_min == 0 { "aus".into() } else { format!("{} Min.", set.rotate_min) },
-                    "Fordert regelmäßig eine neue Route an (wie n). Laufende Verbindungen bleiben.",
-                ),
+                Extra::Rotate => {
+                    let m = set.rotate_min;
+                    row(
+                        item,
+                        t!("Neue Route alle", "New route every"),
+                        if m == 0 { on_off(false) } else { tf!("{m} Min.", "{m} min") },
+                        m > 0,
+                        t!(
+                            "Fordert regelmäßig eine neue Route an (wie n). Laufende Verbindungen bleiben.",
+                            "Requests a new route regularly (like n). Open connections stay."
+                        ),
+                    )
+                }
                 Extra::HttpProxy => row(
                     item,
-                    &format!("HTTP-Proxy 127.0.0.1:{}", self.http_port),
-                    if set.http_proxy { "an" } else { "aus" }.into(),
-                    "Für Programme ohne SOCKS: http_proxy=http://127.0.0.1:… (gilt ab dem nächsten Tor-Start).",
+                    &tf!("HTTP-Proxy 127.0.0.1:{}", "HTTP proxy 127.0.0.1:{}", self.http_port),
+                    on_off(set.http_proxy),
+                    set.http_proxy,
+                    t!(
+                        "Für Programme ohne SOCKS: http_proxy=http://127.0.0.1:… (gilt ab dem nächsten Tor-Start).",
+                        "For programs without SOCKS: http_proxy=http://127.0.0.1:… (applies from the next Tor start)."
+                    ),
+                ),
+                // Beide Wörter im Titel, damit man die Zeile in jeder Sprache findet.
+                Extra::Language => row(
+                    item,
+                    t!("Sprache · Language", "Language · Sprache"),
+                    i18n::get().label().into(),
+                    true,
+                    t!(
+                        "Oberfläche und Meldungen. Ohne Wahl gilt die Systemsprache (LANG), --lang für eine Sitzung.",
+                        "Interface and messages. Without a choice the system language (LANG) applies, --lang for one session."
+                    ),
                 ),
             })
             .collect()
@@ -990,15 +1077,16 @@ impl App {
                 match names[next].and_then(|n| PRESETS.iter().find(|p| p.0 == n)) {
                     Some((name, ccs)) => {
                         let dropped = sel.apply_preset(ccs);
-                        self.log(Level::Info, format!("Gesperrt: {name} ({}).", ccs.iter().map(|c| c.to_uppercase()).collect::<Vec<_>>().join(", ")));
+                        let list = ccs.iter().map(|c| c.to_uppercase()).collect::<Vec<_>>().join(", ");
+                        self.log(Level::Info, tf!("Gesperrt: {name} ({list}).", "Blocked: {name} ({list})."));
                         if !dropped.is_empty() {
-                            let l: Vec<String> = dropped.iter().map(|c| countries::name(c)).collect();
-                            self.log(Level::Warn, format!("Aus der Auswahl genommen: {}.", l.join(", ")));
+                            let l = dropped.iter().map(|c| countries::name(c)).collect::<Vec<_>>().join(", ");
+                            self.log(Level::Warn, tf!("Aus der Auswahl genommen: {l}.", "Removed from the selection: {l}."));
                         }
                     }
                     None => {
                         sel.exclude.clear();
-                        self.log(Level::Info, "Keine Länder mehr gesperrt.");
+                        self.log(Level::Info, t!("Keine Länder mehr gesperrt.", "No countries blocked anymore."));
                     }
                 }
                 self.set_sel(sel);
@@ -1009,7 +1097,8 @@ impl App {
                 self.settings.bridges = all[step(i, all.len())];
                 self.settings_changed();
                 if self.tor_live.is_none() {
-                    self.log(Level::Info, format!("Bridges: {} (gilt beim Verbinden).", self.settings.bridges.label()));
+                    let b = self.settings.bridges.label();
+                    self.log(Level::Info, tf!("Bridges: {b} (gilt beim Verbinden).", "Bridges: {b} (applies when connecting)."));
                 }
             }
             Extra::AutoReconnect => {
@@ -1027,6 +1116,13 @@ impl App {
             Extra::HttpProxy => {
                 self.settings.http_proxy = !self.settings.http_proxy;
                 self.settings_changed();
+            }
+            Extra::Language => {
+                let l = i18n::get().next();
+                i18n::set(l);
+                self.settings.lang = Some(l);
+                self.save_state();
+                self.log(Level::Info, tf!("Sprache: {}.", "Language: {}.", l.label()));
             }
         }
     }
@@ -1170,8 +1266,8 @@ impl App {
 
     fn vpn_hint(&mut self) {
         if self.vpn_live.as_ref().map(|v| &v.path) != self.selected_vpn().map(|v| &v.path) {
-            let name = self.selected_vpn().map(|v| v.name.clone()).unwrap_or("kein VPN".into());
-            self.log(Level::Info, format!("VPN-Auswahl: {name} – [c] zum Anwenden."));
+            let name = self.selected_vpn().map(|v| v.name.clone()).unwrap_or(t!("kein VPN", "no VPN").into());
+            self.log(Level::Info, tf!("VPN-Auswahl: {name} – [c] zum Anwenden.", "VPN choice: {name} – [c] to apply."));
         }
     }
 
@@ -1208,20 +1304,20 @@ impl App {
         let mut v = Vec::new();
         for r in Role::ALL {
             let (label, n, what) = match r {
-                Role::Entry => ("Als Entry (Guard)", c.map(|c| c.guards), "Guards"),
-                Role::Middle => ("Als Middle", c.map(|c| c.relays), "Relays"),
-                Role::Exit => ("Als Exit", c.map(|c| c.exits), "Exits"),
+                Role::Entry => (t!("Als Entry (Guard)", "As entry (guard)"), c.map(|c| c.guards), t!("Guards", "guards")),
+                Role::Middle => (t!("Als Middle", "As middle"), c.map(|c| c.relays), t!("Relays", "relays")),
+                Role::Exit => (t!("Als Exit", "As exit"), c.map(|c| c.exits), t!("Exits", "exits")),
             };
             let checked = self.sel.has(r, cc);
             let (enabled, detail) = if r == Role::Middle && !self.middle_supported {
-                (false, "Tor zu alt".to_string())
+                (false, t!("Tor zu alt", "Tor too old").to_string())
             } else if r == Role::Entry && self.settings.bridges != BridgeMode::Off && !checked {
-                (false, "Bridges aktiv".to_string())
+                (false, t!("Bridges aktiv", "bridges on").to_string())
             } else {
                 match n {
-                    Some(0) if !checked => (false, format!("keine {what}")),
+                    Some(0) if !checked => (false, tf!("keine {what}", "no {what}")),
                     Some(n) => (true, format!("{n} {what}")),
-                    None => (true, "Daten fehlen".to_string()),
+                    None => (true, t!("Daten fehlen", "no data").to_string()),
                 }
             };
             v.push(MenuEntry { item: MenuItem::Role(r), label: label.into(), detail, enabled, checked });
@@ -1230,10 +1326,10 @@ impl App {
         let share = self.stats.as_ref().and_then(|s| s.exit_share(cc));
         v.push(MenuEntry {
             item: MenuItem::Exclude,
-            label: "Nie verwenden".into(),
+            label: t!("Nie verwenden", "Never use").into(),
             detail: match share {
-                _ if excluded => "gesperrt".into(),
-                Some(x) if x > 0.0 => format!("{} Exit-Kap.", percent(x)),
+                _ if excluded => t!("gesperrt", "blocked").into(),
+                Some(x) if x > 0.0 => tf!("{} Exit-Kap.", "{} exit cap.", percent(x)),
                 _ => String::new(),
             },
             enabled: true,
@@ -1242,14 +1338,14 @@ impl App {
         let chosen = !self.sel.roles_of(cc).is_empty() || excluded;
         v.push(MenuEntry {
             item: MenuItem::Remove,
-            label: "Entfernen".into(),
-            detail: if chosen { String::new() } else { "nicht gewählt".into() },
+            label: t!("Entfernen", "Remove").into(),
+            detail: if chosen { String::new() } else { t!("nicht gewählt", "not chosen").into() },
             enabled: chosen,
             checked: false,
         });
         v.push(MenuEntry {
             item: MenuItem::Cancel,
-            label: "Abbrechen".into(),
+            label: t!("Abbrechen", "Cancel").into(),
             detail: "Esc".into(),
             enabled: true,
             checked: false,
@@ -1308,7 +1404,8 @@ impl App {
             MenuItem::Exclude => {
                 sel.toggle_exclude(cc);
                 if sel.is_excluded(cc) {
-                    self.log(Level::Info, format!("{} wird nie verwendet (Entfernen hebt das auf).", countries::name(cc)));
+                    let n = countries::name(cc);
+                    self.log(Level::Info, tf!("{n} wird nie verwendet (Entfernen hebt das auf).", "{n} is never used (Remove undoes this)."));
                 }
             }
             MenuItem::Remove => sel.remove(cc),
@@ -1331,7 +1428,10 @@ impl App {
             self.entry_warned = true;
             self.log(
                 Level::Warn,
-                "Feste Entry-Länder ersetzen deine Guards: schlechter für die Anonymität, leichter zu fingerprinten.",
+                t!(
+                    "Feste Entry-Länder ersetzen deine Guards: schlechter für die Anonymität, leichter zu fingerprinten.",
+                    "Fixed entry countries replace your guards: worse for anonymity, easier to fingerprint."
+                ),
             );
         }
         self.sel = sel;
@@ -1350,7 +1450,7 @@ impl App {
             let _ = self.tx.send(Cmd::SetNodes(self.sel.clone()));
         } else {
             let s = crate::worker::summary(&self.sel);
-            self.log(Level::Info, format!("Auswahl: {s} (gilt beim Verbinden)"));
+            self.log(Level::Info, tf!("Auswahl: {s} (gilt beim Verbinden)", "Selection: {s} (applies when connecting)"));
         }
     }
 
@@ -1358,15 +1458,16 @@ impl App {
     pub fn warnings(&self) -> Vec<String> {
         let mut w = self.sel.warnings(self.stats.as_ref());
         if self.settings.bridges != BridgeMode::Off && !self.sel.entry.is_empty() {
-            w.push("Bridges aktiv: Entry-Länder gelten nicht".into());
+            w.push(t!("Bridges aktiv: Entry-Länder gelten nicht", "Bridges on: entry countries do not apply").into());
         }
         if let (Some(g), Some(e)) = (self.circuit.first(), self.circuit.last()) {
             if self.circuit.len() >= 3 {
                 let net = |h: &Hop| h.ip.as_deref().and_then(relays::slash16).map(str::to_string);
                 if net(g).is_some() && net(g) == net(e) {
-                    w.push(format!("Guard und Exit in derselben /16 ({}.x.x)", net(g).unwrap_or_default()));
+                    let n = net(g).unwrap_or_default();
+                    w.push(tf!("Guard und Exit in derselben /16 ({n}.x.x)", "Guard and exit in the same /16 ({n}.x.x)"));
                 } else if g.country.is_some() && g.country == e.country {
-                    w.push("Guard und Exit der Route im selben Land".into());
+                    w.push(t!("Guard und Exit der Route im selben Land", "Guard and exit of the route in the same country").into());
                 }
             }
         }
@@ -1377,23 +1478,29 @@ impl App {
     pub fn exit_verdict(&self) -> Option<(String, Level)> {
         self.tor_live?;
         let Some(c) = &self.exit_check else {
-            return self.exit_checking.then(|| ("prüfe Exit über check.torproject.org …".to_string(), Level::Info));
+            let t = t!("prüfe Exit über check.torproject.org …", "checking exit via check.torproject.org …");
+            return self.exit_checking.then(|| (t.to_string(), Level::Info));
         };
         if let Some(e) = &c.error {
-            return Some((format!("Exit-Prüfung fehlgeschlagen: {e}"), Level::Warn));
+            return Some((tf!("Exit-Prüfung fehlgeschlagen: {e}", "Exit check failed: {e}"), Level::Warn));
         }
         if !c.is_tor {
-            return Some(("✗ Verkehr läuft NICHT über Tor!".into(), Level::Err));
+            return Some((t!("✗ Verkehr läuft NICHT über Tor!", "✗ Traffic does NOT go over Tor!").into(), Level::Err));
         }
         let ip = c.ip.clone().unwrap_or("?".into());
-        let land = c.cc.map(countries::name).unwrap_or("Land unbekannt".into());
+        let land = c.cc.map(countries::name).unwrap_or(t!("Land unbekannt", "country unknown").into());
         match c.cc {
-            Some(cc) if !c.sel.exit.is_empty() && !c.sel.exit.contains(&cc) => Some((
-                format!("✗ Exit {ip} ({land}) passt nicht zur Exit-Auswahl {}", crate::worker::summary(&Selection { exit: c.sel.exit.clone(), ..Default::default() })),
-                Level::Err,
-            )),
-            Some(_) if !c.sel.exit.is_empty() => Some((format!("✓ über Tor, Exit {ip} ({land}) passt zur Auswahl"), Level::Ok)),
-            _ => Some((format!("✓ über Tor, Exit {ip} ({land})"), Level::Ok)),
+            Some(cc) if !c.sel.exit.is_empty() && !c.sel.exit.contains(&cc) => {
+                let want = crate::worker::summary(&Selection { exit: c.sel.exit.clone(), ..Default::default() });
+                Some((
+                    tf!("✗ Exit {ip} ({land}) passt nicht zur Exit-Auswahl {want}", "✗ Exit {ip} ({land}) does not match the exit choice {want}"),
+                    Level::Err,
+                ))
+            }
+            Some(_) if !c.sel.exit.is_empty() => {
+                Some((tf!("✓ über Tor, Exit {ip} ({land}) passt zur Auswahl", "✓ over Tor, exit {ip} ({land}) matches the selection"), Level::Ok))
+            }
+            _ => Some((tf!("✓ über Tor, Exit {ip} ({land})", "✓ over Tor, exit {ip} ({land})"), Level::Ok)),
         }
     }
 
@@ -1410,7 +1517,8 @@ impl App {
             .map(str::to_uppercase)
             .collect();
         if !banned.is_empty() {
-            return Some((format!("⧗ Route noch über gesperrte Länder ({}), Tor baut neu", banned.join(", ")), Level::Warn));
+            let b = banned.join(", ");
+            return Some((tf!("⧗ Route noch über gesperrte Länder ({b}), Tor baut neu", "⧗ Route still via blocked countries ({b}), Tor is rebuilding"), Level::Warn));
         }
         let hops = [(Role::Entry, 0), (Role::Middle, 1), (Role::Exit, self.circuit.len() - 1)];
         let bridges = self.settings.bridges != BridgeMode::Off;
@@ -1427,9 +1535,10 @@ impl App {
             .map(|(r, _)| r.label())
             .collect();
         Some(if off.is_empty() {
-            ("✓ Route passt zur Auswahl".into(), Level::Ok)
+            (t!("✓ Route passt zur Auswahl", "✓ Route matches the selection").into(), Level::Ok)
         } else {
-            (format!("⧗ Route noch alt: {} (Tor baut neu)", off.join(", ")), Level::Warn)
+            let o = off.join(", ");
+            (tf!("⧗ Route noch alt: {o} (Tor baut neu)", "⧗ Route still old: {o} (Tor is rebuilding)"), Level::Warn)
         })
     }
 
@@ -1506,7 +1615,7 @@ impl App {
             Event::Relays(s) => self.stats = Some(s),
             Event::Ip { text, ok } => {
                 let lvl = if ok { Level::Ok } else { Level::Warn };
-                self.log(lvl, format!("IP ohne Tor: {text}"));
+                self.log(lvl, tf!("IP ohne Tor: {text}", "IP without Tor: {text}"));
                 self.ip_net = Some((text, ok));
             }
             Event::ExitChecking => self.exit_checking = true,
@@ -1514,11 +1623,11 @@ impl App {
             Event::Speed(r) => {
                 self.speed_running = false;
                 match &r {
-                    Ok(sp) => self.log(
-                        Level::Ok,
-                        format!("Geschwindigkeit: {}, erstes Byte nach {} ms ({} geladen)", mbit(sp.mbit), sp.ttfb_ms, human_bytes(sp.bytes as f64)),
-                    ),
-                    Err(e) => self.log(Level::Warn, format!("Geschwindigkeitstest: {e}")),
+                    Ok(sp) => {
+                        let (m, ms, b) = (mbit(sp.mbit), sp.ttfb_ms, human_bytes(sp.bytes as f64));
+                        self.log(Level::Ok, tf!("Geschwindigkeit: {m}, erstes Byte nach {ms} ms ({b} geladen)", "Speed: {m}, first byte after {ms} ms ({b} loaded)"))
+                    }
+                    Err(e) => self.log(Level::Warn, tf!("Geschwindigkeitstest: {e}", "Speed test: {e}")),
                 }
                 self.speed = Some(r);
             }
@@ -1533,7 +1642,7 @@ impl App {
                 if let Some((text, lvl)) = self.exit_verdict() {
                     // Das Log hat ein eigenes Symbol vorne.
                     let text = text.trim_start_matches(['✓', '✗', ' ']).to_string();
-                    self.log(lvl, format!("Prüfung: {text}"));
+                    self.log(lvl, tf!("Prüfung: {text}", "Check: {text}"));
                 }
             }
         }
@@ -1641,14 +1750,14 @@ impl App {
             Action::OpenLaunchApp => {
                 self.popup = None;
                 if !self.is_root {
-                    self.log(Level::Warn, "„Programm über Tor“ braucht einen eigenen Netz-Namespace: kaskade mit sudo starten.");
+                    self.log(Level::Warn, need_sudo_for_apps());
                     return;
                 }
                 self.dialog = Some(Dialog::LaunchApp { cmd: self.settings.app_cmd.clone() });
             }
             Action::SpeedTest => {
                 if self.tor_live != Some(100) {
-                    self.log(Level::Warn, "Geschwindigkeitstest: erst verbinden (c).");
+                    self.log(Level::Warn, t!("Geschwindigkeitstest: erst verbinden (c).", "Speed test: connect first (c)."));
                 } else if !self.speed_running {
                     self.speed_running = true;
                     let _ = self.tx.send(Cmd::SpeedTest);
@@ -2363,5 +2472,45 @@ mod tests {
         assert!(!a.speed_running);
         assert!(a.logs.last().unwrap().1.contains("12,3 Mbit/s"), "{:?}", a.logs.last());
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn english_texts() {
+        i18n::set(i18n::Lang::En);
+        assert_eq!(human_bytes(1_260.0), "1.3 kB");
+        assert_eq!(mbit(12.34), "12.3 Mbit/s");
+        assert_eq!(percent(0.123), "12%");
+        assert_eq!(percent(0.001), "<1%");
+        let (mut a, _rx) = app();
+        let m = a.menu("lv");
+        assert_eq!(m[0].label, "As entry (guard)");
+        assert_eq!(m[2].detail, "no exits");
+        assert_eq!(crate::worker::summary(&a.sel), "all automatic");
+        assert_eq!(a.profile_suggestion(), "Automatic");
+        // Suche: englische und deutsche Namen, gezeigt wird der englische.
+        assert_eq!(a.search("switzerland").first(), Some(&"ch"));
+        assert_eq!(a.search("schweiz").first(), Some(&"ch"));
+        assert_eq!(a.search("germ").first(), Some(&"de"));
+        assert_eq!(countries::name("ch"), "Switzerland");
+        a.tor_live = Some(100);
+        a.exit_check = Some(ExitCheck { sel: a.sel.clone(), ip: Some("192.0.2.1".into()), is_tor: true, cc: Some("de"), error: None });
+        assert_eq!(a.exit_verdict().unwrap().0, "✓ over Tor, exit 192.0.2.1 (Germany)");
+
+        // Sprache in den Extras umschalten: sofort aktiv und gemerkt.
+        let dir = std::env::temp_dir().join(format!("kaskade-lang-{}", std::process::id()));
+        let path = dir.join("ui.toml");
+        a.ui_config = Some((path.clone(), None));
+        let i = Extra::ALL.iter().position(|e| *e == Extra::Language).unwrap();
+        assert_eq!(a.extra_rows()[i].value, "English");
+        a.extra(Extra::Language, true);
+        assert_eq!(i18n::get(), i18n::Lang::De);
+        assert_eq!(a.settings.lang, Some(i18n::Lang::De));
+        assert_eq!(a.logs.last().unwrap().1, "Sprache: Deutsch.");
+        assert!(std::fs::read_to_string(&path).unwrap().contains("sprache = \"de\"\n"));
+        a.extra(Extra::Language, false);
+        assert_eq!(i18n::get(), i18n::Lang::En);
+        assert_eq!(store::parse_state(&std::fs::read_to_string(&path).unwrap()).settings.lang, Some(i18n::Lang::En));
+        std::fs::remove_dir_all(&dir).ok();
+        i18n::set(i18n::Lang::De);
     }
 }

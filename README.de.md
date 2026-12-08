@@ -16,7 +16,7 @@
 <p align="center"><a href="README.md">English</a> · <b>Deutsch</b></p>
 
 <p align="center">
-  <img src="docs/demo.gif" width="100%"
+  <img src="docs/demo.de.gif" width="100%"
        alt="Demo: Schweiz suchen, als Exit-Land wählen, über ein WireGuard-VPN verbinden, dann die Five-Eyes-Länder live sperren">
 </p>
 
@@ -42,8 +42,8 @@ andere Programme: Du ➜ Internet (direkt, das VPN gilt nur für Tor)
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/menu.png" alt="Rollen-Menü nach Klick auf Deutschland: als Entry, Middle oder Exit verwenden, nie verwenden"></td>
-    <td width="50%"><img src="docs/screenshots/extras.png" alt="Extras-Dialog: Tor Browser, Programm über Tor, Geschwindigkeit, Länder sperren, Bridges, Auto-Neuverbinden, Routen-Timer, HTTP-Proxy"></td>
+    <td width="50%"><img src="docs/screenshots/de/menu.png" alt="Rollen-Menü nach Klick auf Deutschland: als Entry, Middle oder Exit verwenden, nie verwenden"></td>
+    <td width="50%"><img src="docs/screenshots/de/extras.png" alt="Extras-Dialog: Tor Browser, Programm über Tor, Geschwindigkeit, Länder sperren, Bridges, Auto-Neuverbinden, Routen-Timer, HTTP-Proxy, Sprache"></td>
   </tr>
   <tr>
     <td align="center">Land anklicken, Rolle wählen</td>
@@ -66,8 +66,11 @@ andere Programme: Du ➜ Internet (direkt, das VPN gilt nur für Tor)
   Verbinden und Trennen), dazu das echte Exit-Land, VPN, SOCKS-Adresse, Verbindungsdauer und
   aktuelle Datenrate über Tor.
 - **Merkt sich die letzte Auswahl:** Länder, VPN-Server, Kartenstil und Extras sind beim nächsten Start wieder da.
+- **Deutsch und Englisch:** Oberfläche, Log und Fehlermeldungen in beiden Sprachen, samt Ländernamen und
+  Zahlenformat. Standard ist die Systemsprache (`LANG`, „de…“ → Deutsch, sonst Englisch); umschalten unter
+  Extras (`Sprache · Language`, wird gemerkt) oder für eine Sitzung mit `--lang de|en`.
 - **Extras (`o`):** Tor Browser starten, Programm über Tor starten, Geschwindigkeit testen, Länder sperren
-  (Five/Nine/Fourteen Eyes), Bridges, Auto-Neuverbinden, Routen-Timer, HTTP-Proxy. Details [unten](#extras-o).
+  (Five/Nine/Fourteen Eyes), Bridges, Auto-Neuverbinden, Routen-Timer, HTTP-Proxy, Sprache. Details [unten](#extras-o).
 - **Fenster frei aufteilen:** Ränder mit der Maus ziehen, z. B. das Log höher, Tor-Rollen kleiner,
   Land und VPN größer oder das Seitenpanel breiter. Ein größerer Land-Kasten zeigt die schnellsten
   Exit-Länder (Anteil an Tors Exit-Bandbreite, anklickbar), ein größerer VPN-Kasten die Serverliste.
@@ -123,6 +126,7 @@ startet bzw. schaltet weiter, `←→` schaltet Werte vor und zurück. Einstellu
 | Auto-Neuverbinden | | an (Standard): Bricht Tor oder das VPN ab, verbindet kaskade nach 5, 10, 20, 40, dann alle 60 s neu. `d` bricht ab |
 | Neue Route alle | | aus / 10 / 30 / 60 Min.: wie `n`, laufende Verbindungen bleiben |
 | HTTP-Proxy | | an (Standard) / aus; startet Tor neu |
+| Sprache · Language | | Deutsch / English, gilt sofort und wird gemerkt |
 
 **Länder sperren** setzt `ExcludeNodes` mit `StrictNodes 1`: Tor nutzt dort dann keine Relays, in keiner Rolle,
 auch nicht für interne Circuits. Five Eyes = US, GB, CA, AU, NZ; Nine Eyes zusätzlich DK, FR, NL, NO;
@@ -200,6 +204,7 @@ Optionen:
 | `--http-port <port>` | HTTP-Proxy (Standard: SOCKS-Port + 2, also 9252; abschaltbar unter Extras) |
 | `--tor-browser <ordner>` | Tor Browser dort statt an den üblichen Orten suchen |
 | `--marker <stil>` | Kartenstil `braille` (Standard), `halfblock` oder `dot` |
+| `--lang <de\|en>` | Sprache für diese Sitzung (Standard: die Wahl aus den Extras, sonst die Systemsprache) |
 | `--allow-tor-without-vpn` | Configs sind da, Tor soll trotzdem ohne VPN laufen |
 | `-c`, `--connect` | gleich nach dem Start verbinden |
 | `-V`, `--version` | Version anzeigen |
@@ -214,9 +219,10 @@ Kleine Textdateien in `~/.config/kaskade/`. Unter `sudo` gehören sie trotzdem d
 - **`ui.toml`:** Kartenstil (`m`), zuletzt genutzte Länder (auch gesperrte, `exclude`) und VPN-Server, gezogene Größen
   (`panel_breite`, `log_hoehe`, `profile_hoehe`, `land_hoehe`, `vpn_hoehe`; fehlt ein Wert, gilt der Standard)
   und die Extras (`bridges = "aus|obfs4|snowflake|eigene"`, `auto_neu_verbinden = "an"`, `neue_route_min = 0`,
-  `http_proxy = "an"`, `programm = "…"` = zuletzt über Tor gestartetes Programm). `--marker` überschreibt
-  den Stil für einen Start. „Ohne VPN“ wird bewusst *nicht* gemerkt: Beim nächsten Start ist wieder
-  ein VPN-Server vorgewählt, damit Tor nicht versehentlich ohne VPN startet.
+  `http_proxy = "an"`, `programm = "…"` = zuletzt über Tor gestartetes Programm, `sprache = "de|en"`, nur wenn
+  in den Extras gewählt). Schlüssel und Werte bleiben auch bei englischer Oberfläche deutsch. `--marker` und
+  `--lang` überschreiben Stil bzw. Sprache für einen Start. „Ohne VPN“ wird bewusst *nicht* gemerkt:
+  Beim nächsten Start ist wieder ein VPN-Server vorgewählt, damit Tor nicht versehentlich ohne VPN startet.
 - **`profiles.conf`:** ein Abschnitt pro Profil, auch von Hand bearbeitbar:
 
 ```ini
@@ -472,19 +478,21 @@ Ein normaler Firefox über Tor ist leicht zu fingerprinten. Für Anonymität den
 | `bridges.rs` | eingebaute obfs4-/Snowflake-Bridges, `bridges.txt`, passende `ClientTransportPlugin`-Zeilen |
 | `browser.rs` | Tor Browser finden und mit kaskades Tor starten, Desktop-Umgebung für Programme unter `sudo` |
 | `appnet.rs` | „Programm über Tor“: Namespace `kaskade-app`, veth, nftables-Regeln, Start als User |
-| `countries.rs` | Ländertabelle (ISO-Code, deutscher Name, Koordinaten) + Ländercode aus Dateinamen |
+| `countries.rs` | Ländertabelle (ISO-Code, deutscher und englischer Name, Koordinaten) + Ländercode aus Dateinamen |
+| `i18n.rs` | Sprache der Oberfläche: `t!("Deutsch", "English")` bzw. `tf!(…)` stehen im Code direkt nebeneinander |
 | `geo.rs` | Weltkarte als Linien: liest `assets/world.bin`, schneidet auf den Ausschnitt zu, Level of Detail |
-| `screenshots.rs` | nur für Tests: Beispiel-Zustände als HTML für `tools/screenshots.sh` (Relay-Zahlen aus `tools/demo-relays.tsv`) |
+| `screenshots.rs` | nur für Tests: Beispiel-Zustände in beiden Sprachen als HTML für `tools/screenshots.sh` (Relay-Zahlen aus `tools/demo-relays.tsv`) |
 | `tools/ne_to_bin.py` | erzeugt `assets/world.bin` aus Natural-Earth-Shapefiles |
 
 ```bash
-cargo test                          # 71 Unit- und Layout-Tests (140×45, 100×30, 80×24, inkl. Profile, Dialoge, Extras, Ränder ziehen)
+cargo test                          # 76 Unit- und Layout-Tests (140×45, 100×30, 80×24, inkl. Profile, Dialoge, Extras, Ränder ziehen, Englisch)
 cargo test -- --ignored --nocapture # Live-Test gegen installiertes tor, inkl. SETCONF Entry/Middle/Exit
-tools/screenshots.sh                # Bilder und GIF fürs README neu erzeugen (braucht Chrome/Chromium und ffmpeg)
+tools/screenshots.sh                # Bilder und GIFs für beide READMEs neu erzeugen (braucht Chrome/Chromium und ffmpeg)
 cargo clippy --all-targets -- -W clippy::incompatible_msrv   # braucht: sudo apt install rust-clippy
 ```
 
-Die Layout-Tests legen Text-Snapshots unter `target/snapshots/` ab. GitHub Actions baut und testet
+Die Layout-Tests legen Text-Snapshots unter `target/snapshots/` ab. Neue Texte in der Oberfläche brauchen
+beide Sprachen; ein Test rendert alle Ansichten auf Englisch und schlägt bei deutschen Wörtern an. GitHub Actions baut und testet
 jeden Push mit Rust 1.85 und dem aktuellen stabilen Rust (`.github/workflows/ci.yml`). Ein neuer Release
 auf GitHub baut die statischen Binärdateien (`.github/workflows/release.yml`).
 

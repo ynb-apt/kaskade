@@ -123,7 +123,11 @@ pub fn command(l: &Launch) -> Command {
 
 pub fn launch(l: &Launch) -> Result<(), String> {
     if l.run_as.is_none() && crate::euid() == 0 {
-        return Err("Tor Browser nicht als root: kaskade mit sudo (nicht als root-Shell) starten.".into());
+        return Err(t!(
+            "Tor Browser nicht als root: kaskade mit sudo (nicht als root-Shell) starten.",
+            "Not running Tor Browser as root: start kaskade with sudo (not from a root shell)."
+        )
+        .into());
     }
     let mut child = command(l).spawn().map_err(|e| format!("Tor Browser: {e}"))?;
     // Das Skript forkt mit --detach in den Hintergrund; den Rest einsammeln, damit kein Zombie bleibt.

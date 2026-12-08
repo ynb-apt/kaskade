@@ -32,15 +32,15 @@ other programs:  You ➜ Internet (direct, the VPN only applies to Tor)
 ```
 
 > [!NOTE]
-> The interface is in German. This README quotes the German labels and translates them,
-> e.g. `Verbunden` = connected, `Nie verwenden` = never use, `Länder sperren` = exclude countries.
+> The interface speaks English and German and follows your system language (`LANG`).
+> Switch it in Extras (`o` → `Language · Sprache`, remembered) or for one session with `--lang en`.
 
 ## Quick start
 
 1. Start `kaskade` (with VPN: `sudo kaskade`).
 2. Press `/`, type `switzerland`, press `Enter` twice: Switzerland is now the exit country.
    (Or click it on the map.)
-3. `c` connects. The status line then shows `● Verbunden  Exit Schweiz  …  0:00:12  ↓ 1,2 MB/s ↑ 40 kB/s`.
+3. `c` connects. The status line then shows `● Connected  Exit Switzerland  …  0:00:12  ↓ 1.2 MB/s ↑ 40 kB/s`.
 4. `b` starts Tor Browser through kaskade's Tor. Point other programs at SOCKS `127.0.0.1:9250` or the
    HTTP proxy `127.0.0.1:9252`, or start them over Tor with `r` (see [below](#using-programs-over-tor)).
 5. Like the combination? `p`, `s`, type a name, `Enter`. From now on `1` loads and connects it with one key.
@@ -48,7 +48,7 @@ other programs:  You ➜ Internet (direct, the VPN only applies to Tor)
 <table>
   <tr>
     <td width="50%"><img src="docs/screenshots/menu.png" alt="Role menu after clicking Germany: use as entry, middle or exit, never use"></td>
-    <td width="50%"><img src="docs/screenshots/extras.png" alt="Extras dialog: Tor Browser, program over Tor, speed test, exclude countries, bridges, auto-reconnect, route timer, HTTP proxy"></td>
+    <td width="50%"><img src="docs/screenshots/extras.png" alt="Extras dialog: Tor Browser, program over Tor, speed test, block countries, bridges, auto-reconnect, route timer, HTTP proxy, language"></td>
   </tr>
   <tr>
     <td align="center">Click a country, choose its role</td>
@@ -117,6 +117,7 @@ Without root the VPN section is greyed out.
 | `--http-port <port>` | HTTP proxy (default: SOCKS port + 2, i.e. 9252; can be turned off in Extras) |
 | `--tor-browser <dir>` | look for Tor Browser there instead of the usual places |
 | `--marker <style>` | map style `braille` (default), `halfblock` or `dot` |
+| `--lang <de\|en>` | interface language for this session (default: the choice from Extras, else the system language) |
 | `--allow-tor-without-vpn` | configs exist, but Tor may run without VPN |
 | `-c`, `--connect` | connect right after start |
 | `--profile <name\|no>` | start with a saved profile and connect, e.g. `--profile 1` |
@@ -131,7 +132,7 @@ Without root the VPN section is greyed out.
 | `c` / `d` | connect (or apply a VPN change) / disconnect everything |
 | `1`–`9` | load profile and connect |
 | `p` | profiles: load (`Enter`, `1`–`9`), save (`s`), delete (`Del`, twice) |
-| `/` | search a country (German or English name, ISO code, `holland`, `england`, …) |
+| `/` | search a country (English or German name, ISO code, `holland`, `england`, …) |
 | `o` | Extras (Tor Browser, program over Tor, speed, exclude countries, bridges, …) |
 | `b` / `r` / `t` | start Tor Browser / start a program over Tor / speed test |
 | `Tab` / `Shift+Tab` | next / previous relay country (sorted by relay count) |
@@ -150,17 +151,17 @@ Without root the VPN section is greyed out.
 | Mouse | Action |
 |---|---|
 | click a country | role menu right at the click |
-| click a chip (`DE ×`) | remove the country from that role; in the `Nie` (never) row: allow it again |
+| click a chip (`DE ×`) | remove the country from that role; in the `Never` row: allow it again |
 | hover a country | full name on the map, details in the side panel |
 | drag / scroll wheel | pan / zoom the map |
 | drag a border | resize map, side panel, log or panel sections (saved); double-click resets |
-| click `○ Getrennt` / `● Verbunden` | connect / disconnect |
+| click `○ Disconnected` / `● Connected` | connect / disconnect |
 | click a profile | load profile and connect |
 
 ## Features
 
 - **Roles per country:** clicking a country opens a menu at the click position:
-  `Als Entry (Guard)` · `Als Middle` · `Als Exit` · `Nie verwenden` (never use) · `Entfernen` (remove).
+  `As entry (guard)` · `As middle` · `As exit` · `Never use` · `Remove`.
   Several countries per role work, e.g. exit = {DE, NL, CH}. No choice means automatic.
   If a country has no relays for a role, the entry is greyed out and says why.
 - **Live, no restart:** every change is a single
@@ -170,14 +171,14 @@ Without root the VPN section is greyed out.
   downloads break on a change, onion services don't.
 - **Automatic check:** after connecting, after every role change and after `n`, kaskade asks
   `check.torproject.org` through the SOCKS port and looks up the exit IP's country in Tor's own GeoIP
-  database: `✓ über Tor, Exit … (Schweiz) passt zur Auswahl` (via Tor, exit matches your choice).
+  database: `✓ over Tor, exit … (Switzerland) matches the selection`.
   A mismatch shows a red `✗`. `i` checks again and also shows your IP without Tor.
 - **Real relay data:** after bootstrapping kaskade reads the consensus (`GETINFO ns/all` + `ip-to-country`)
   and counts relays, guards, exits and consensus bandwidth per country. The side panel shows each country's
   share of Tor's exit capacity and the fastest exit countries. Cached in `~/.cache/kaskade/relays.tsv`.
 - **Profiles:** save a combination of countries (plus VPN server) under a name. The first nine are in
   the side panel and load with `1`–`9`, including connecting. Stored in `~/.config/kaskade/profiles.conf`.
-- **Status like a VPN app:** `● Verbunden` / `◐ Verbinde 45 %` / `○ Getrennt` (clickable), with real exit
+- **Status like a VPN app:** `● Connected` / `◐ Connecting 45%` / `○ Disconnected` (clickable), with real exit
   country, VPN, SOCKS address, connection time and current data rate over Tor.
 - **Map:** coastlines and borders as lines (Natural Earth 1:50m), Braille, HalfBlock or Dot style. The live
   route is drawn as arcs with direction arrows (Guard → Middle → Exit), hops outside the view as arrows at
@@ -188,22 +189,25 @@ Without root the VPN section is greyed out.
 - **Own Tor instance** (SOCKS `127.0.0.1:9250`, HTTP proxy `127.0.0.1:9252`), running as your user, never
   as root, and exiting together with kaskade.
 - **Remembers your last choice:** countries, VPN server, map style, layout and Extras are back on next start.
+- **English and German:** interface, log and error messages in both languages, country names and number
+  formats included. Search finds countries by their English and German names.
 
 ## Extras (`o`)
 
 One dialog for everything beyond "choose countries and connect". `↑↓` selects, `Enter` or click starts
 or toggles, `←→` steps values. Settings are stored in `~/.config/kaskade/ui.toml`.
 
-| Row (German) | Key | What it does |
+| Row | Key | What it does |
 |---|---|---|
-| Tor Browser starten | `b` | starts your Tor Browser with kaskade's Tor instead of its own ([details](#using-programs-over-tor)) |
-| Programm über Tor starten … | `r` | asks for a command (e.g. `thunderbird`) and runs it in a network that only knows Tor (needs `sudo`) |
-| Geschwindigkeit testen | `t` | downloads for 10 s over the current route; Mbit/s in the route title, time to first byte in the log |
-| Länder sperren | | exclude countries: off → Five Eyes → Nine Eyes → Fourteen Eyes → off |
-| Bridges | | off → obfs4 → Snowflake → own (`bridges.txt`); restarts Tor |
-| Auto-Neuverbinden | | auto-reconnect, on by default: after a Tor or VPN failure, retry after 5, 10, 20, 40, then every 60 s |
-| Neue Route alle | | new route every off / 10 / 30 / 60 min, like `n`; open connections stay |
-| HTTP-Proxy | | on (default) / off; restarts Tor |
+| Start Tor Browser | `b` | starts your Tor Browser with kaskade's Tor instead of its own ([details](#using-programs-over-tor)) |
+| Run a program over Tor … | `r` | asks for a command (e.g. `thunderbird`) and runs it in a network that only knows Tor (needs `sudo`) |
+| Test speed | `t` | downloads for 10 s over the current route; Mbit/s in the route title, time to first byte in the log |
+| Block countries | | exclude countries: off → Five Eyes → Nine Eyes → Fourteen Eyes → off |
+| Bridges | | off → obfs4 → Snowflake → custom (`bridges.txt`); restarts Tor |
+| Auto-reconnect | | on by default: after a Tor or VPN failure, retry after 5, 10, 20, 40, then every 60 s |
+| New route every | | off / 10 / 30 / 60 min, like `n`; open connections stay |
+| HTTP proxy | | on (default) / off; restarts Tor |
+| Language · Sprache | | English / Deutsch, switches at once and is remembered |
 
 **Excluding countries** sets `ExcludeNodes` with `StrictNodes 1`: Tor then uses no relays there, in no role,
 not even for internal circuits. Five Eyes = US, GB, CA, AU, NZ; Nine Eyes adds DK, FR, NL, NO; Fourteen Eyes
@@ -334,19 +338,20 @@ A normal Firefox over Tor is easy to fingerprint. For anonymity use Tor Browser.
 | `appnet.rs` | "program over Tor": namespace `kaskade-app`, veth, nftables, start as user |
 | `selection.rs`, `relays.rs`, `store.rs` | role selection and warnings, consensus parser, config files |
 | `bridges.rs`, `browser.rs` | built-in bridges, finding and starting Tor Browser |
-| `countries.rs`, `geo.rs` | country table, world map lines from `assets/world.bin` |
-| `screenshots.rs` | test-only: example states as HTML for `tools/screenshots.sh` |
+| `countries.rs`, `geo.rs` | country table (German and English names), world map lines from `assets/world.bin` |
+| `i18n.rs` | interface language: `t!("Deutsch", "English")` next to each other in the code |
+| `screenshots.rs` | test-only: example states in both languages as HTML for `tools/screenshots.sh` |
 
 ```bash
-cargo test                          # 71 unit and layout tests (140×45, 100×30, 80×24)
+cargo test                          # 76 unit and layout tests (140×45, 100×30, 80×24, both languages)
 cargo test -- --ignored --nocapture # live test against an installed tor
 cargo clippy --all-targets -- -W clippy::incompatible_msrv
-tools/screenshots.sh                # regenerate README images (needs Chrome/Chromium and ffmpeg)
+tools/screenshots.sh                # regenerate README images in both languages (needs Chrome/Chromium and ffmpeg)
 ```
 
 GitHub Actions builds and tests every push with Rust 1.85 and current stable; publishing a GitHub release
-builds the static binaries (`.github/workflows/release.yml`). Code comments and the
-interface are in German; issues and pull requests in English or German are welcome.
+builds the static binaries (`.github/workflows/release.yml`). Code comments are in German, the interface
+is English and German (new texts need both); issues and pull requests in English or German are welcome.
 
 ## License
 

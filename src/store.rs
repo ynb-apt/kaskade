@@ -12,10 +12,12 @@
 //!
 //! `ui.toml` – Zustand beim Beenden: `marker`, `entry`, `middle`, `exit`, `vpn` (Werte in "…")
 //! die gezogenen Fenstergrößen (`panel_breite`, `log_hoehe`, `profile_hoehe`, `land_hoehe`, `vpn_hoehe`)
-//! und die Extras (`bridges`, `auto_neu_verbinden`, `neue_route_min`, `http_proxy`, `programm`).
+//! und die Extras (`bridges`, `auto_neu_verbinden`, `neue_route_min`, `http_proxy`, `programm`, `sprache`).
+//! Die Schlüssel und Werte bleiben in jeder Sprache gleich (deutsch), nur die Oberfläche wechselt.
 
 use crate::bridges::BridgeMode;
 use crate::countries;
+use crate::i18n::Lang;
 use crate::selection::{Role, Selection};
 
 /// Höchstlänge eines Profilnamens (passt so ins Seitenpanel).
@@ -53,7 +55,7 @@ impl VpnChoice {
     pub fn label(&self) -> String {
         match self {
             Self::Keep => String::new(),
-            Self::Off => "ohne VPN".into(),
+            Self::Off => t!("ohne VPN", "no VPN").into(),
             Self::Server(s) => format!("VPN {}", s.rsplit('/').next().unwrap_or(s)),
         }
     }
@@ -204,11 +206,20 @@ pub struct Settings {
     pub http_proxy: bool,
     /// Zuletzt über Tor gestartetes Programm.
     pub app_cmd: String,
+    /// In den Extras gewählte Sprache; None = Systemsprache.
+    pub lang: Option<Lang>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { bridges: BridgeMode::Off, auto_reconnect: true, rotate_min: 0, http_proxy: true, app_cmd: String::new() }
+        Self {
+            bridges: BridgeMode::Off,
+            auto_reconnect: true,
+            rotate_min: 0,
+            http_proxy: true,
+            app_cmd: String::new(),
+            lang: None,
+        }
     }
 }
 
@@ -255,6 +266,7 @@ pub fn parse_state(text: &str) -> UiState {
             "auto_neu_verbinden" => st.settings.auto_reconnect = on_off(v).unwrap_or(true),
             "neue_route_min" => st.settings.rotate_min = v.parse().ok().filter(|n| *n <= 24 * 60).unwrap_or(0),
             "http_proxy" => st.settings.http_proxy = on_off(v).unwrap_or(true),
+            "sprache" | "lang" | "language" => st.settings.lang = Lang::parse(v),
             "programm" => {
                 // Anführungszeichen im Befehl bleiben erhalten, nur das äußere Paar fällt weg.
                 let raw = line.split_once('=').map(|x| x.1.trim()).unwrap_or("");
@@ -301,6 +313,9 @@ pub fn write_state(marker: &str, sel: &Selection, vpn: &VpnChoice, layout: &Layo
     let cmd: String = set.app_cmd.chars().filter(|c| !c.is_control()).collect();
     if !cmd.trim().is_empty() {
         s.push_str(&format!("programm = \"{}\"\n", cmd.trim()));
+    }
+    if let Some(l) = set.lang {
+        s.push_str(&format!("sprache = \"{}\"\n", l.key()));
     }
     s
 }
@@ -361,10 +376,12 @@ mod tests {
             rotate_min: 30,
             http_proxy: false,
             app_cmd: "firefox -P \"Über Tor\" --no-remote".into(),
+            lang: Some(Lang::En),
         };
         let text = write_state("braille", &s, &VpnChoice::Server("proton/NL-FREE-12".into()), &layout, &set);
         assert!(text.contains("panel_breite = 44\nlog_hoehe = 12\nland_hoehe = 9\n"), "{text}");
         assert!(text.contains("bridges = \"snowflake\"\nauto_neu_verbinden = \"aus\"\nneue_route_min = 30\n"), "{text}");
+        assert!(text.ends_with("sprache = \"en\"\n"), "{text}");
         let st = parse_state(&text);
         assert_eq!(st.layout, layout);
         assert_eq!(st.settings, set);
@@ -388,5 +405,11 @@ mod tests {
         assert_eq!(VpnChoice::Server("proton/NL-FREE-12".into()).label(), "VPN NL-FREE-12");
         assert_eq!(VpnChoice::Off.label(), "ohne VPN");
         assert_eq!(VpnChoice::Keep.label(), "");
+        crate::i18n::set(Lang::En);
+        assert_eq!(VpnChoice::Off.label(), "no VPN");
+        // Die Dateien bleiben in jeder Sprache gleich.
+        let text = write_state("dot", &Selection::default(), &VpnChoice::Off, &LayoutPrefs::default(), &Settings::default());
+        assert!(text.contains("vpn = \"aus\"\n") && text.contains("http_proxy = \"an\"\n") && !text.contains("sprache"), "{text}");
+        crate::i18n::set(Lang::De);
     }
 }

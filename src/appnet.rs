@@ -65,7 +65,7 @@ fn run(mut c: Command, input: Option<&str>) -> Result<(), String> {
         // nft schreibt erst die Fehlerzeile, dann die Stelle mit ^^^ darunter.
         let err = String::from_utf8_lossy(&out.stderr);
         let line = err.lines().find(|l| l.contains("Error:")).or_else(|| err.lines().rfind(|l| !l.trim().is_empty()));
-        Err(format!("{what}: {}", line.unwrap_or("Fehler").trim()))
+        Err(format!("{what}: {}", line.unwrap_or(t!("Fehler", "error")).trim()))
     }
 }
 
@@ -137,7 +137,7 @@ pub fn attach(tor_ns: Option<&str>) -> Result<(), String> {
         ip(&["-n", APP_NETNS, "link", "set", "lo", "up"])?;
         let mut c = sys("ip");
         c.args(["netns", "exec", APP_NETNS, "nft", "-f", "-"]);
-        run(c, Some(&app_side_rules())).map_err(|e| format!("{e} (nftables installiert?)"))?;
+        run(c, Some(&app_side_rules())).map_err(|e| tf!("{e} (nftables installiert?)", "{e} (nftables installed?)"))?;
     }
     // Dateien für /etc im Namespace (jedes Mal, falls sie fehlen).
     let etc = etc_dir();
@@ -162,7 +162,7 @@ pub fn attach(tor_ns: Option<&str>) -> Result<(), String> {
     ip(&["-n", APP_NETNS, "route", "add", "default", "via", TOR_IP])?;
     let mut c = on_tor_side(tor_ns, "nft");
     c.args(["-f", "-"]);
-    run(c, Some(&tor_side_rules())).map_err(|e| format!("{e} (nftables installiert?)"))?;
+    run(c, Some(&tor_side_rules())).map_err(|e| tf!("{e} (nftables installiert?)", "{e} (nftables installed?)"))?;
     Ok(())
 }
 
@@ -227,10 +227,14 @@ pub fn split_command(s: &str) -> Vec<String> {
 pub fn launch(cmdline: &str, run_as: Option<(u32, u32)>, home: &Path, log: &Path) -> Result<Child, String> {
     let args = split_command(cmdline);
     let Some(program) = args.first() else {
-        return Err("Kein Programm angegeben.".into());
+        return Err(t!("Kein Programm angegeben.", "No program given.").into());
     };
     let Some((uid, gid)) = run_as else {
-        return Err("Programme nie als root starten: kaskade mit sudo (nicht als root-Shell) starten.".into());
+        return Err(t!(
+            "Programme nie als root starten: kaskade mit sudo (nicht als root-Shell) starten.",
+            "Never start programs as root: start kaskade with sudo (not from a root shell)."
+        )
+        .into());
     };
     let mut c = sys("ip");
     c.args(["netns", "exec", APP_NETNS, "setpriv", &format!("--reuid={uid}"), &format!("--regid={gid}"), "--init-groups", "--"]);

@@ -144,7 +144,7 @@ fn read_head(r: &mut impl BufRead) -> io::Result<Head> {
     r.read_line(&mut line)?;
     let mut parts = line.split_whitespace();
     let (Some(method), Some(target), Some(version)) = (parts.next(), parts.next(), parts.next()) else {
-        return Err(bad("keine HTTP-Anfrage"));
+        return Err(bad(t!("keine HTTP-Anfrage", "not an HTTP request")));
     };
     let mut head = Head { method: method.into(), target: target.into(), version: version.into(), headers: Vec::new() };
     loop {
@@ -152,7 +152,7 @@ fn read_head(r: &mut impl BufRead) -> io::Result<Head> {
         let n = r.read_line(&mut l)?;
         size += n;
         if n == 0 || size > 32 * 1024 {
-            return Err(bad("Kopfzeilen unvollständig oder zu groß"));
+            return Err(bad(t!("Kopfzeilen unvollständig oder zu groß", "headers incomplete or too large")));
         }
         let l = l.trim_end_matches(['\r', '\n']);
         if l.is_empty() {
@@ -181,16 +181,16 @@ fn split_host(s: &str, default: u16) -> Option<(String, u16)> {
 
 /// SOCKS5 ohne Anmeldung, Ziel als Name: Tor löst ihn selbst auf (kein DNS-Leck).
 fn socks_connect(up: &Upstream, host: &str, port: u16) -> Result<Box<dyn Sock>, String> {
-    let mut s = up.connect().map_err(|e| format!("Tor nicht erreichbar: {e}"))?;
+    let mut s = up.connect().map_err(|e| tf!("Tor nicht erreichbar: {e}", "Tor not reachable: {e}"))?;
     let io = |e: io::Error| format!("SOCKS: {e}");
     if host.len() > 255 {
-        return Err("Hostname zu lang".into());
+        return Err(t!("Hostname zu lang", "host name too long").into());
     }
     s.write_all(&[5, 1, 0]).map_err(io)?;
     let mut hello = [0u8; 2];
     s.read_exact(&mut hello).map_err(io)?;
     if hello != [5, 0] {
-        return Err("SOCKS-Server verlangt eine Anmeldung".into());
+        return Err(t!("SOCKS-Server verlangt eine Anmeldung", "SOCKS server asks for authentication").into());
     }
     let mut req = vec![5, 1, 0, 3, host.len() as u8];
     req.extend_from_slice(host.as_bytes());
@@ -200,12 +200,12 @@ fn socks_connect(up: &Upstream, host: &str, port: u16) -> Result<Box<dyn Sock>, 
     s.read_exact(&mut rep).map_err(io)?;
     if rep[1] != 0 {
         return Err(match rep[1] {
-            1 => "Tor: allgemeiner Fehler (Exit erreicht das Ziel nicht)".into(),
-            2 => "Tor: vom Exit nicht erlaubt".into(),
-            3 | 4 => "Tor: Ziel nicht erreichbar".into(),
-            5 => "Tor: Verbindung abgelehnt".into(),
-            6 => "Tor: Zeitüberschreitung".into(),
-            n => format!("Tor: SOCKS-Fehler {n}"),
+            1 => t!("Tor: allgemeiner Fehler (Exit erreicht das Ziel nicht)", "Tor: general failure (exit cannot reach the target)").into(),
+            2 => t!("Tor: vom Exit nicht erlaubt", "Tor: not allowed by the exit").into(),
+            3 | 4 => t!("Tor: Ziel nicht erreichbar", "Tor: target unreachable").into(),
+            5 => t!("Tor: Verbindung abgelehnt", "Tor: connection refused").into(),
+            6 => t!("Tor: Zeitüberschreitung", "Tor: timed out").into(),
+            n => tf!("Tor: SOCKS-Fehler {n}", "Tor: SOCKS error {n}"),
         });
     }
     // Gebundene Adresse überspringen.
@@ -217,7 +217,7 @@ fn socks_connect(up: &Upstream, host: &str, port: u16) -> Result<Box<dyn Sock>, 
             s.read_exact(&mut l).map_err(io)?;
             l[0] as usize + 2
         }
-        _ => return Err("SOCKS: unbekannte Antwort".into()),
+        _ => return Err(t!("SOCKS: unbekannte Antwort", "SOCKS: unknown reply").into()),
     };
     let mut rest = vec![0u8; skip];
     s.read_exact(&mut rest).map_err(io)?;
@@ -250,7 +250,7 @@ fn http_client(tcp: TcpStream, up: &Upstream) -> io::Result<()> {
 
     if head.method.eq_ignore_ascii_case("CONNECT") {
         let Some((host, port)) = split_host(&head.target, 443) else {
-            http_error(&mut tcp, "400 Bad Request", "Ziel fehlt");
+            http_error(&mut tcp, "400 Bad Request", t!("Ziel fehlt", "target missing"));
             return Ok(());
         };
         match socks_connect(up, &host, port) {
@@ -269,7 +269,7 @@ fn http_client(tcp: TcpStream, up: &Upstream) -> io::Result<()> {
     } else {
         // Einfaches http://host/pfad: Anfrage umschreiben, eine Anfrage pro Verbindung.
         let Some(rest) = head.target.strip_prefix("http://") else {
-            http_error(&mut tcp, "400 Bad Request", "nur http:// oder CONNECT (HTTPS)");
+            http_error(&mut tcp, "400 Bad Request", t!("nur http:// oder CONNECT (HTTPS)", "only http:// or CONNECT (HTTPS)"));
             return Ok(());
         };
         let (authority, path) = match rest.find('/') {
@@ -277,7 +277,7 @@ fn http_client(tcp: TcpStream, up: &Upstream) -> io::Result<()> {
             None => (rest, "/"),
         };
         let Some((host, port)) = split_host(authority, 80) else {
-            http_error(&mut tcp, "400 Bad Request", "Ziel fehlt");
+            http_error(&mut tcp, "400 Bad Request", t!("Ziel fehlt", "target missing"));
             return Ok(());
         };
         let mut s = match socks_connect(up, &host, port) {

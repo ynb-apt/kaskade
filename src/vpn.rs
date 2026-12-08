@@ -173,28 +173,40 @@ fn discover_with(dir: &Path, geoip: &Path) -> (Vec<String>, Vec<VpnConfig>, Vec<
             let text = match fs::read_to_string(&f) {
                 Ok(t) => t,
                 Err(e) => {
-                    warnings.push(format!("{}: nicht lesbar ({e})", f.display()));
+                    let p = f.display();
+                    warnings.push(tf!("{p}: nicht lesbar ({e})", "{p}: not readable ({e})"));
                     continue;
                 }
             };
             let info = inspect(&text);
             if !info.has_key || info.endpoint.is_none() || info.addresses.is_empty() {
-                warnings.push(format!("{provider}/{name}: keine vollständige WireGuard-Config (PrivateKey, Address oder Endpoint fehlt) – übersprungen"));
+                warnings.push(tf!(
+                    "{provider}/{name}: keine vollständige WireGuard-Config (PrivateKey, Address oder Endpoint fehlt) – übersprungen",
+                    "{provider}/{name}: not a complete WireGuard config (PrivateKey, Address or Endpoint missing) – skipped"
+                ));
                 continue;
             }
             if !info.full_tunnel {
-                warnings.push(format!(
-                    "{provider}/{name}: AllowedIPs ohne 0.0.0.0/0 – Tor käme nicht zu allen Relays, Config übersprungen"
+                warnings.push(tf!(
+                    "{provider}/{name}: AllowedIPs ohne 0.0.0.0/0 – Tor käme nicht zu allen Relays, Config übersprungen",
+                    "{provider}/{name}: AllowedIPs without 0.0.0.0/0 – Tor could not reach all relays, config skipped"
                 ));
                 continue;
             }
             if let Ok(meta) = fs::metadata(&f) {
                 if meta.permissions().mode() & 0o077 != 0 {
-                    warnings.push(format!("{} ist für andere lesbar (enthält Private Key) → chmod 600", f.display()));
+                    let p = f.display();
+                    warnings.push(tf!(
+                        "{p} ist für andere lesbar (enthält Private Key) → chmod 600",
+                        "{p} is readable by others (contains the private key) → chmod 600"
+                    ));
                 }
             }
             if info.scripts {
-                warnings.push(format!("{provider}/{name}: PreUp/PostUp-Befehle werden ignoriert (kaskade nutzt wg-quick nicht)"));
+                warnings.push(tf!(
+                    "{provider}/{name}: PreUp/PostUp-Befehle werden ignoriert (kaskade nutzt wg-quick nicht)",
+                    "{provider}/{name}: PreUp/PostUp commands are ignored (kaskade does not use wg-quick)"
+                ));
             }
             // Servername in der Config > Dateiname > Standort der Server-IP.
             let country = info
@@ -208,8 +220,9 @@ fn discover_with(dir: &Path, geoip: &Path) -> (Vec<String>, Vec<VpnConfig>, Vec<
                     db.as_ref()?.lookup(ip)
                 });
             if country.is_none() {
-                warnings.push(format!(
-                    "{provider}/{name}: Land nicht erkannt – Ländercode in den Dateinamen schreiben (z. B. DE-{name}.conf)"
+                warnings.push(tf!(
+                    "{provider}/{name}: Land nicht erkannt – Ländercode in den Dateinamen schreiben (z. B. DE-{name}.conf)",
+                    "{provider}/{name}: country not recognised – put the country code in the file name (e.g. DE-{name}.conf)"
                 ));
             }
             configs.push(VpnConfig { provider: provider.clone(), name, country, path: f });
@@ -299,10 +312,12 @@ pub fn up(cfg: &VpnConfig, run_dir: &Path) -> Result<Vec<String>, String> {
     let text = fs::read_to_string(&cfg.path).map_err(|e| format!("{}: {e}", cfg.path.display()))?;
     let info = inspect(&text);
     if !info.full_tunnel {
-        return Err(format!("{}: AllowedIPs ohne 0.0.0.0/0 – Tor käme nicht zu allen Relays.", cfg.name));
+        let n = &cfg.name;
+        return Err(tf!("{n}: AllowedIPs ohne 0.0.0.0/0 – Tor käme nicht zu allen Relays.", "{n}: AllowedIPs without 0.0.0.0/0 – Tor could not reach all relays."));
     }
     if info.addresses.is_empty() {
-        return Err(format!("{}: keine Address in der Config.", cfg.name));
+        let n = &cfg.name;
+        return Err(tf!("{n}: keine Address in der Config.", "{n}: no Address in the config."));
     }
 
     let conf = run_dir.join(format!("{IFACE}.wg"));
@@ -324,19 +339,25 @@ pub fn up(cfg: &VpnConfig, run_dir: &Path) -> Result<Vec<String>, String> {
     let mut notes = Vec::new();
     // DNS im Namespace: Tor selbst braucht keins, aber Snowflake & Co. lösen Namen auf.
     if let Err(e) = write_netns_resolv(&info.dns) {
-        notes.push(format!("DNS im VPN-Namespace nicht gesetzt ({e}) – Snowflake-Bridges gehen dann nicht."));
+        notes.push(tf!(
+            "DNS im VPN-Namespace nicht gesetzt ({e}) – Snowflake-Bridges gehen dann nicht.",
+            "DNS in the VPN namespace not set ({e}) – Snowflake bridges will not work."
+        ));
     }
 
     match wait_handshake(HANDSHAKE_TIMEOUT) {
         Some(t) => {
-            notes.insert(0, format!("Handshake mit dem VPN-Server nach {:.1} s", t.as_secs_f64()));
+            let s = crate::i18n::decimal(t.as_secs_f64(), 1);
+            notes.insert(0, tf!("Handshake mit dem VPN-Server nach {s} s", "Handshake with the VPN server after {s} s"));
             Ok(notes)
         }
         None => {
             down(run_dir);
-            Err(format!(
+            Err(tf!(
                 "Keine Antwort vom VPN-Server {} (kein Handshake nach {} s). Server überlastet, \
                  Config gelöscht oder UDP blockiert? Anderen Server wählen.",
+                "No answer from VPN server {} (no handshake after {} s). Server overloaded, \
+                 config deleted or UDP blocked? Pick another server.",
                 info.endpoint.unwrap_or_default(),
                 HANDSHAKE_TIMEOUT.as_secs()
             ))
@@ -451,12 +472,12 @@ fn run(cmd: &str, args: &[&str]) -> Result<(), String> {
     let out = sys(cmd)
         .args(args)
         .output()
-        .map_err(|e| format!("{cmd}: {e} (wireguard-tools bzw. iproute2 installiert?)"))?;
+        .map_err(|e| tf!("{cmd}: {e} (wireguard-tools bzw. iproute2 installiert?)", "{cmd}: {e} (wireguard-tools and iproute2 installed?)"))?;
     if out.status.success() {
         Ok(())
     } else {
         let err = String::from_utf8_lossy(&out.stderr);
-        let last = err.lines().rfind(|l| !l.trim().is_empty()).unwrap_or("unbekannter Fehler");
+        let last = err.lines().rfind(|l| !l.trim().is_empty()).unwrap_or(t!("unbekannter Fehler", "unknown error"));
         Err(format!("{cmd} {}: {last}", args.join(" ")))
     }
 }

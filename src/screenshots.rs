@@ -1,9 +1,9 @@
 //! Bilder fürs README: rendert Beispiel-Zustände (erfundene Daten, Relay-Zahlen aus
-//! `tools/demo-relays.tsv`) als HTML nach `target/screenshots/`. Daraus macht
-//! `tools/screenshots.sh` PNGs für `docs/`.
+//! `tools/demo-relays.tsv`) als HTML nach `target/screenshots/<sprache>/`. Daraus macht
+//! `tools/screenshots.sh` PNGs für `docs/` (englisch) und `docs/screenshots/de/` (deutsch).
 //!
-//! Dazu kommt `demo.gif`: eine kurze Bedienung (suchen, Exit wählen, verbinden, Five Eyes sperren),
-//! Bild für Bild als HTML nach `target/screenshots/gif/`, mit Anzeigedauer in `frames.txt`.
+//! Dazu kommt das Demo-GIF: eine kurze Bedienung (suchen, Exit wählen, verbinden, Five Eyes sperren),
+//! Bild für Bild als HTML nach `target/screenshots/<sprache>/gif/`, mit Anzeigedauer in `frames.txt`.
 //!
 //! ```text
 //! cargo test screenshots -- --ignored
@@ -20,6 +20,7 @@ use ratatui::style::{Color, Modifier};
 use ratatui::Terminal;
 
 use crate::app::{App, Dialog, Extra, Traffic};
+use crate::i18n::{self, Lang};
 use crate::relays::RelayStats;
 use crate::selection::{Selection, PRESETS};
 use crate::store::{Profile, VpnChoice};
@@ -108,8 +109,9 @@ fn html(buf: &Buffer, title: &str, framed: bool) -> String {
 
 const TITLE: &str = "sudo kaskade";
 
+/// `target/screenshots/<sprache>/<sub>` für die gerade eingestellte Sprache.
 fn out_dir(sub: &str) -> std::path::PathBuf {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/screenshots").join(sub);
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/screenshots").join(i18n::get().key()).join(sub);
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -171,16 +173,30 @@ fn base() -> App {
     let five = PRESETS[0].1.to_vec();
     let main = Selection { entry: vec![], middle: vec!["se"], exit: vec!["ch"], exclude: five };
     app.profiles = vec![
-        Profile { name: "Schweiz ohne 5 Eyes".into(), sel: main, vpn: VpnChoice::Server("proton/NL-FREE-12".into()) },
+        Profile {
+            name: t!("Schweiz ohne 5 Eyes", "Switzerland, no 5 Eyes").into(),
+            sel: main,
+            vpn: VpnChoice::Server("proton/NL-FREE-12".into()),
+        },
         Profile { name: "Streaming DE".into(), sel: Selection { exit: vec!["de"], ..Default::default() }, vpn: VpnChoice::Keep },
-        Profile { name: "Nordisch".into(), sel: Selection { exit: vec!["is", "fi"], ..Default::default() }, vpn: VpnChoice::Off },
+        Profile {
+            name: t!("Nordisch", "Nordic").into(),
+            sel: Selection { exit: vec!["is", "fi"], ..Default::default() },
+            vpn: VpnChoice::Off,
+        },
     ];
     app.vpn_sel = Some(0);
     app.layout.log = Some(9);
     app.layout.land = Some(12);
-    app.log(Level::Info, "1 VPN-Configs aus ~/.config/kaskade");
-    app.log(Level::Info, "Relay-Länder aus dem Cache; frische Daten nach dem Tor-Start.");
-    app.log(Level::Info, "Profile mit 1–9 laden · Land anklicken oder / zum Suchen · ? zeigt alle Tasten.");
+    app.log(Level::Info, t!("1 VPN-Configs aus ~/.config/kaskade", "1 VPN configs from ~/.config/kaskade"));
+    app.log(Level::Info, t!("Relay-Länder aus dem Cache; frische Daten nach dem Tor-Start.", "Relay countries from the cache; fresh data once Tor has started."));
+    app.log(
+        Level::Info,
+        t!(
+            "Profile mit 1–9 laden · Land anklicken oder / zum Suchen · ? zeigt alle Tasten.",
+            "Load profiles with 1–9 · click a country or / to search · ? shows all keys."
+        ),
+    );
     app
 }
 
@@ -215,18 +231,38 @@ fn demo() -> App {
     app.focus = Some("ch");
     app.logs.clear();
     for (l, m) in [
-        (Level::Info, "VPN: verbinde proton / NL-FREE-12 …"),
-        (Level::Info, "Handshake mit dem VPN-Server nach 0,4 s"),
-        (Level::Ok, "VPN steht (kas0, nur für Tor)."),
-        (Level::Info, "Tor startet (Middle SE · Exit CH · ohne Five Eyes) …"),
-        (Level::Ok, "Tor läuft im VPN-Namespace, SOCKS5 auf 127.0.0.1:9250, HTTP-Proxy auf 127.0.0.1:9252"),
-        (Level::Ok, "Relay-Daten: 9939 Relays in 74 Ländern (395 ms)"),
-        (Level::Ok, "Prüfung: über Tor, Exit 203.0.113.47 (Schweiz) passt zur Auswahl"),
-        (Level::Ok, "Geschwindigkeit: 18,7 Mbit/s, erstes Byte nach 780 ms (23 MB geladen)"),
+        (Level::Info, vpn_connecting()),
+        (Level::Info, t!("Handshake mit dem VPN-Server nach 0,4 s", "Handshake with the VPN server after 0.4 s")),
+        (Level::Ok, vpn_up()),
+        (Level::Info, t!("Tor startet (Middle SE · Exit CH · ohne Five Eyes) …", "Starting Tor (Middle SE · Exit CH · no Five Eyes) …")),
+        (Level::Ok, tor_up()),
+        (Level::Ok, t!("Relay-Daten: 9939 Relays in 74 Ländern (395 ms)", "Relay data: 9939 relays in 74 countries (395 ms)")),
+        (Level::Ok, check_ok()),
+        (Level::Ok, t!("Geschwindigkeit: 18,7 Mbit/s, erstes Byte nach 780 ms (23 MB geladen)", "Speed: 18.7 Mbit/s, first byte after 780 ms (23 MB loaded)")),
     ] {
         app.log(l, m);
     }
     app
+}
+
+// Log-Zeilen, die in Standbild und GIF vorkommen (wie sie der Worker schreibt).
+fn vpn_connecting() -> &'static str {
+    t!("VPN: verbinde proton / NL-FREE-12 …", "VPN: connecting proton / NL-FREE-12 …")
+}
+fn vpn_up() -> &'static str {
+    t!("VPN steht (kas0, nur für Tor).", "VPN is up (kas0, for Tor only).")
+}
+fn tor_up() -> &'static str {
+    t!(
+        "Tor läuft im VPN-Namespace, SOCKS5 auf 127.0.0.1:9250, HTTP-Proxy auf 127.0.0.1:9252",
+        "Tor is running in the VPN namespace, SOCKS5 on 127.0.0.1:9250, HTTP proxy on 127.0.0.1:9252"
+    )
+}
+fn check_ok() -> &'static str {
+    t!(
+        "Prüfung: über Tor, Exit 203.0.113.47 (Schweiz) passt zur Auswahl",
+        "Check: over Tor, exit 203.0.113.47 (Switzerland) matches the selection"
+    )
 }
 
 /// Kurze Bedienung fürs GIF, mit echten Tastendrücken.
@@ -238,9 +274,11 @@ fn demo_gif() {
 
     key(&mut app, KeyCode::Char('/'));
     gif.frame(&mut app, 500);
-    for c in "schweiz".chars() {
+    // Ganz tippen: „schw“ fände auch Schweden.
+    let query = t!("schweiz", "switz");
+    for (i, c) in query.chars().enumerate() {
         key(&mut app, KeyCode::Char(c));
-        gif.frame(&mut app, if c == 'z' { 1000 } else { 160 });
+        gif.frame(&mut app, if i + 1 == query.len() { 1000 } else { 160 });
     }
     key(&mut app, KeyCode::Enter); // Rollen-Menü an der Schweiz, Exit vorgewählt
     gif.frame(&mut app, 1400);
@@ -249,19 +287,19 @@ fn demo_gif() {
 
     key(&mut app, KeyCode::Char('c'));
     app.busy = true;
-    app.log(Level::Info, "VPN: verbinde proton / NL-FREE-12 …");
+    app.log(Level::Info, vpn_connecting());
     gif.frame(&mut app, 600);
     app.busy = false;
-    app.log(Level::Ok, "VPN steht (kas0, nur für Tor).");
-    app.log(Level::Info, "Tor startet (Exit CH) …");
+    app.log(Level::Ok, vpn_up());
+    app.log(Level::Info, t!("Tor startet (Exit CH) …", "Starting Tor (Exit CH) …"));
     for (p, ms) in [(10, 450), (45, 450), (85, 450)] {
         app.tor_live = Some(p);
         gif.frame(&mut app, ms);
     }
     go_live(&mut app, ROUTE);
     app.connected_at = Instant::now().checked_sub(Duration::from_secs(3));
-    app.log(Level::Ok, "Tor läuft im VPN-Namespace, SOCKS5 auf 127.0.0.1:9250, HTTP-Proxy auf 127.0.0.1:9252");
-    app.log(Level::Ok, "Prüfung: über Tor, Exit 203.0.113.47 (Schweiz) passt zur Auswahl");
+    app.log(Level::Ok, tor_up());
+    app.log(Level::Ok, check_ok());
     gif.frame(&mut app, 2600);
 
     // Extras: Five Eyes sperren, live ohne Neustart.
@@ -277,8 +315,8 @@ fn demo_gif() {
     go_live(&mut app, [("bergfalke", "at", "192.0.2.88"), ("nordlicht", "se", "198.51.100.4"), ("alpenexit", "ch", "203.0.113.47")]);
     app.connected_at = Instant::now().checked_sub(Duration::from_secs(11));
     let s = crate::worker::summary(&app.sel);
-    app.log(Level::Ok, format!("Tor-Rollen → {s} (4 alte Circuits geschlossen)"));
-    app.log(Level::Ok, "Prüfung: über Tor, Exit 203.0.113.47 (Schweiz) passt zur Auswahl");
+    app.log(Level::Ok, tf!("Tor-Rollen → {s} (4 alte Circuits geschlossen)", "Tor roles → {s} (4 old circuits closed)"));
+    app.log(Level::Ok, check_ok());
     gif.frame(&mut app, 3500);
     gif.finish();
 }
@@ -286,6 +324,14 @@ fn demo_gif() {
 #[test]
 #[ignore = "erzeugt Bilder fürs README: tools/screenshots.sh"]
 fn screenshots() {
+    for lang in [Lang::En, Lang::De] {
+        i18n::set(lang);
+        stills_and_gif();
+    }
+    i18n::set(Lang::De);
+}
+
+fn stills_and_gif() {
     let mut app = demo();
     shoot(&mut app, "main");
 

@@ -1,0 +1,204 @@
+//! Bridges: Tor über obfs4 oder Snowflake, damit dein Netz nicht sieht, dass du Tor nutzt.
+//!
+//! Die eingebauten Bridges sind dieselben wie im Tor Browser: `conf/builtin.json` aus
+//! <https://gitlab.torproject.org/tpo/anti-censorship/rdsys-admin>, Commit
+//! 691bae90012b4fea3b8992ba47152aee36871503 (von tor-browser-build so eingebunden).
+//! Eigene Bridges (z. B. von <https://bridges.torproject.org>) kommen in
+//! `~/.config/kaskade/bridges.txt`, eine pro Zeile.
+
+/// Eingebaute obfs4-Bridges.
+pub const OBFS4: &[&str] = &[
+    "obfs4 37.218.245.14:38224 D9A82D2F9C2F65A18407B1D2B764F130847F8B5D cert=bjRaMrr1BRiAW8IE9U5z27fQaYgOhX1UCmOpg2pFpoMvo6ZgQMzLsaTzzQNTlm7hNcb+Sg iat-mode=0",
+    "obfs4 209.148.46.65:443 74FAD13168806246602538555B5521A0383A1875 cert=ssH+9rP8dG2NLDN2XuFw63hIO/9MNNinLmxQDpVa+7kTOa9/m+tGWT1SmSYpQ9uTBGa6Hw iat-mode=0",
+    "obfs4 146.57.248.225:22 10A6CD36A537FCE513A322361547444B393989F0 cert=K1gDtDAIcUfeLqbstggjIw2rtgIKqdIhUlHp82XRqNSq/mtAjp1BIC9vHKJ2FAEpGssTPw iat-mode=0",
+    "obfs4 45.145.95.6:27015 C5B7CD6946FF10C5B3E89691A7D3F2C122D2117C cert=TD7PbUO0/0k6xYHMPW3vJxICfkMZNdkRrb63Zhl5j9dW3iRGiCx0A7mPhe5T2EDzQ35+Zw iat-mode=0",
+    "obfs4 51.222.13.177:80 5EDAC3B810E12B01F6FD8050D2FD3E277B289A08 cert=2uplIpLQ0q9+0qMFrK5pkaYRDOe460LL9WHBvatgkuRr/SL31wBOEupaMMJ6koRE6Ld0ew iat-mode=0",
+    "obfs4 212.83.43.95:443 BFE712113A72899AD685764B211FACD30FF52C31 cert=ayq0XzCwhpdysn5o0EyDUbmSOx3X/oTEbzDMvczHOdBJKlvIdHHLJGkZARtT4dcBFArPPg iat-mode=1",
+    "obfs4 212.83.43.74:443 39562501228A4D5E27FCA4C0C81A01EE23AE3EE4 cert=PBwr+S8JTVZo6MPdHnkTwXJPILWADLqfMGoVvhZClMq/Urndyd42BwX9YFJHZnBB3H0XCw iat-mode=1",
+];
+
+/// Eingebaute Snowflake-Bridges (Verbindung über WebRTC-Freiwillige, Domain-Fronting).
+pub const SNOWFLAKE: &[&str] = &[
+    "snowflake 192.0.2.3:80 2B280B23E1107BB62ABFC40DDCC8824814F80A72 fingerprint=2B280B23E1107BB62ABFC40DDCC8824814F80A72 url=https://1098762253.rsc.cdn77.org/ fronts=app.datapacket.com,www.datapacket.com ice=stun:stun.epygi.com:3478,stun:stun.uls.co.za:3478,stun:stun.voipgate.com:3478,stun:stun.mixvoip.com:3478,stun:stun.telnyx.com:3478,stun:stun.hot-chilli.net:3478,stun:stun.fitauto.ru:3478,stun:stun.m-online.net:3478 utls-imitate=hellorandomizedalpn",
+    "snowflake 192.0.2.4:80 8838024498816A039FCBBAB14E6F40A0843051FA fingerprint=8838024498816A039FCBBAB14E6F40A0843051FA url=https://1098762253.rsc.cdn77.org/ fronts=app.datapacket.com,www.datapacket.com ice=stun:stun.epygi.com:3478,stun:stun.uls.co.za:3478,stun:stun.voipgate.com:3478,stun:stun.mixvoip.com:3478,stun:stun.telnyx.com:3478,stun:stun.hot-chilli.net:3478,stun:stun.fitauto.ru:3478,stun:stun.m-online.net:3478 utls-imitate=hellorandomizedalpn",
+];
+
+use std::path::{Path, PathBuf};
+
+/// Wie Tor ins Netz kommt.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BridgeMode {
+    /// Direkt zu einem Guard (Standard).
+    #[default]
+    Off,
+    Obfs4,
+    Snowflake,
+    /// Aus `~/.config/kaskade/bridges.txt`.
+    Custom,
+}
+
+impl BridgeMode {
+    pub const ALL: [BridgeMode; 4] = [BridgeMode::Off, BridgeMode::Obfs4, BridgeMode::Snowflake, BridgeMode::Custom];
+
+    /// Wert in ui.toml.
+    pub fn key(self) -> &'static str {
+        match self {
+            BridgeMode::Off => "aus",
+            BridgeMode::Obfs4 => "obfs4",
+            BridgeMode::Snowflake => "snowflake",
+            BridgeMode::Custom => "eigene",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|m| m.key().eq_ignore_ascii_case(s.trim()))
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            BridgeMode::Off => "aus",
+            BridgeMode::Obfs4 => "obfs4 (eingebaut)",
+            BridgeMode::Snowflake => "Snowflake",
+            BridgeMode::Custom => "eigene (bridges.txt)",
+        }
+    }
+}
+
+/// Wo nach den Transport-Programmen gesucht wird.
+pub const BIN_DIRS: &[&str] = &["/usr/bin", "/usr/local/bin", "/usr/sbin", "/usr/local/sbin"];
+
+/// Programme je Transport, in dieser Reihenfolge versucht, und das Debian-Paket dazu.
+fn plugins(transport: &str) -> Option<(&'static [&'static str], &'static str)> {
+    Some(match transport {
+        "obfs4" | "obfs3" | "meek_lite" | "scramblesuit" => (&["lyrebird", "obfs4proxy"], "obfs4proxy"),
+        "webtunnel" => (&["lyrebird"], "lyrebird"),
+        "snowflake" => (&["snowflake-client", "lyrebird"], "snowflake-client"),
+        _ => return None,
+    })
+}
+
+fn find_in(dirs: &[&str], names: &[&str]) -> Option<PathBuf> {
+    names.iter().flat_map(|n| dirs.iter().map(move |d| Path::new(d).join(n))).find(|p| p.is_file())
+}
+
+/// Zeilen einer bridges.txt: Kommentare und Leerzeilen weg, ein vorangestelltes `Bridge` auch.
+pub fn parse_lines(text: &str) -> Vec<String> {
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(|l| l.strip_prefix("Bridge ").unwrap_or(l).trim().to_string())
+        .collect()
+}
+
+/// Transport einer Bridge-Zeile; `None` bei einer einfachen Bridge (`1.2.3.4:443 FP`).
+fn transport_of(line: &str) -> Option<&str> {
+    let first = line.split_whitespace().next()?;
+    (!first.contains(':') && !first.contains('.')).then_some(first)
+}
+
+/// Fertige torrc-Zeilen für den Modus, oder eine verständliche Fehlermeldung.
+/// `custom`: Inhalt von bridges.txt (falls vorhanden).
+pub fn torrc(mode: BridgeMode, custom: Option<&str>, dirs: &[&str]) -> Result<Option<String>, String> {
+    let lines: Vec<String> = match mode {
+        BridgeMode::Off => return Ok(None),
+        BridgeMode::Obfs4 => OBFS4.iter().map(|s| s.to_string()).collect(),
+        BridgeMode::Snowflake => SNOWFLAKE.iter().map(|s| s.to_string()).collect(),
+        BridgeMode::Custom => {
+            let l = parse_lines(custom.unwrap_or(""));
+            if l.is_empty() {
+                return Err("Eigene Bridges: ~/.config/kaskade/bridges.txt fehlt oder ist leer \
+                            (Bridges gibt es auf https://bridges.torproject.org)."
+                    .into());
+            }
+            l
+        }
+    };
+    // Ein Programm kann mehrere Transporte: pro Programm eine ClientTransportPlugin-Zeile.
+    let mut by_bin: Vec<(PathBuf, Vec<String>)> = Vec::new();
+    for t in lines.iter().filter_map(|l| transport_of(l)) {
+        let Some((names, pkg)) = plugins(t) else {
+            return Err(format!("Unbekannter Bridge-Transport „{t}“ (geht: obfs4, snowflake, webtunnel, meek_lite)."));
+        };
+        let Some(bin) = find_in(dirs, names) else {
+            return Err(format!("{t}-Bridges brauchen {}: sudo apt install {pkg}", names.join(" oder ")));
+        };
+        match by_bin.iter_mut().find(|(b, _)| *b == bin) {
+            Some((_, ts)) if ts.iter().any(|x| x == t) => {}
+            Some((_, ts)) => ts.push(t.to_string()),
+            None => by_bin.push((bin, vec![t.to_string()])),
+        }
+    }
+    let mut out = String::from("UseBridges 1\n");
+    for (bin, ts) in by_bin {
+        out.push_str(&format!("ClientTransportPlugin {} exec {}\n", ts.join(","), bin.display()));
+    }
+    for l in &lines {
+        out.push_str(&format!("Bridge {l}\n"));
+    }
+    Ok(Some(out))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fake_bins(names: &[&str]) -> (PathBuf, String) {
+        let dir = std::env::temp_dir().join(format!("kaskade-bins-{}-{}", std::process::id(), names.join("-")));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for n in names {
+            std::fs::write(dir.join(n), "#!/bin/sh\n").unwrap();
+        }
+        let s = dir.display().to_string();
+        (dir, s)
+    }
+
+    #[test]
+    fn builtin_lists_look_right() {
+        assert!(OBFS4.len() >= 3 && OBFS4.iter().all(|l| l.starts_with("obfs4 ") && l.contains("cert=")));
+        assert!(SNOWFLAKE.len() >= 2 && SNOWFLAKE.iter().all(|l| l.starts_with("snowflake ") && l.contains("fingerprint=")));
+    }
+
+    #[test]
+    fn torrc_lines() {
+        let (dir, d) = fake_bins(&["obfs4proxy", "snowflake-client"]);
+        let dirs = [d.as_str()];
+        assert_eq!(torrc(BridgeMode::Off, None, &dirs), Ok(None));
+        let t = torrc(BridgeMode::Obfs4, None, &dirs).unwrap().unwrap();
+        assert!(t.starts_with(&format!("UseBridges 1\nClientTransportPlugin obfs4 exec {d}/obfs4proxy\nBridge obfs4 ")), "{t}");
+        assert_eq!(t.matches("\nBridge ").count(), OBFS4.len());
+        let t = torrc(BridgeMode::Snowflake, None, &dirs).unwrap().unwrap();
+        assert!(t.contains(&format!("ClientTransportPlugin snowflake exec {d}/snowflake-client\n")), "{t}");
+        // Eigene: gemischt, mit Kommentaren und „Bridge“-Präfix; einfache Bridges brauchen kein Programm.
+        let custom = "# meine\nBridge obfs4 1.2.3.4:443 AAAA cert=x iat-mode=0\n\n5.6.7.8:9001 BBBB\nobfs4 9.9.9.9:80 CCCC cert=y iat-mode=0\n";
+        let t = torrc(BridgeMode::Custom, Some(custom), &dirs).unwrap().unwrap();
+        assert_eq!(t.matches("ClientTransportPlugin").count(), 1);
+        assert!(t.ends_with("Bridge obfs4 1.2.3.4:443 AAAA cert=x iat-mode=0\nBridge 5.6.7.8:9001 BBBB\nBridge obfs4 9.9.9.9:80 CCCC cert=y iat-mode=0\n"), "{t}");
+        assert!(torrc(BridgeMode::Custom, Some("# nichts\n"), &dirs).unwrap_err().contains("bridges.txt"));
+        // webtunnel geht nur mit lyrebird.
+        let e = torrc(BridgeMode::Custom, Some("webtunnel 1.2.3.4:443 FP url=https://x\n"), &dirs).unwrap_err();
+        assert!(e.contains("sudo apt install lyrebird"), "{e}");
+        std::fs::remove_dir_all(&dir).unwrap();
+        // Ohne Programme: klare Ansage.
+        let (dir, d) = fake_bins(&[]);
+        let e = torrc(BridgeMode::Snowflake, None, &[d.as_str()]).unwrap_err();
+        assert!(e.contains("sudo apt install snowflake-client"), "{e}");
+        let e = torrc(BridgeMode::Obfs4, None, &[d.as_str()]).unwrap_err();
+        assert!(e.contains("sudo apt install obfs4proxy"), "{e}");
+        std::fs::remove_dir_all(&dir).unwrap();
+        // lyrebird kann beides.
+        let (dir, d) = fake_bins(&["lyrebird"]);
+        let t = torrc(BridgeMode::Custom, Some("obfs4 1.1.1.1:1 A cert=x\nwebtunnel 2.2.2.2:443 B url=https://y\n"), &[d.as_str()]).unwrap().unwrap();
+        assert!(t.contains(&format!("ClientTransportPlugin obfs4,webtunnel exec {d}/lyrebird\n")), "{t}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn modes_roundtrip() {
+        for m in BridgeMode::ALL {
+            assert_eq!(BridgeMode::parse(m.key()), Some(m));
+        }
+        assert_eq!(BridgeMode::parse("Snowflake"), Some(BridgeMode::Snowflake));
+        assert_eq!(BridgeMode::parse("quatsch"), None);
+    }
+}

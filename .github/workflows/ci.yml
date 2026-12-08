@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: Tests (Rust ${{ matrix.rust }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 1.85 = rust-version aus Cargo.toml (Debian 13), dazu das aktuelle stabile Rust.
+        rust: ["1.85", stable]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Rust ${{ matrix.rust }} installieren
+        run: |
+          rustup toolchain install ${{ matrix.rust }} --profile minimal --component clippy
+          rustup default ${{ matrix.rust }}
+      - name: Bauen
+        run: cargo build --locked --all-targets
+      - name: Tests
+        run: cargo test --locked
+      - name: Clippy
+        if: matrix.rust == '1.85'
+        run: cargo clippy --locked --all-targets -- -D warnings -W clippy::incompatible_msrv

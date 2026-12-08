@@ -1,0 +1,21 @@
+[package]
+name = "kaskade"
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.85"
+resolver = "3"
+description = "TUI für Tor mit wählbaren Entry-/Middle-/Exit-Ländern, optional hinter WireGuard-VPN (Mullvad/Proton), mit Bridges, HTTP-Proxy, Tor-Browser-Start und Programmen über Tor"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/ynb-apt/kaskade"
+readme = "README.md"
+keywords = ["tor", "tui", "wireguard", "privacy", "vpn"]
+categories = ["command-line-utilities", "network-programming"]
+
+[dependencies]
+ratatui = "0.29"
+ureq = { version = "2", features = ["socks-proxy", "json"] }
+serde_json = "1"
+
+[profile.release]
+lto = true
+strip = true

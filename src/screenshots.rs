@@ -2,14 +2,19 @@
 //! `tools/demo-relays.tsv`) als HTML nach `target/screenshots/`. Daraus macht
 //! `tools/screenshots.sh` PNGs für `docs/`.
 //!
+//! Dazu kommt `demo.gif`: eine kurze Bedienung (suchen, Exit wählen, verbinden, Five Eyes sperren),
+//! Bild für Bild als HTML nach `target/screenshots/gif/`, mit Anzeigedauer in `frames.txt`.
+//!
 //! ```text
 //! cargo test screenshots -- --ignored
 //! ```
 
+use std::fmt::Write as _;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use ratatui::backend::TestBackend;
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::buffer::Buffer;
 use ratatui::style::{Color, Modifier};
 use ratatui::Terminal;
@@ -59,7 +64,8 @@ fn esc(s: &str) -> String {
 }
 
 /// Terminal-Inhalt als HTML: jede Zelle ein fester Kasten, damit Ersatzschriften nichts verschieben.
-fn html(buf: &Buffer, title: &str) -> String {
+/// `framed`: runde Ecken, Schatten und Rand (PNG mit Transparenz); sonst bündig (GIF).
+fn html(buf: &Buffer, title: &str, framed: bool) -> String {
     let mut rows = String::new();
     for y in 0..buf.area.height {
         rows.push_str("<div class=r>");
@@ -77,11 +83,15 @@ fn html(buf: &Buffer, title: &str) -> String {
         }
         rows.push_str("</div>\n");
     }
+    let frame = if framed {
+        "margin:22px;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.35),0 0 0 1px rgba(255,255,255,.06)"
+    } else {
+        "margin:0"
+    };
     format!(
         "<!DOCTYPE html><html><head><meta charset=utf-8><style>\
          body{{margin:0;background:transparent}}\
-         .w{{display:inline-block;margin:22px;border-radius:10px;overflow:hidden;background:{BG};\
-         box-shadow:0 10px 30px rgba(0,0,0,.35),0 0 0 1px rgba(255,255,255,.06)}}\
+         .w{{display:inline-block;overflow:hidden;background:{BG};{frame}}}\
          .b{{height:30px;background:#262a37;display:flex;align-items:center;padding:0 14px;gap:8px;\
          font:13px sans-serif;color:#9aa1b5}}\
          .b span{{width:12px;height:12px;border-radius:50%;display:inline-block}}\
@@ -96,20 +106,59 @@ fn html(buf: &Buffer, title: &str) -> String {
     )
 }
 
-fn shoot(app: &mut App, name: &str, title: &str) -> Buffer {
-    let mut t = Terminal::new(TestBackend::new(W, H)).unwrap();
-    t.draw(|f| crate::ui::draw(f, app)).unwrap();
-    let buf = t.backend().buffer().clone();
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/screenshots");
+const TITLE: &str = "sudo kaskade";
+
+fn out_dir(sub: &str) -> std::path::PathBuf {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/screenshots").join(sub);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join(format!("{name}.html")), html(&buf, title)).unwrap();
-    // Fenstergröße für den Browser: Zellen + Rand, Titelleiste, Abstand.
-    let (pw, ph) = (W as u32 * 9 + 24 + 44, H as u32 * 18 + 22 + 30 + 44);
-    std::fs::write(dir.join(format!("{name}.size")), format!("{pw},{ph}")).unwrap();
-    buf
+    dir
 }
 
-fn demo() -> App {
+fn render(app: &mut App) -> Buffer {
+    let mut t = Terminal::new(TestBackend::new(W, H)).unwrap();
+    t.draw(|f| crate::ui::draw(f, app)).unwrap();
+    t.backend().buffer().clone()
+}
+
+fn shoot(app: &mut App, name: &str) {
+    let buf = render(app);
+    let dir = out_dir("");
+    std::fs::write(dir.join(format!("{name}.html")), html(&buf, TITLE, true)).unwrap();
+    // Fenstergröße für den Browser: Zellen + Innenrand, Titelleiste, Abstand für den Schatten.
+    let (pw, ph) = (W as u32 * 9 + 24 + 44, H as u32 * 18 + 22 + 30 + 44);
+    std::fs::write(dir.join(format!("{name}.size")), format!("{pw},{ph}")).unwrap();
+}
+
+/// Sammelt die Bilder des GIFs samt Anzeigedauer.
+struct Gif {
+    frames: Vec<(String, u32)>,
+}
+
+impl Gif {
+    fn frame(&mut self, app: &mut App, ms: u32) {
+        let buf = render(app);
+        let name = format!("{:02}", self.frames.len() + 1);
+        std::fs::write(out_dir("gif").join(format!("{name}.html")), html(&buf, TITLE, false)).unwrap();
+        self.frames.push((name, ms));
+    }
+
+    fn finish(self) {
+        let dir = out_dir("gif");
+        let mut list = String::new();
+        for (n, ms) in &self.frames {
+            let _ = writeln!(list, "{n} {ms}");
+        }
+        std::fs::write(dir.join("frames.txt"), list).unwrap();
+        std::fs::write(dir.join("size"), format!("{},{}", W as u32 * 9 + 24, H as u32 * 18 + 22 + 30)).unwrap();
+    }
+}
+
+fn key(app: &mut App, code: KeyCode) {
+    app.on_key(KeyEvent::new(code, KeyModifiers::NONE));
+}
+
+/// Getrennt, VPN-Server gewählt, Relay-Zahlen da, nichts ausgewählt.
+fn base() -> App {
     let (tx, rx) = std::sync::mpsc::channel();
     std::mem::forget(rx);
     let vpn = VpnConfig { provider: "proton".into(), name: "NL-FREE-12".into(), country: Some("nl"), path: "/x/nl.conf".into() };
@@ -120,38 +169,58 @@ fn demo() -> App {
     app.stats = Some(stats);
 
     let five = PRESETS[0].1.to_vec();
-    let main = Selection { entry: vec![], middle: vec!["se"], exit: vec!["ch"], exclude: five.clone() };
+    let main = Selection { entry: vec![], middle: vec!["se"], exit: vec!["ch"], exclude: five };
     app.profiles = vec![
-        Profile { name: "Schweiz ohne 5 Eyes".into(), sel: main.clone(), vpn: VpnChoice::Server("proton/NL-FREE-12".into()) },
+        Profile { name: "Schweiz ohne 5 Eyes".into(), sel: main, vpn: VpnChoice::Server("proton/NL-FREE-12".into()) },
         Profile { name: "Streaming DE".into(), sel: Selection { exit: vec!["de"], ..Default::default() }, vpn: VpnChoice::Keep },
         Profile { name: "Nordisch".into(), sel: Selection { exit: vec!["is", "fi"], ..Default::default() }, vpn: VpnChoice::Off },
     ];
-    app.sel = main.clone();
-    app.vpn_live = Some(vpn);
+    app.vpn_sel = Some(0);
+    app.layout.log = Some(9);
+    app.layout.land = Some(12);
+    app.log(Level::Info, "1 VPN-Configs aus ~/.config/kaskade");
+    app.log(Level::Info, "Relay-Länder aus dem Cache; frische Daten nach dem Tor-Start.");
+    app.log(Level::Info, "Profile mit 1–9 laden · Land anklicken oder / zum Suchen · ? zeigt alle Tasten.");
+    app
+}
+
+/// Verbunden: VPN steht, Tor ist fertig, Route und Prüfung sind da.
+fn go_live(app: &mut App, circuit: [(&str, &str, &str); 3]) {
+    app.vpn_live = app.configs.first().cloned();
     app.tor_live = Some(100);
-    app.connected_at = Instant::now().checked_sub(Duration::from_secs(12 * 60 + 34));
+    app.connected_at = Some(Instant::now());
     let mut tr = Traffic::default();
     tr.down = 1_240_000.0;
     tr.up = 46_000.0;
     app.traffic = Some(tr);
     // Adressen aus den Dokumentations-Netzen (RFC 5737), keine echten Relays.
-    app.circuit = vec![
-        Hop { nick: "Wiesel".into(), country: Some("de".into()), ip: Some("192.0.2.17".into()) },
-        Hop { nick: "nordlicht".into(), country: Some("se".into()), ip: Some("198.51.100.4".into()) },
-        Hop { nick: "alpenexit".into(), country: Some("ch".into()), ip: Some("203.0.113.47".into()) },
-    ];
-    app.exit_check = Some(ExitCheck { sel: main, ip: Some("203.0.113.47".into()), is_tor: true, cc: Some("ch"), error: None });
+    app.circuit = circuit
+        .iter()
+        .map(|(nick, cc, ip)| Hop { nick: nick.to_string(), country: Some(cc.to_string()), ip: Some(ip.to_string()) })
+        .collect();
+    let exit = circuit[2];
+    let cc = crate::countries::by_code(exit.1).map(|c| c.code);
+    app.exit_check = Some(ExitCheck { sel: app.sel.clone(), ip: Some(exit.2.into()), is_tor: true, cc, error: None });
+}
+
+const ROUTE: [(&str, &str, &str); 3] = [("Wiesel", "de", "192.0.2.17"), ("nordlicht", "se", "198.51.100.4"), ("alpenexit", "ch", "203.0.113.47")];
+
+/// Der Zustand für die Standbilder: Profil „Schweiz ohne 5 Eyes“ verbunden, nach einer Weile.
+fn demo() -> App {
+    let mut app = base();
+    app.sel = app.profiles[0].sel.clone();
+    go_live(&mut app, ROUTE);
+    app.connected_at = Instant::now().checked_sub(Duration::from_secs(12 * 60 + 34));
     app.speed = Some(Ok(Speed { mbit: 18.7, ttfb_ms: 780, bytes: 23_400_000 }));
     app.focus = Some("ch");
-    app.layout.log = Some(9);
-    app.layout.land = Some(12);
+    app.logs.clear();
     for (l, m) in [
         (Level::Info, "VPN: verbinde proton / NL-FREE-12 …"),
         (Level::Info, "Handshake mit dem VPN-Server nach 0,4 s"),
         (Level::Ok, "VPN steht (kas0, nur für Tor)."),
         (Level::Info, "Tor startet (Middle SE · Exit CH · ohne Five Eyes) …"),
         (Level::Ok, "Tor läuft im VPN-Namespace, SOCKS5 auf 127.0.0.1:9250, HTTP-Proxy auf 127.0.0.1:9252"),
-        (Level::Ok, "Relay-Daten: 9923 Relays in 74 Ländern (395 ms)"),
+        (Level::Ok, "Relay-Daten: 9939 Relays in 74 Ländern (395 ms)"),
         (Level::Ok, "Prüfung: über Tor, Exit 203.0.113.47 (Schweiz) passt zur Auswahl"),
         (Level::Ok, "Geschwindigkeit: 18,7 Mbit/s, erstes Byte nach 780 ms (23 MB geladen)"),
     ] {
@@ -160,22 +229,78 @@ fn demo() -> App {
     app
 }
 
+/// Kurze Bedienung fürs GIF, mit echten Tastendrücken.
+fn demo_gif() {
+    let mut app = base();
+    let mut gif = Gif { frames: Vec::new() };
+    render(&mut app); // Karte passt sich beim ersten Bild an Europa an
+    gif.frame(&mut app, 1800);
+
+    key(&mut app, KeyCode::Char('/'));
+    gif.frame(&mut app, 500);
+    for c in "schweiz".chars() {
+        key(&mut app, KeyCode::Char(c));
+        gif.frame(&mut app, if c == 'z' { 1000 } else { 160 });
+    }
+    key(&mut app, KeyCode::Enter); // Rollen-Menü an der Schweiz, Exit vorgewählt
+    gif.frame(&mut app, 1400);
+    key(&mut app, KeyCode::Enter);
+    gif.frame(&mut app, 1300);
+
+    key(&mut app, KeyCode::Char('c'));
+    app.busy = true;
+    app.log(Level::Info, "VPN: verbinde proton / NL-FREE-12 …");
+    gif.frame(&mut app, 600);
+    app.busy = false;
+    app.log(Level::Ok, "VPN steht (kas0, nur für Tor).");
+    app.log(Level::Info, "Tor startet (Exit CH) …");
+    for (p, ms) in [(10, 450), (45, 450), (85, 450)] {
+        app.tor_live = Some(p);
+        gif.frame(&mut app, ms);
+    }
+    go_live(&mut app, ROUTE);
+    app.connected_at = Instant::now().checked_sub(Duration::from_secs(3));
+    app.log(Level::Ok, "Tor läuft im VPN-Namespace, SOCKS5 auf 127.0.0.1:9250, HTTP-Proxy auf 127.0.0.1:9252");
+    app.log(Level::Ok, "Prüfung: über Tor, Exit 203.0.113.47 (Schweiz) passt zur Auswahl");
+    gif.frame(&mut app, 2600);
+
+    // Extras: Five Eyes sperren, live ohne Neustart.
+    key(&mut app, KeyCode::Char('o'));
+    let i = Extra::ALL.iter().position(|e| *e == Extra::Exclude).unwrap();
+    for _ in 0..i {
+        key(&mut app, KeyCode::Down);
+    }
+    gif.frame(&mut app, 1200);
+    key(&mut app, KeyCode::Right);
+    gif.frame(&mut app, 1300);
+    key(&mut app, KeyCode::Esc);
+    go_live(&mut app, [("bergfalke", "at", "192.0.2.88"), ("nordlicht", "se", "198.51.100.4"), ("alpenexit", "ch", "203.0.113.47")]);
+    app.connected_at = Instant::now().checked_sub(Duration::from_secs(11));
+    let s = crate::worker::summary(&app.sel);
+    app.log(Level::Ok, format!("Tor-Rollen → {s} (4 alte Circuits geschlossen)"));
+    app.log(Level::Ok, "Prüfung: über Tor, Exit 203.0.113.47 (Schweiz) passt zur Auswahl");
+    gif.frame(&mut app, 3500);
+    gif.finish();
+}
+
 #[test]
 #[ignore = "erzeugt Bilder fürs README: tools/screenshots.sh"]
 fn screenshots() {
     let mut app = demo();
-    shoot(&mut app, "main", "sudo kaskade");
+    shoot(&mut app, "main");
 
     // Rollen-Menü an Deutschland, wie nach einem Klick auf die Karte.
     app.focus = None;
     let de = crate::countries::by_code("de").unwrap();
     let anchor = app.cell_of(de.lon, de.lat).expect("DE im Bild");
     app.open_popup("de", anchor);
-    shoot(&mut app, "menu", "sudo kaskade");
+    shoot(&mut app, "menu");
 
     app.popup = None;
     app.focus = Some("ch");
     let i = Extra::ALL.iter().position(|e| *e == Extra::Exclude).unwrap();
     app.dialog = Some(Dialog::Extras { cursor: i });
-    shoot(&mut app, "extras", "sudo kaskade");
+    shoot(&mut app, "extras");
+
+    demo_gif();
 }

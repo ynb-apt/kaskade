@@ -1,297 +1,256 @@
 <h1 align="center">kaskade</h1>
 
 <p align="center">
-  <b>Tor mit frei wählbaren Entry-, Middle- und Exit-Ländern, als TUI mit Weltkarte.</b><br>
-  Optional hinter WireGuard (Mullvad/Proton) · Bridges · HTTP-Proxy · Tor Browser · Programme über Tor
+  <b>Tor with hand-picked entry, middle and exit countries, as a terminal UI with a world map.</b><br>
+  Optionally behind WireGuard (Mullvad/Proton) · bridges · HTTP proxy · Tor Browser · any program over Tor
 </p>
 
 <p align="center">
   <a href="https://github.com/ynb-apt/kaskade/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ynb-apt/kaskade/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/ynb-apt/kaskade/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/ynb-apt/kaskade"></a>
   <img alt="Rust 1.85+" src="https://img.shields.io/badge/Rust-1.85%2B-orange?logo=rust">
-  <img alt="Linux" src="https://img.shields.io/badge/Plattform-Linux-informational?logo=linux&logoColor=white">
-  <a href="LICENSE"><img alt="Lizenz: GPL-3.0" src="https://img.shields.io/badge/Lizenz-GPL--3.0-blue"></a>
+  <img alt="Linux" src="https://img.shields.io/badge/platform-Linux-informational?logo=linux&logoColor=white">
+  <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-blue"></a>
 </p>
+
+<p align="center"><b>English</b> · <a href="README.de.md">Deutsch</a></p>
 
 <p align="center">
-  <img src="docs/screenshots/main.png" width="100%"
-       alt="kaskade: Weltkarte mit der Route Du → VPN (NL) → Guard DE → Middle SE → Exit CH, daneben Profile, Tor-Rollen mit gesperrten Five-Eyes-Ländern und Länderdaten">
+  <img src="docs/demo.gif" width="100%"
+       alt="Demo: search for Switzerland, set it as exit country, connect through a WireGuard VPN, then exclude the Five Eyes countries live">
 </p>
 
-TUI für **Tor mit frei wählbaren Relay-Ländern** (Entry, Middle, Exit), optional hinter einem
-**WireGuard-VPN** (Mullvad oder Proton). Alles per Maus auf einer Weltkarte, mit eigener Tor-Instanz.
-Bedient sich wie eine VPN-App: Profil wählen, verbinden, sehen, wo der Verkehr rauskommt.
+kaskade runs its own Tor instance and lets you decide, per role, which countries Tor may use: click a
+country on the map and choose **Entry**, **Middle**, **Exit** or **never**. Changes apply live, without
+restarting Tor. It feels like a VPN app: pick a profile, connect, see where your traffic leaves the network.
 
 ```
-Tor:              Du ➜ [VPN (optional)] ➜ [Bridge] / Entry ➜ Middle ➜ Exit
-                                           Länder je Rolle frei wählbar, einzelne nie
-über Tor:         Tor Browser (b), SOCKS :9250, HTTP-Proxy :9252, „Programm über Tor“ (r)
-andere Programme: Du ➜ Internet (direkt, das VPN gilt nur für Tor)
+Tor:             You ➜ [VPN (optional)] ➜ [Bridge] / Entry ➜ Middle ➜ Exit
+                                         countries per role, some never
+over Tor:        Tor Browser (b), SOCKS :9250, HTTP proxy :9252, "program over Tor" (r)
+other programs:  You ➜ Internet (direct, the VPN only applies to Tor)
 ```
 
-## In 30 Sekunden
+> [!NOTE]
+> The interface is in German. This README quotes the German labels and translates them,
+> e.g. `Verbunden` = connected, `Nie verwenden` = never use, `Länder sperren` = exclude countries.
 
-1. `./target/release/kaskade` starten (mit VPN: `sudo ./target/release/kaskade`).
-2. `/` drücken, `schweiz` tippen, zweimal `Enter`: Exit-Land ist die Schweiz. (Oder Land auf der Karte anklicken.)
-3. `c` verbindet. Oben steht dann `● Verbunden  Exit Schweiz  …  0:00:12  ↓ 1,2 MB/s ↑ 40 kB/s`.
-4. `b` startet den Tor Browser über kaskades Tor. Andere Programme auf SOCKS `127.0.0.1:9250` oder den
-   HTTP-Proxy `127.0.0.1:9252` stellen, oder mit `r` direkt über Tor starten (siehe [unten](#programme-über-tor-nutzen)).
-5. Gefällt dir die Kombination: `p`, `s`, Namen eingeben, `Enter`. Ab jetzt lädt und verbindet `1` sie mit einem Tastendruck.
+## Quick start
+
+1. Start `kaskade` (with VPN: `sudo kaskade`).
+2. Press `/`, type `switzerland`, press `Enter` twice: Switzerland is now the exit country.
+   (Or click it on the map.)
+3. `c` connects. The status line then shows `● Verbunden  Exit Schweiz  …  0:00:12  ↓ 1,2 MB/s ↑ 40 kB/s`.
+4. `b` starts Tor Browser through kaskade's Tor. Point other programs at SOCKS `127.0.0.1:9250` or the
+   HTTP proxy `127.0.0.1:9252`, or start them over Tor with `r` (see [below](#using-programs-over-tor)).
+5. Like the combination? `p`, `s`, type a name, `Enter`. From now on `1` loads and connects it with one key.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/menu.png" alt="Rollen-Menü nach Klick auf Deutschland: als Entry, Middle oder Exit verwenden, nie verwenden"></td>
-    <td width="50%"><img src="docs/screenshots/extras.png" alt="Extras-Dialog: Tor Browser, Programm über Tor, Geschwindigkeit, Länder sperren, Bridges, Auto-Neuverbinden, Routen-Timer, HTTP-Proxy"></td>
+    <td width="50%"><img src="docs/screenshots/menu.png" alt="Role menu after clicking Germany: use as entry, middle or exit, never use"></td>
+    <td width="50%"><img src="docs/screenshots/extras.png" alt="Extras dialog: Tor Browser, program over Tor, speed test, exclude countries, bridges, auto-reconnect, route timer, HTTP proxy"></td>
   </tr>
   <tr>
-    <td align="center">Land anklicken, Rolle wählen</td>
+    <td align="center">Click a country, choose its role</td>
     <td align="center">Extras (<code>o</code>)</td>
   </tr>
 </table>
 
-<sub>Die Bilder zeigen Beispieldaten (`tools/screenshots.sh`); die IP-Adressen stammen aus den Dokumentationsnetzen.</sub>
+<sub>All images show example data (`tools/screenshots.sh`); IP addresses are from documentation ranges (RFC 5737).</sub>
 
-## Funktionen
+## Installation
 
-- **Profile:** Eine Kombination aus Entry-, Middle- und Exit-Ländern (plus VPN-Server) unter einem
-  Namen speichern. Die ersten neun stehen im Seitenpanel und laden mit `1`–`9` oder per Klick,
-  inklusive Verbinden. Läuft Tor schon, wird live umgestellt. Gespeichert in
-  `~/.config/kaskade/profiles.conf` ([Format](#was-kaskade-sich-merkt)).
-- **Ländersuche:** `/` und ein paar Buchstaben: deutscher oder englischer Name, ISO-Code
-  oder Umgangssprache (`holland`, `england`, `amerika`), Umlaute egal (`osterreich`). Treffer
-  zeigen Relays und Exits. `Enter` öffnet das Rollen-Menü, Exit ist vorausgewählt.
-- **Status wie bei einer VPN-App:** `● Verbunden` / `◐ Verbinde 45 %` / `○ Getrennt` (anklickbar zum
-  Verbinden und Trennen), dazu das echte Exit-Land, VPN, SOCKS-Adresse, Verbindungsdauer und
-  aktuelle Datenrate über Tor.
-- **Merkt sich die letzte Auswahl:** Länder, VPN-Server, Kartenstil und Extras sind beim nächsten Start wieder da.
-- **Extras (`o`):** Tor Browser starten, Programm über Tor starten, Geschwindigkeit testen, Länder sperren
-  (Five/Nine/Fourteen Eyes), Bridges, Auto-Neuverbinden, Routen-Timer, HTTP-Proxy. Details [unten](#extras-o).
-- **Fenster frei aufteilen:** Ränder mit der Maus ziehen, z. B. das Log höher, Tor-Rollen kleiner,
-  Land und VPN größer oder das Seitenpanel breiter. Ein größerer Land-Kasten zeigt die schnellsten
-  Exit-Länder (Anteil an Tors Exit-Bandbreite, anklickbar), ein größerer VPN-Kasten die Serverliste.
-  Die Aufteilung bleibt gespeichert.
-- **Echte Relay-Daten:** Nach dem Bootstrap liest kaskade den Tor-Konsens (`GETINFO ns/all` + `ip-to-country`)
-  und zählt pro Land Relays, Guards, Exits und die Bandbreite laut Konsens (`w Bandwidth=`). Der Land-Kasten
-  zeigt, welchen Anteil der Exit-Kapazität ein Land hat. Die Karte zeigt jedes Land, in dem es Relays gibt.
-  Die Daten landen in `~/.cache/kaskade/relays.tsv`, damit die Karte beim nächsten Start sofort stimmt.
-- **Rollen pro Land:** Klick auf ein Land öffnet ein Menü direkt an der Klickstelle:
-  `Als Entry (Guard)` · `Als Middle` · `Als Exit` · `Nie verwenden` · `Entfernen` · `Abbrechen`.
-  „Nie verwenden“ sperrt das Land für alle Rollen (`ExcludeNodes`); auf der Karte ist es dann ein rotes `×`,
-  in Tor-Rollen steht es in der Zeile `Nie`.
-  Pro Rolle gehen mehrere Länder, zum Beispiel Exit = {DE, NL, CH}. Keine Auswahl heißt automatisch.
-  Hat ein Land für eine Rolle keine Relays, ist der Eintrag ausgegraut und nennt den Grund.
-- **Live, ohne Neustart:** Jede Änderung geht als ein `SETCONF EntryNodes=… MiddleNodes=… ExitNodes=… ExcludeNodes=… StrictNodes=…`
-  an den Control-Port. Danach schließt kaskade alle bestehenden Circuits für normalen Verkehr
-  (`GENERAL` und Conflux) und schickt `SIGNAL NEWNYM`. Ohne das Schließen würde Tor alte Circuits
-  weiterbenutzen, und neue Verbindungen liefen noch eine Weile über die alten Länder (NEWNYM ist auf
-  einmal pro 10 s gedrosselt). Laufende Downloads brechen beim Wechsel ab, Onion-Dienste nicht.
-- **Automatische Prüfung:** Nach dem Start, nach jedem Rollenwechsel und nach `n` fragt kaskade über den
-  SOCKS-Port `check.torproject.org` und bestimmt das Land der Exit-IP mit Tors eigener GeoIP-Datenbank.
-  Die Route-Zeile zeigt dann zum Beispiel
-  `✓ über Tor, Exit 185.220.101.28 (Deutschland) passt zur Auswahl · ✓ Route passt zur Auswahl`.
-  Passt etwas nicht, steht dort ein rotes `✗`, liegt ein Hop noch in einem gesperrten Land, ein gelber Hinweis.
-  `i` prüft sofort noch einmal und zeigt zusätzlich deine IP ohne Tor.
-- **Karte:** Küsten und Landesgrenzen als durchgehende Linien (Natural Earth 1:50m), ab Europa-Zoom mit
-  dezenten Ländercodes. Start auf Europa, `w` für die Welt. Zeichenstil Braille (Standard, feinste Linien),
-  HalfBlock oder Dot, umschaltbar mit `m`. Gewählte Länder sind nach Rolle eingefärbt. Den vollen
-  Ländernamen zeigt die Karte nur, solange die Maus über einem Land steht.
-- **Route mit Pfeilen:** Jede Etappe der Live-Route (Guard → Middle → Exit) ist ein leicht nach links
-  gebogener Bogen in der Farbe ihres Ziels, mit Richtungspfeilen (`→ ↗ ↑ …`) darauf. Hin- und Rückwege
-  zwischen zwei Ländern liegen so nebeneinander statt übereinander. Hop-Tags markieren die Stationen
-  (`G·M`, wenn zwei Hops im selben Land liegen).
-  Hops außerhalb des Ausschnitts erscheinen als Pfeil am Kartenrand.
-- **VPN optional und nur für Tor:** Ohne Configs startet Tor direkt. Mit Configs gilt die feste
-  Reihenfolge „erst VPN, dann Tor“. Tor läuft dann in einem eigenen Netz-Namespace, dessen einziger
-  Weg nach draußen das VPN ist (harter Kill Switch). Alle anderen Programme bleiben direkt.
-- Eigene Tor-Instanz (SOCKS `127.0.0.1:9250`, HTTP-Proxy `127.0.0.1:9252`). Sie läuft als dein User, nie als root,
-  und beendet sich mit kaskade (`__OwningControllerProcess`).
+### Prebuilt binary
 
-## Extras (`o`)
-
-Ein Dialog für alles, was über „Länder wählen und verbinden“ hinausgeht. `↑↓` wählt, `Enter` oder Klick
-startet bzw. schaltet weiter, `←→` schaltet Werte vor und zurück. Einstellungen landen in `ui.toml`.
-
-| Zeile | Taste | Was passiert |
-|---|---|---|
-| Tor Browser starten | `b` | startet deinen Tor Browser mit kaskades Tor statt seinem eigenen ([Details](#programme-über-tor-nutzen)) |
-| Programm über Tor starten … | `r` | fragt nach einem Befehl (z. B. `thunderbird`) und startet ihn in einem Netz, das nur Tor kennt (braucht `sudo`) |
-| Geschwindigkeit testen | `t` | lädt 10 s über die aktuelle Route, zeigt Mbit/s im Route-Titel und die Zeit bis zum ersten Byte im Log |
-| Länder sperren | | aus → Five Eyes → Nine Eyes → Fourteen Eyes → aus. Gewählte Länder aus der Vorlage fallen aus ihren Rollen (das Log sagt welche) |
-| Bridges | | aus → obfs4 → Snowflake → eigene (`bridges.txt`); startet Tor neu |
-| Auto-Neuverbinden | | an (Standard): Bricht Tor oder das VPN ab, verbindet kaskade nach 5, 10, 20, 40, dann alle 60 s neu. `d` bricht ab |
-| Neue Route alle | | aus / 10 / 30 / 60 Min.: wie `n`, laufende Verbindungen bleiben |
-| HTTP-Proxy | | an (Standard) / aus; startet Tor neu |
-
-**Länder sperren** setzt `ExcludeNodes` mit `StrictNodes 1`: Tor nutzt dort dann keine Relays, in keiner Rolle,
-auch nicht für interne Circuits. Five Eyes = US, GB, CA, AU, NZ; Nine Eyes zusätzlich DK, FR, NL, NO;
-Fourteen Eyes zusätzlich DE, BE, IT, ES, SE. Tor sperrt dann von sich aus auch Relays ohne bekanntes Land
-(`GeoIPExcludeUnknown auto`, im Control-Port als `{??}` zu sehen). Bleibt zu wenig Exit-Kapazität übrig
-(unter 50 %), warnt kaskade. Einzelne Länder sperrst du über das Rollen-Menü (`Nie verwenden`, Taste `n`).
-
-**Bridges** verstecken, dass du Tor nutzt, und helfen gegen Tor-Sperren. Die eingebauten obfs4- und
-Snowflake-Bridges sind dieselben wie im Tor Browser (`rdsys-admin`, `conf/builtin.json`, Commit
-`691bae90`). Eigene Bridges (z. B. von <https://bridges.torproject.org>) kommen zeilenweise in
-`~/.config/kaskade/bridges.txt`, mit oder ohne `Bridge` davor; `#` leitet Kommentare ein. Mit Bridges ist
-die Bridge der Einstieg: Entry-Länder gelten dann nicht (das Menü graut sie aus), in der Route heißt der
-erste Hop `Bridge`. Fehlt das Programm für einen Transport, sagt das Log, welches Paket fehlt; Tor läuft
-dann unverändert weiter. Bridges und VPN gehen auch zusammen (Bridge-Verbindung durchs VPN).
-Gesperrte Länder gelten auch für Bridges: Tor lässt eine Bridge in einem gesperrten Land aus.
-
-**Geschwindigkeit** misst gegen `speed.cloudflare.com` (Ersatz: `fsn1-speed.hetzner.com`), über den
-SOCKS-Port, also über dieselbe Route wie deine Programme. Tor-Routen schwanken stark; `n` und neu messen
-zeigt, wie sehr.
-
-## Voraussetzungen (Debian)
+Static binaries (musl) for Linux x86_64 and aarch64, no dependencies besides the tools below:
 
 ```bash
-sudo apt install cargo git                   # zum Bauen (Debian 13 bringt Rust 1.85 mit)
-sudo apt install tor                         # Pflicht
-sudo apt install wireguard-tools             # nur für das VPN
-sudo apt install nftables                    # nur für „Programm über Tor“
-sudo apt install obfs4proxy snowflake-client # nur für Bridges
-sudo apt install torbrowser-launcher         # nur für den Tor Browser (einmal torbrowser-launcher starten)
-sudo systemctl disable --now tor             # optional, der System-Tor wird nicht gebraucht
+curl -LO https://github.com/ynb-apt/kaskade/releases/latest/download/kaskade-x86_64-linux.tar.gz
+curl -LO https://github.com/ynb-apt/kaskade/releases/latest/download/kaskade-x86_64-linux.tar.gz.sha256
+sha256sum -c kaskade-x86_64-linux.tar.gz.sha256
+tar xzf kaskade-x86_64-linux.tar.gz
+sudo install -m 755 kaskade-*-x86_64-linux/kaskade /usr/local/bin/
 ```
 
-`MiddleNodes` gibt es ab Tor 0.4.3. Kennt deine Tor-Version die Option nicht
-(`tor --list-torrc-options | grep MiddleNodes`), ist die Middle-Rolle ausgegraut und das Log sagt warum.
+For 64-bit ARM (e.g. Raspberry Pi 4/5) replace `x86_64` with `aarch64`.
 
-## Bauen & starten
+### Runtime dependencies (Debian/Ubuntu)
+
+```bash
+sudo apt install tor                         # required
+sudo apt install wireguard-tools             # only for the VPN
+sudo apt install nftables                    # only for "program over Tor"
+sudo apt install obfs4proxy snowflake-client # only for bridges
+sudo apt install torbrowser-launcher         # only for Tor Browser (run torbrowser-launcher once)
+sudo systemctl disable --now tor             # optional, the system Tor is not needed
+```
+
+`MiddleNodes` exists since Tor 0.4.3. If your Tor does not know it
+(`tor --list-torrc-options | grep MiddleNodes`), the middle role is greyed out and the log says why.
+
+### From source
+
+Needs Rust 1.85 or newer (Debian 13: `sudo apt install cargo`).
 
 ```bash
 git clone https://github.com/ynb-apt/kaskade.git
 cd kaskade
 cargo build --release
-./target/release/kaskade          # nur Tor, kein root nötig
-sudo ./target/release/kaskade     # mit VPN (WireGuard und Namespace brauchen root)
+./target/release/kaskade
 ```
 
-Für das VPN **mit `sudo`** starten (nicht aus einer root-Shell). Nur dann läuft Tor trotzdem als dein User.
-Ohne root ist der VPN-Bereich ausgegraut.
+## Usage
 
-Optionen:
-
-| Option | Wirkung |
-|---|---|
-| `--configs <dir>` | WireGuard-Configs (Standard: `~/.config/kaskade`) |
-| `--socks-port <port>` | Tor-SOCKS-Port (Standard: 9250) |
-| `--control-port <port>` | Tor-Control-Port (Standard: 9251) |
-| `--http-port <port>` | HTTP-Proxy (Standard: SOCKS-Port + 2, also 9252; abschaltbar unter Extras) |
-| `--tor-browser <ordner>` | Tor Browser dort statt an den üblichen Orten suchen |
-| `--marker <stil>` | Kartenstil `braille` (Standard), `halfblock` oder `dot` |
-| `--allow-tor-without-vpn` | Configs sind da, Tor soll trotzdem ohne VPN laufen |
-| `-c`, `--connect` | gleich nach dem Start verbinden |
-| `-V`, `--version` | Version anzeigen |
-| `--profile <name\|nr>` | mit einem gespeicherten Profil starten und verbinden, z. B. `--profile "Schweiz raus"` oder `--profile 1` |
-
-Ein unbekanntes Profil bricht vor dem Start ab und listet die vorhandenen auf.
-
-### Was kaskade sich merkt
-
-Kleine Textdateien in `~/.config/kaskade/`. Unter `sudo` gehören sie trotzdem dir.
-
-- **`ui.toml`:** Kartenstil (`m`), zuletzt genutzte Länder (auch gesperrte, `exclude`) und VPN-Server, gezogene Größen
-  (`panel_breite`, `log_hoehe`, `profile_hoehe`, `land_hoehe`, `vpn_hoehe`; fehlt ein Wert, gilt der Standard)
-  und die Extras (`bridges = "aus|obfs4|snowflake|eigene"`, `auto_neu_verbinden = "an"`, `neue_route_min = 0`,
-  `http_proxy = "an"`, `programm = "…"` = zuletzt über Tor gestartetes Programm). `--marker` überschreibt
-  den Stil für einen Start. „Ohne VPN“ wird bewusst *nicht* gemerkt: Beim nächsten Start ist wieder
-  ein VPN-Server vorgewählt, damit Tor nicht versehentlich ohne VPN startet.
-- **`profiles.conf`:** ein Abschnitt pro Profil, auch von Hand bearbeitbar:
-
-```ini
-[Schweiz raus]
-entry =
-middle = se
-exit = ch, at
-exclude = us, gb, ca, au, nz
-vpn = proton/NL-FREE-12
+```bash
+kaskade          # Tor only, no root needed
+sudo kaskade     # with VPN (WireGuard and network namespaces need root)
 ```
 
-`vpn = aus` heißt ohne VPN. Fehlt die Zeile, lässt das Profil das VPN, wie es ist. Länder sind
-ISO-Codes (`uk` geht auch). `exclude` (Länder, die nie verwendet werden) darf fehlen. Unbekanntes
-wird beim Lesen ignoriert.
+For the VPN start it **with `sudo`** (not from a root shell): only then does Tor still run as your user.
+Without root the VPN section is greyed out.
 
-- **`bridges.txt`** (nur für Bridges „eigene“): eine Bridge pro Zeile, wie von bridges.torproject.org.
-
-## Bedienung
-
-Die Taste `?` zeigt alles in der TUI.
-
-| Maus | Aktion |
+| Option | Effect |
 |---|---|
-| Klick auf Land | Rollen-Menü an der Klickstelle |
-| Klick auf Chip (`DE ×`) | Land aus dieser Rolle entfernen; in der Zeile `Nie`: wieder zulassen |
-| Maus über Land | voller Ländername auf der Karte, Info im Seitenpanel |
-| Ziehen / Scrollrad | Karte verschieben / zoomen |
-| Rand ziehen | Bereich vergrößern/verkleinern: Karte \| Seitenpanel, Oberkante Log, Grenzen im Seitenpanel. Der Rand unter der Maus leuchtet gelb |
-| Doppelklick auf einen Rand | diese Grenze zurück auf Standard |
-| Klick auf `○ Getrennt` / `● Verbunden` | verbinden / trennen |
-| Klick auf ein Profil im Panel | Profil laden und verbinden |
-| Klick auf Buttons, Log-Titel, VPN-Titel | Aktion, Log oder VPN ein-/ausklappen |
-| in Dialogen: Klick auf Zeile, `✕`, daneben | wählen; löschen (zweimal) bzw. schließen; schließen |
+| `--configs <dir>` | WireGuard configs (default: `~/.config/kaskade`) |
+| `--socks-port <port>` | Tor SOCKS port (default: 9250) |
+| `--control-port <port>` | Tor control port (default: 9251) |
+| `--http-port <port>` | HTTP proxy (default: SOCKS port + 2, i.e. 9252; can be turned off in Extras) |
+| `--tor-browser <dir>` | look for Tor Browser there instead of the usual places |
+| `--marker <style>` | map style `braille` (default), `halfblock` or `dot` |
+| `--allow-tor-without-vpn` | configs exist, but Tor may run without VPN |
+| `-c`, `--connect` | connect right after start |
+| `--profile <name\|no>` | start with a saved profile and connect, e.g. `--profile 1` |
+| `-V`, `--version` | print the version |
 
-| Taste | Aktion |
+### Keys
+
+`?` shows all of this inside the TUI.
+
+| Key | Action |
 |---|---|
-| `c` / `d` | verbinden (bzw. VPN-Wechsel übernehmen) / alles trennen |
-| `1`–`9` | Profil laden und verbinden |
-| `p` | Profile: laden (`Enter`, `1`–`9`), speichern (`s`), löschen (`Entf`, zweimal) |
-| `/` | Land suchen |
-| `o` | Extras (Tor Browser, Programm über Tor, Tempo, Länder sperren, Bridges, …) |
-| `b` / `r` / `t` | Tor Browser starten / Programm über Tor starten / Geschwindigkeit testen |
-| `Tab` / `Shift+Tab` | nächstes / voriges Relay-Land (nach Relay-Zahl sortiert) |
-| `Enter` / `Leertaste` | Rollen-Menü für das Land |
-| im Menü `↑↓` `Enter`, `e` `m` `x`, `n`, `r`, `Esc` | wählen; Entry/Middle/Exit umschalten; nie verwenden; Entfernen; Abbrechen |
-| `Entf` | Land aus allen Rollen nehmen |
-| `a` | alle Rollen auf automatisch |
-| Pfeile, `+` `-` | Karte verschieben / zoomen |
-| `0` / `w` | Europa / Weltansicht |
-| `m` | Kartenstil Braille → HalfBlock → Dot |
-| `n` / `i` | neue Tor-Route / Exit und IP jetzt prüfen |
-| `s` / `v` | nächster VPN-Server über alle Anbieter (inkl. „ohne VPN“) / VPN-Liste aufklappen |
-| `l` | Log ein-/ausklappen (Standard: 3 Zeilen) |
-| `q` | Beenden: trennt Tor und VPN |
+| `c` / `d` | connect (or apply a VPN change) / disconnect everything |
+| `1`–`9` | load profile and connect |
+| `p` | profiles: load (`Enter`, `1`–`9`), save (`s`), delete (`Del`, twice) |
+| `/` | search a country (German or English name, ISO code, `holland`, `england`, …) |
+| `o` | Extras (Tor Browser, program over Tor, speed, exclude countries, bridges, …) |
+| `b` / `r` / `t` | start Tor Browser / start a program over Tor / speed test |
+| `Tab` / `Shift+Tab` | next / previous relay country (sorted by relay count) |
+| `Enter` / `Space` | role menu for the country |
+| in the menu `↑↓` `Enter`, `e` `m` `x`, `n`, `r`, `Esc` | choose; toggle entry/middle/exit; never use; remove; cancel |
+| `Del` | remove the country from all roles |
+| `a` | all roles back to automatic |
+| arrows, `+` `-` | pan / zoom the map |
+| `0` / `w` | Europe / world view |
+| `m` | map style Braille → HalfBlock → Dot |
+| `n` / `i` | new Tor route / check exit and IP now |
+| `s` / `v` | next VPN server across all providers (incl. "no VPN") / expand VPN list |
+| `l` | collapse/expand the log |
+| `q` | quit: disconnects Tor and VPN |
 
-Das Fenster: oben die Statuszeile (`● Verbunden  Exit Schweiz  VPN ● NL (proton)  SOCKS 127.0.0.1:9250 · HTTP :9252  0:12:34  ↓ … ↑ …`,
-bei Abbruch `⟳ Neu in 5 s`), links die Karte, rechts **Profile** (die ersten neun, aktives mit `●`),
-**Tor-Rollen** (Chips, gesperrte Länder in der Zeile `Nie`, Hinweise),
-**Land** (Relays/Guards/Exits und Anteil an der Exit-Kapazität des gehoverten oder gewählten Landes; fällt in kleinen Fenstern weg)
-und **VPN** (eine Zeile, aufklappbar). Darunter die Live-Route, die Buttons und das Log.
-Alle Grenzen dazwischen lassen sich mit der Maus verschieben. Tor-Rollen nimmt den Platz, der übrig bleibt.
-Wird das Terminal kleiner, schrumpfen die Bereiche automatisch (Karte und Tor-Rollen behalten ihr Minimum).
+| Mouse | Action |
+|---|---|
+| click a country | role menu right at the click |
+| click a chip (`DE ×`) | remove the country from that role; in the `Nie` (never) row: allow it again |
+| hover a country | full name on the map, details in the side panel |
+| drag / scroll wheel | pan / zoom the map |
+| drag a border | resize map, side panel, log or panel sections (saved); double-click resets |
+| click `○ Getrennt` / `● Verbunden` | connect / disconnect |
+| click a profile | load profile and connect |
 
-## Datenschutz-Hinweise zur Länderwahl
+## Features
 
-kaskade zeigt diese Hinweise kurz im Rollen-Bereich an:
+- **Roles per country:** clicking a country opens a menu at the click position:
+  `Als Entry (Guard)` · `Als Middle` · `Als Exit` · `Nie verwenden` (never use) · `Entfernen` (remove).
+  Several countries per role work, e.g. exit = {DE, NL, CH}. No choice means automatic.
+  If a country has no relays for a role, the entry is greyed out and says why.
+- **Live, no restart:** every change is a single
+  `SETCONF EntryNodes=… MiddleNodes=… ExitNodes=… ExcludeNodes=… StrictNodes=…` on the control port.
+  kaskade then closes existing circuits for normal traffic (`GENERAL` and conflux) and sends
+  `SIGNAL NEWNYM`. Without closing them, Tor would keep using old circuits for a while. Running
+  downloads break on a change, onion services don't.
+- **Automatic check:** after connecting, after every role change and after `n`, kaskade asks
+  `check.torproject.org` through the SOCKS port and looks up the exit IP's country in Tor's own GeoIP
+  database: `✓ über Tor, Exit … (Schweiz) passt zur Auswahl` (via Tor, exit matches your choice).
+  A mismatch shows a red `✗`. `i` checks again and also shows your IP without Tor.
+- **Real relay data:** after bootstrapping kaskade reads the consensus (`GETINFO ns/all` + `ip-to-country`)
+  and counts relays, guards, exits and consensus bandwidth per country. The side panel shows each country's
+  share of Tor's exit capacity and the fastest exit countries. Cached in `~/.cache/kaskade/relays.tsv`.
+- **Profiles:** save a combination of countries (plus VPN server) under a name. The first nine are in
+  the side panel and load with `1`–`9`, including connecting. Stored in `~/.config/kaskade/profiles.conf`.
+- **Status like a VPN app:** `● Verbunden` / `◐ Verbinde 45 %` / `○ Getrennt` (clickable), with real exit
+  country, VPN, SOCKS address, connection time and current data rate over Tor.
+- **Map:** coastlines and borders as lines (Natural Earth 1:50m), Braille, HalfBlock or Dot style. The live
+  route is drawn as arcs with direction arrows (Guard → Middle → Exit), hops outside the view as arrows at
+  the edge.
+- **VPN optional and only for Tor:** without configs Tor connects directly. With configs the order is
+  "VPN first, then Tor", and Tor runs in its own network namespace whose only way out is the VPN
+  (hard kill switch). All other programs stay direct.
+- **Own Tor instance** (SOCKS `127.0.0.1:9250`, HTTP proxy `127.0.0.1:9252`), running as your user, never
+  as root, and exiting together with kaskade.
+- **Remembers your last choice:** countries, VPN server, map style, layout and Extras are back on next start.
 
-- **Entry-Länder festlegen ersetzt deine Guards.** Tor hält sonst über Monate dieselben wenigen, zufällig
-  gewählten Guards. Feste Entry-Länder machen dich leichter wiedererkennbar (Fingerprinting) und verkleinern
-  die Menge, in der du dich versteckst. Nur nutzen, wenn du genau weißt, warum.
-- **Entry und Exit im selben Land:** Ein Beobachter in einem Land sieht dann Anfang und Ende deiner Verbindung.
-  kaskade warnt bei gleicher Länderwahl und, für die Live-Route, wenn Guard und Exit in derselben /16 liegen.
-- **Zu wenige Relays:** Unter 5 passenden Relays (z. B. Exits) pro Rolle warnt kaskade. Mit sehr wenigen
-  Kandidaten baut Tor eventuell gar keinen Circuit.
-- Ein festes Exit-Land ist gut für Geo-Unblocking, nicht für maximale Anonymität.
-- `StrictNodes 1` wird gesetzt, sobald eine Rolle festgelegt oder ein Land gesperrt ist. Laut `man tor` wirkt es
-  vor allem auf `ExcludeNodes`: Mit `StrictNodes 1` nutzt Tor gesperrte Länder auch dann nicht, wenn ein
-  Onion-Dienst oder ein Verzeichnis-Abruf es sonst erfordern würde (das kann einzelne Verbindungen scheitern
-  lassen). `EntryNodes`, `MiddleNodes` und `ExitNodes` hält Tor für normale Circuits ohnehin ein.
-- **Länder sperren ist kein Schutz vor Geheimdiensten an sich.** Der Verkehr kann trotzdem durch die Netze
-  dieser Länder laufen (Unterseekabel, Transit). Es verhindert nur, dass Relays dort Teil deiner Route sind.
+## Extras (`o`)
 
-## VPN einrichten (optional)
+One dialog for everything beyond "choose countries and connect". `↑↓` selects, `Enter` or click starts
+or toggles, `←→` steps values. Settings are stored in `~/.config/kaskade/ui.toml`.
 
-Mit VPN sieht dein ISP nur eine Verbindung zum VPN-Server, nicht dass du Tor nutzt. Der Tor-Guard
-sieht die IP des VPN-Servers statt deiner. Reihenfolge: **Du → VPN → Guard → Middle → Exit**.
+| Row (German) | Key | What it does |
+|---|---|---|
+| Tor Browser starten | `b` | starts your Tor Browser with kaskade's Tor instead of its own ([details](#using-programs-over-tor)) |
+| Programm über Tor starten … | `r` | asks for a command (e.g. `thunderbird`) and runs it in a network that only knows Tor (needs `sudo`) |
+| Geschwindigkeit testen | `t` | downloads for 10 s over the current route; Mbit/s in the route title, time to first byte in the log |
+| Länder sperren | | exclude countries: off → Five Eyes → Nine Eyes → Fourteen Eyes → off |
+| Bridges | | off → obfs4 → Snowflake → own (`bridges.txt`); restarts Tor |
+| Auto-Neuverbinden | | auto-reconnect, on by default: after a Tor or VPN failure, retry after 5, 10, 20, 40, then every 60 s |
+| Neue Route alle | | new route every off / 10 / 30 / 60 min, like `n`; open connections stay |
+| HTTP-Proxy | | on (default) / off; restarts Tor |
 
-Das VPN gilt **nur für Tor**. So funktioniert es:
+**Excluding countries** sets `ExcludeNodes` with `StrictNodes 1`: Tor then uses no relays there, in no role,
+not even for internal circuits. Five Eyes = US, GB, CA, AU, NZ; Nine Eyes adds DK, FR, NL, NO; Fourteen Eyes
+adds DE, BE, IT, ES, SE. Tor then also excludes relays with unknown country (`GeoIPExcludeUnknown auto`).
+If less than 50 % of exit capacity remains, kaskade warns. Single countries are excluded via the role menu.
 
-- kaskade legt das WireGuard-Interface `kas0` an und schiebt es in einen eigenen Netz-Namespace
-  `kaskade`. Dort ist `kas0` neben `lo` das einzige Interface und die einzige Route.
-- Tor läuft in diesem Namespace. Ohne VPN hat er dort **gar keinen Weg ins Netz**: ein harter
-  Kill Switch, ganz ohne Firewall-Regeln.
-- SOCKS- und Control-Port bleiben trotzdem unter `127.0.0.1:9250`/`9251` erreichbar. Tor lauscht
-  im Namespace auf Unix-Sockets, und kaskade leitet die gewohnten Ports dorthin weiter.
-- Am restlichen System ändert sich nichts: keine Routing-Regeln, kein DNS, keine Firewall. Browser,
-  Updates & Co. gehen weiter direkt raus.
+**Bridges** hide that you use Tor and help against censorship. The built-in obfs4 and Snowflake bridges are
+the same as in Tor Browser. Own bridges (e.g. from <https://bridges.torproject.org>) go line by line into
+`~/.config/kaskade/bridges.txt`. With bridges, the bridge is the first hop, so entry countries don't apply.
+
+**Speed test** downloads from `speed.cloudflare.com` (fallback: `fsn1-speed.hetzner.com`) through the SOCKS
+port, i.e. over the same route as your programs.
+
+## Privacy notes on choosing countries
+
+> [!IMPORTANT]
+> The Tor Project generally advises against restricting relay countries: a smaller choice of relays makes
+> you easier to single out. kaskade is meant for people who know why they want it, for example to keep
+> relays in certain countries out of their circuits, for geo-testing, or to learn how Tor routes traffic.
+> It is **not** more anonymous than plain Tor Browser.
+
+kaskade shows these warnings in the roles panel:
+
+- **Fixing entry countries replaces your guards.** Tor otherwise keeps the same few randomly chosen guards
+  for months. Fixed entry countries make you easier to recognise and shrink the crowd you hide in.
+- **Entry and exit in the same country:** an observer in that country sees both ends of your connection.
+  kaskade warns about the same country and, for the live route, about guard and exit in the same /16.
+- **Too few relays:** with fewer than 5 matching relays per role kaskade warns; with very few, Tor may not
+  build a circuit at all.
+- A fixed exit country is good for geo-unblocking, not for maximum anonymity.
+- **Excluding countries is no protection from intelligence services as such.** Traffic can still cross
+  their networks (submarine cables, transit); it only keeps relays there out of your route.
+
+## VPN setup (optional)
+
+With a VPN your ISP only sees a connection to the VPN server, not that you use Tor, and the Tor guard sees
+the VPN server's IP instead of yours: **You → VPN → Guard → Middle → Exit**.
+
+The VPN applies **only to Tor**:
+
+- kaskade creates the WireGuard interface `kas0` and moves it into its own network namespace `kaskade`,
+  where it is the only interface besides `lo` and the only route.
+- Tor runs in that namespace. Without the VPN it has **no way out at all**: a hard kill switch without any
+  firewall rules.
+- SOCKS and control port stay reachable at `127.0.0.1:9250`/`9251`: Tor listens on Unix sockets in the
+  namespace, kaskade forwards the usual ports.
+- Nothing else on your system changes: no routing rules, no DNS, no firewall.
 
 ```
 ~/.config/kaskade/
@@ -300,166 +259,101 @@ Das VPN gilt **nur für Tor**. So funktioniert es:
 │   └── ch-zrh-wg-001.conf
 └── proton/
     ├── NL-FREE-12.conf
-    └── laptop.conf          ← Name egal, das Land steht in der Config
+    └── laptop.conf          ← any name, the country is read from the config
 ```
 
-Jeder Unterordner ist ein Anbieter. Die Dateien enthalten deinen Private Key, deshalb
-`chmod 600 ~/.config/kaskade/*/*.conf`.
+Each subfolder is a provider. The files contain your private key: `chmod 600 ~/.config/kaskade/*/*.conf`.
 
-### Proton VPN (geht auch mit dem kostenlosen Konto)
+**Proton VPN** (works with the free plan): sign in at <https://account.protonvpn.com> → **Downloads** →
+**WireGuard configuration**, enter a name, platform **GNU/Linux**, pick a server, **Create**, **Download**.
+Repeat for more servers (one config per server). Move the files to `~/.config/kaskade/proton/`.
+Free plans allow **one** simultaneous connection.
 
-1. Auf <https://account.protonvpn.com> anmelden → **Downloads** → **WireGuard-Konfiguration**.
-2. Einen Namen eingeben (z. B. `kaskade`), Plattform **GNU/Linux**, einen Server wählen.
-   Im Free-Konto stehen nur die kostenlosen Server zur Wahl.
-3. **Erstellen**, dann **Herunterladen**. Für mehrere Server: Schritt 2–3 wiederholen.
-   Eine Config pro Server geht leider nicht anders: Protons Serverliste mit den Server-Schlüsseln
-   gibt es nur nach dem Login, und eine WireGuard-Config kann nur einen Server als Ziel haben.
-   Zwei, drei Server reichen meist.
-4. Dateien ablegen:
-   ```bash
-   mkdir -p ~/.config/kaskade/proton
-   mv ~/Downloads/*.conf ~/.config/kaskade/proton/
-   chmod 600 ~/.config/kaskade/proton/*.conf
-   ```
-5. Mit `sudo` starten (WireGuard braucht root, Tor läuft trotzdem als dein User):
-   ```bash
-   sudo ./target/release/kaskade
-   ```
-6. `v` klappt den VPN-Bereich auf, `s` wählt den Server, `c` verbindet.
+**Mullvad:** Account → WireGuard configuration → Linux → choose servers, download the ZIP and unpack it to
+`~/.config/kaskade/mullvad/`.
 
-Free-Konten erlauben **eine** gleichzeitige Verbindung. Läuft die Proton-App auf einem anderen
-Gerät, kann der Server die Verbindung ablehnen.
+Then `sudo kaskade`, `v` expands the VPN section, `s` picks a server, `c` connects.
 
-### Mullvad
+kaskade checks each config: the server's country (Proton server name, file name, or Tor's GeoIP), a full
+tunnel (`AllowedIPs = 0.0.0.0/0`), and a real **handshake**: it waits up to 10 s for the first one and
+otherwise tears the VPN down and does not start Tor. While connected it checks every 15 s that the server
+still answers. `Table`, `PreUp`/`PostUp` are ignored (kaskade does not use wg-quick); `DNS` only applies
+inside the namespace.
 
-Account → WireGuard-Konfiguration → Linux → Server wählen, ZIP herunterladen und nach
-`~/.config/kaskade/mullvad/` entpacken. Die Dateinamen passen bereits.
+## Using programs over Tor
 
-### Was kaskade prüft
-
-- **Land des Servers:** zuerst Protons Servername in der Config (`# NL-FREE#12`), dann der
-  Dateiname (Großbuchstaben-Codes zuerst: in `my-laptop-NL-…` gilt NL, nicht Malaysia), zuletzt
-  der Standort der Server-IP laut Tors GeoIP-Datenbank.
-- **Vollständiger Tunnel:** Configs ohne `AllowedIPs = 0.0.0.0/0` werden übersprungen. Sonst käme
-  Tor nicht zu allen Relays. Unvollständige Configs ebenso.
-- **Handshake:** WireGuard meldet beim Einrichten auch Erfolg, wenn der Server nie antwortet.
-  kaskade wartet deshalb bis zu 10 s auf den ersten Handshake. Kommt keiner, wird das VPN wieder
-  abgebaut und Tor startet nicht (Log: „Keine Antwort vom VPN-Server …“). Dann einen anderen
-  Server wählen. Während der Verbindung prüft kaskade alle 15 s, ob der Server noch antwortet.
-- **Nicht übernommen:** `Table` und `PreUp`/`PostUp` aus der Config. kaskade nutzt wg-quick nicht.
-  `DNS` gilt nur im Namespace (`/etc/netns/kaskade/resolv.conf`, ohne IPv4-Eintrag Quad9): Tor selbst
-  braucht kein DNS, Snowflake schon. Am System-DNS ändert sich nichts. Fehlt `PersistentKeepalive`, setzt kaskade 25 s.
-
-### Verhalten
-
-- **Keine Configs:** Tor startet mit `c` direkt. Statuszeile und Log sagen, dass Tor dann direkt über deinen ISP läuft. Dein ISP sieht, dass du Tor nutzt, aber nicht wohin.
-- **Configs vorhanden:** `c` verbindet zuerst das VPN, dann Tor. Ohne `sudo` ist der VPN-Bereich grau, und `c` sagt,
-  wie es weitergeht (mit `sudo` starten oder `--allow-tor-without-vpn`).
-- **Kill Switch (hart):** Verschwindet `kas0`, hat Tor im Namespace sofort keine Route mehr. kaskade bemerkt das
-  innerhalb einer Sekunde, stoppt Tor und räumt den Namespace ab. Mit Auto-Neuverbinden (Standard) baut kaskade
-  danach VPN und Tor selbst wieder auf, ebenso wenn der VPN-Server 3 Minuten nicht antwortet (z. B. nach Standby).
-- **Configs vorhanden, aber ohne VPN:** mit `s` „ohne VPN“ wählen (oder ein Profil mit `vpn = aus` laden).
-  Diese bewusste Wahl gilt für die laufende Sitzung. Alternativ mit `--allow-tor-without-vpn` starten:
-  Dann ist „Kein VPN“ vorgewählt, und mit `s` kannst du trotzdem einen Server wählen.
-- **VPN wechseln, während Tor läuft:** Server mit `s` wählen, dann `c` (Button `⇄ VPN wechseln`).
-  kaskade stoppt Tor, baut das VPN um und startet Tor neu.
-
-## Programme über Tor nutzen
-
-- **Tor Browser** (empfohlen, wegen Fingerprinting-Schutz): `b` oder Extras → „Tor Browser starten“.
-  kaskade sucht ihn bei torbrowser-launcher (`~/.local/share/torbrowser/tbb/x86_64/tor-browser`), unter
-  `~/tor-browser*`, `~/Downloads/tor-browser*`, `~/Desktop`/`~/Schreibtisch` und `/opt/tor-browser`, oder dort,
-  wo `--tor-browser` hinzeigt. Er startet als dein User (auch unter `sudo`) mit `TOR_SKIP_LAUNCH=1` und
-  bekommt SOCKS-Port, Control-Port und Cookie von kaskade. Er startet dann kein eigenes Tor und nutzt
-  deine Länderwahl und das VPN. Den Control-Port braucht er, sonst ignoriert er die SOCKS-Angaben.
-  Quellen: [Tor-Browser-Wiki: Environment variables](https://gitlab.torproject.org/tpo/applications/wiki/-/wikis/Environment-variables-and-related-preferences),
-  [Issue 42160](https://gitlab.torproject.org/tpo/applications/tor-browser/-/issues/42160).
-- **HTTP-Proxy** `127.0.0.1:9252` für Programme ohne SOCKS (apt, git, viele Bibliotheken):
-  `http_proxy=http://127.0.0.1:9252 https_proxy=http://127.0.0.1:9252 curl https://check.torproject.org/api/ip`.
-  kaskade spricht `CONNECT` (für HTTPS) und einfache `http://`-Anfragen und reicht den Hostnamen an Tor
-  weiter, DNS läuft also auch über Tor. (Tors eigener `HTTPTunnelPort` geht nicht über Unix-Sockets, die
-  kaskade mit VPN braucht, daher der eigene Proxy.)
-- **Programm über Tor** (`r`, braucht `sudo`): startet ein beliebiges Programm (z. B. `thunderbird`,
-  `firefox -P tor --no-remote`) als dein User in einem eigenen Netz-Namespace `kaskade-app`. Dessen einziger
-  Weg nach draußen ist Tor: TCP geht an Tors `TransPort`, DNS an Tors `DNSPort` (auch `.onion`-Namen),
-  alles andere (UDP, IPv6, andere Ziele) ist gesperrt. Das Programm muss dafür keinen Proxy kennen.
-  Mit VPN dockt das Netz im VPN-Namespace an, ohne VPN am Host. Nach Trennen hat das Programm kein Netz,
-  nach dem Verbinden wieder. Beim Beenden von kaskade verschwindet das Netz, das Programm läuft ohne Netz weiter.
-  Ausgaben des Programms: `/run/kaskade/apps.log`.
+- **Tor Browser** (recommended, because of its fingerprinting protection): `b`. kaskade finds it in the
+  torbrowser-launcher folder, `~/tor-browser*`, `~/Downloads/tor-browser*`, `~/Desktop` and
+  `/opt/tor-browser`, or where `--tor-browser` points. It runs as your user with `TOR_SKIP_LAUNCH=1` and
+  gets SOCKS port, control port and cookie from kaskade, so it uses your country choice and the VPN.
+- **HTTP proxy** `127.0.0.1:9252` for programs without SOCKS (apt, git, many libraries):
+  `https_proxy=http://127.0.0.1:9252 curl https://check.torproject.org/api/ip`. Hostnames go to Tor, so DNS
+  goes over Tor too.
+- **Program over Tor** (`r`, needs `sudo`): runs any program (e.g. `thunderbird`) as your user in its own
+  network namespace `kaskade-app` whose only way out is Tor: TCP goes to Tor's `TransPort`, DNS to Tor's
+  `DNSPort` (including `.onion`), everything else (UDP, IPv6) is blocked. The program needs no proxy settings.
 - **curl:** `curl --socks5-hostname 127.0.0.1:9250 https://check.torproject.org/api/ip`
-- **Firefox** (zum Ausprobieren): Einstellungen → Verbindungs-Einstellungen → Manuelle Proxy-Konfiguration,
-  SOCKS-Host `127.0.0.1`, Port `9250`, SOCKS v5, „DNS über SOCKS v5“ anhaken
-- **CLI-Programme:** `torsocks` bzw. `proxychains` auf Port 9250 einstellen
+- **CLI tools:** `torsocks` or `proxychains` on port 9250.
 
-Ein normaler Firefox über Tor ist leicht zu fingerprinten. Für Anonymität den Tor Browser nehmen.
+A normal Firefox over Tor is easy to fingerprint. For anonymity use Tor Browser.
 
-## Ehrliche Grenzen
+## What runs as root
 
-- Das **VPN gilt nur für Tor**. Programme ohne SOCKS-/HTTP-Proxy gehen direkt raus, auch mit VPN.
-  Dein ISP sieht ihren Verkehr wie immer.
-- **Programm über Tor:** Läuft dasselbe Programm schon normal, reicht der neue Aufruf oft nur an die
-  laufende Instanz weiter, und die ist *nicht* über Tor (Firefox, Chromium, viele Messenger). Vorher
-  schließen oder ein eigenes Profil nehmen. Das Programm sieht weiter deine Dateien und den D-Bus deiner
-  Sitzung; über den kann es andere Programme bitten, Links zu öffnen, die dann ohne Tor laufen. X11-Programme
-  brauchen den Datei-Socket unter `/tmp/.X11-unix` (Standard bei Xorg, unter Wayland/Xwayland meist auch).
-  Eine Host-Firewall (ufw, firewalld), die `kasapp0` blockt, muss das Interface zulassen, wenn Tor ohne VPN läuft.
-- Die Länder kommen aus Tors eigener GeoIP-Datenbank. Die kann bei einzelnen Relays danebenliegen.
-- Wird das Terminal hart geschlossen, beendet sich Tor zwar, der Namespace mit dem VPN bleibt aber
-  bestehen (ohne Wirkung aufs System). Der nächste Start räumt ihn ab, oder sofort:
-  `sudo ip netns del kaskade`
-- Nur Linux. Getestet sind Control-Port-Protokoll, Parser, Rollen-Steuerung gegen ein echtes Tor und die TUI,
-  auch eine echte Sitzung mit Suche, Profil speichern/laden, `--profile`, Statuszeile und Trennen per Klick
-  sowie Ränder ziehen mit echten Maus-Ereignissen samt Neustart. Ebenso echt getestet: HTTP-Proxy
-  (CONNECT und `http://`), Geschwindigkeitstest, Five Eyes bis in Tors `ExcludeNodes`, Auto-Neuverbinden
-  nach abgeschossenem Tor, HTTP-Proxy aus/an mit Tor-Neustart, Tor-Browser-Start (mit einem Platzhalter-Skript,
-  das sich per Cookie am Control-Port anmeldet) und „Programm über Tor“ mit und ohne VPN in einem
-  User-Namespace (DNS und `.onion` über Tor, TCP an den TransPort, UDP und IPv6 gesperrt, Andocken nach
-  Neuverbinden, Aufräumen). Bridges sind nur mit Test-Programmen geprüft (hier ist weder `obfs4proxy`
-  noch `snowflake-client` installiert).
-  Das VPN nur für Tor (Namespace, Weiterleitung der Ports, Handshake, harter Kill Switch, Aufräumen,
-  toter Server, Tor als User wie unter sudo, System unverändert) ist gegen einen lokalen
-  WireGuard-Server getestet. Die frühere systemweite Variante lief mit einem Proton-Free-Server;
-  die Namespace-Variante mit einem echten Proton-Server steht noch aus.
+- Without `sudo` nothing runs as root, and the VPN and "program over Tor" are disabled.
+- With `sudo`, kaskade itself runs as root because it creates the WireGuard interface, the network
+  namespaces `kaskade`/`kaskade-app`, a veth pair and nftables rules for the app namespace.
+  **Tor, Tor Browser and programs started with `r` run as your user** (taken from `SUDO_UID`).
+- Besides the namespaces themselves (managed with `ip netns`), it writes only to `/run/kaskade`,
+  `/etc/netns/kaskade*` and your `~/.config/kaskade` / `~/.cache/kaskade` (still owned by you).
+  System routing and DNS stay untouched; the only firewall rules are kaskade's own nftables tables
+  `kaskadeapp` for "program over Tor". Namespaces and interfaces are removed on exit; leftovers
+  from a crash are cleaned up on the next start (or `sudo ip netns del kaskade`).
 
-## Code-Überblick
+## Honest limitations
 
-| Datei | Inhalt |
+- The **VPN only applies to Tor.** Programs without proxy settings go out directly, even with VPN.
+- **Program over Tor:** if the same program is already running, the new call often just hands over to the
+  running instance, which is *not* over Tor (Firefox, Chromium, many messengers). Close it first or use a
+  separate profile. The program still sees your files and your session's D-Bus.
+- Countries come from Tor's own GeoIP database, which can be wrong for single relays.
+- Linux only. Tested against a real Tor (control protocol, roles, `ExcludeNodes`, HTTP proxy, speed test,
+  auto-reconnect, program over Tor in a user namespace) and a local WireGuard server. Not yet tested with
+  real obfs4proxy/snowflake-client binaries and the namespace VPN against a real Proton server; reports welcome.
+
+## Development
+
+| File | Contents |
 |---|---|
-| `main.rs` | Argumente, root/sudo-Erkennung, gemerkte Auswahl und Profile laden, Relay-Cache, Event-Loop |
-| `app.rs` | Zustand, Tastatur, Maus, Rollen-Popup inkl. Hit-Test, Dialoge (Profile, Speichern, Suche, Extras, Programm), ziehbare Ränder, Kartenausschnitt |
-| `store.rs` | `profiles.conf` und `ui.toml` (inkl. Extras) lesen und schreiben (tolerant gegenüber Handarbeit) |
-| `ui.rs` | Rendering mit ratatui: Statuszeile, Karte, Seitenpanel, Dialoge (Overlays ohne Überlappung) |
-| `selection.rs` | Rollen-Auswahl, `SETCONF`/torrc-Zeilen, Datenschutz-Warnungen |
-| `relays.rs` | Streaming-Parser für `ns/all`, Länder-Statistik, Cache-Format |
-| `worker.rs` | Hintergrund-Thread: VPN/Tor schalten, Auto-Neuverbinden, Routen-Timer, Relay-Daten, Status, IP-Check, Speedtest, Programme über Tor |
-| `tor.rs` | Tor starten (direkt oder im VPN-Namespace), Control-Port-Client (Cookie-Auth, Streaming-Antworten, Circuits) |
-| `vpn.rs` | Configs finden und prüfen (Land, Tunnel), VPN-Namespace auf- und abbauen, Handshake |
-| `fwd.rs` | Weiterleitung `127.0.0.1:9250/9251` → Tors Unix-Sockets im Namespace, HTTP-Proxy (CONNECT + `http://`) → SOCKS |
-| `bridges.rs` | eingebaute obfs4-/Snowflake-Bridges, `bridges.txt`, passende `ClientTransportPlugin`-Zeilen |
-| `browser.rs` | Tor Browser finden und mit kaskades Tor starten, Desktop-Umgebung für Programme unter `sudo` |
-| `appnet.rs` | „Programm über Tor“: Namespace `kaskade-app`, veth, nftables-Regeln, Start als User |
-| `countries.rs` | Ländertabelle (ISO-Code, deutscher Name, Koordinaten) + Ländercode aus Dateinamen |
-| `geo.rs` | Weltkarte als Linien: liest `assets/world.bin`, schneidet auf den Ausschnitt zu, Level of Detail |
-| `screenshots.rs` | nur für Tests: Beispiel-Zustände als HTML für `tools/screenshots.sh` (Relay-Zahlen aus `tools/demo-relays.tsv`) |
-| `tools/ne_to_bin.py` | erzeugt `assets/world.bin` aus Natural-Earth-Shapefiles |
+| `main.rs` | arguments, root/sudo detection, saved state and profiles, relay cache, event loop |
+| `app.rs` | state, keyboard, mouse, role popup, dialogs, draggable borders, map view |
+| `ui.rs` | rendering with ratatui: status line, map, side panel, dialogs |
+| `worker.rs` | background thread: VPN/Tor, auto-reconnect, route timer, relay data, checks, speed test |
+| `tor.rs` | starting Tor (direct or in the VPN namespace), control port client |
+| `vpn.rs` | finding and checking configs, VPN namespace, handshake |
+| `fwd.rs` | port forwarding to Tor's Unix sockets, HTTP proxy → SOCKS |
+| `appnet.rs` | "program over Tor": namespace `kaskade-app`, veth, nftables, start as user |
+| `selection.rs`, `relays.rs`, `store.rs` | role selection and warnings, consensus parser, config files |
+| `bridges.rs`, `browser.rs` | built-in bridges, finding and starting Tor Browser |
+| `countries.rs`, `geo.rs` | country table, world map lines from `assets/world.bin` |
+| `screenshots.rs` | test-only: example states as HTML for `tools/screenshots.sh` |
 
 ```bash
-cargo test                          # 71 Unit- und Layout-Tests (140×45, 100×30, 80×24, inkl. Profile, Dialoge, Extras, Ränder ziehen)
-cargo test -- --ignored --nocapture # Live-Test gegen installiertes tor, inkl. SETCONF Entry/Middle/Exit
-tools/screenshots.sh                # Bilder fürs README neu erzeugen (braucht Chrome/Chromium)
-cargo clippy --all-targets -- -W clippy::incompatible_msrv   # braucht: sudo apt install rust-clippy
+cargo test                          # 71 unit and layout tests (140×45, 100×30, 80×24)
+cargo test -- --ignored --nocapture # live test against an installed tor
+cargo clippy --all-targets -- -W clippy::incompatible_msrv
+tools/screenshots.sh                # regenerate README images (needs Chrome/Chromium and ffmpeg)
 ```
 
-Die Layout-Tests legen Text-Snapshots unter `target/snapshots/` ab. GitHub Actions baut und testet
-jeden Push mit Rust 1.85 und dem aktuellen stabilen Rust (`.github/workflows/ci.yml`).
+GitHub Actions builds and tests every push with Rust 1.85 and current stable; publishing a GitHub release
+builds the static binaries (`.github/workflows/release.yml`). Code comments and the
+interface are in German; issues and pull requests in English or German are welcome.
 
-## Lizenz
+## License
 
-GPL-3.0-or-later, siehe `LICENSE`. Die eingebauten Kartendaten sind Public Domain (siehe unten).
+GPL-3.0-or-later, see [`LICENSE`](LICENSE). The built-in map data is public domain.
 
-## Kartendaten
+## Map data
 
-Küsten und Grenzen stammen aus [Natural Earth](https://www.naturalearthdata.com/) (1:50m, Public Domain):
-`ne_50m_coastline` und `ne_50m_admin_0_boundary_lines_land`. `tools/ne_to_bin.py` vereinfacht sie auf etwa
-2 km Genauigkeit und schreibt sie als `assets/world.bin` (168 KB), das in die Binary eingebaut wird.
-Zur Laufzeit lädt kaskade nichts nach. Grenzverläufe in umstrittenen Gebieten folgen Natural Earth.
+Coastlines and borders come from [Natural Earth](https://www.naturalearthdata.com/) (1:50m, public domain),
+simplified to about 2 km by `tools/ne_to_bin.py` and embedded as `assets/world.bin`. kaskade downloads nothing
+at runtime for the map. Borders in disputed areas follow Natural Earth.

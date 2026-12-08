@@ -1,0 +1,67 @@
+name: Release
+
+# Ein veröffentlichter GitHub-Release bekommt statische Binärdateien (musl) für x86_64 und aarch64.
+# Von Hand gestartet (workflow_dispatch) wird nur gebaut, die Dateien liegen dann als Artefakte am Lauf.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Binärdatei ${{ matrix.arch }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            os: ubuntu-24.04
+          - arch: aarch64
+            os: ubuntu-24.04-arm
+    env:
+      TARGET: ${{ matrix.arch }}-unknown-linux-musl
+      ASSET: kaskade-${{ matrix.arch }}-linux
+    steps:
+      - uses: actions/checkout@v5
+      - name: Rust 1.85 und musl installieren
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q musl-tools
+          rustup toolchain install 1.85 --profile minimal --target "$TARGET"
+          rustup default 1.85
+          # C-Teile (ring) mit musl übersetzen
+          echo "CC_${TARGET//-/_}=musl-gcc" >> "$GITHUB_ENV"
+      - name: Bauen
+        run: cargo build --release --locked --target "$TARGET"
+      - name: Prüfen
+        run: |
+          bin="target/$TARGET/release/kaskade"
+          file "$bin"
+          file "$bin" | grep -q 'static' || { echo "nicht statisch gelinkt" >&2; exit 1; }
+          "$bin" --version
+      - name: Packen
+        run: |
+          bin="target/$TARGET/release/kaskade"
+          version=$("$bin" --version | cut -d' ' -f2)
+          dir="kaskade-$version-${{ matrix.arch }}-linux"
+          mkdir "$dir"
+          cp "$bin" README.md README.de.md LICENSE "$dir/"
+          tar czf "$ASSET.tar.gz" "$dir"
+          sha256sum "$ASSET.tar.gz" > "$ASSET.tar.gz.sha256"
+          cat "$ASSET.tar.gz.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ASSET }}
+          path: ${{ env.ASSET }}.tar.gz*
+      - name: An den Release hängen
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" "$ASSET.tar.gz" "$ASSET.tar.gz.sha256" --clobber

@@ -56,7 +56,7 @@ jobs:
           tar czf "$ASSET.tar.gz" "$dir"
           sha256sum "$ASSET.tar.gz" > "$ASSET.tar.gz.sha256"
           cat "$ASSET.tar.gz.sha256"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ env.ASSET }}
           path: ${{ env.ASSET }}.tar.gz*

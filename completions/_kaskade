@@ -1,0 +1,49 @@
+#compdef kaskade
+# zsh-Vervollständigung für kaskade, mit Beschreibungen auf Deutsch oder Englisch (nach LANG).
+# Installieren: sudo install -Dm644 _kaskade /usr/share/zsh/vendor-completions/_kaskade
+# (oder in einen eigenen Ordner aus $fpath, z. B. ~/.zfunc, dann: compinit)
+
+_kaskade_profiles() {
+  local f=$HOME/.config/kaskade/profiles.conf
+  local -a names
+  [[ -r $f ]] || return 1
+  names=(${(f)"$(sed -n 's/^[[:space:]]*\[\(.*[^[:space:]].*\)\][[:space:]]*$/\1/p' $f | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"})
+  (( ${#names} )) || return 1
+  compadd -a names
+  compadd -- {1..${#names}}
+}
+
+_kaskade() {
+  local lang=${LANGUAGE:-${LC_ALL:-${LC_MESSAGES:-$LANG}}}
+  if [[ $lang == de* ]]; then
+    _arguments -s \
+      '(-c --connect)'{-c,--connect}'[gleich nach dem Start verbinden]' \
+      '--profile[mit diesem gespeicherten Profil starten und verbinden]:Profil:_kaskade_profiles' \
+      '--configs[Ordner mit den WireGuard-Configs]:Ordner:_files -/' \
+      '--socks-port[Tor-SOCKS-Port (Standard 9250)]:Port' \
+      '--control-port[Tor-Control-Port (Standard 9251)]:Port' \
+      '--http-port[HTTP-Proxy-Port (Standard SOCKS-Port + 2)]:Port' \
+      '--tor-browser[Tor Browser in diesem Ordner suchen]:Ordner:_files -/' \
+      '--marker[Kartenstil]:Stil:(braille halfblock dot)' \
+      '--lang[Sprache der Oberfläche]:Sprache:(de en)' \
+      '--allow-tor-without-vpn[Tor ohne VPN starten, obwohl VPN-Configs da sind]' \
+      '(- *)'{-V,--version}'[Version anzeigen]' \
+      '(- *)'{-h,--help}'[Hilfe anzeigen]'
+  else
+    _arguments -s \
+      '(-c --connect)'{-c,--connect}'[connect right after starting]' \
+      '--profile[start and connect with this saved profile]:profile:_kaskade_profiles' \
+      '--configs[folder with the WireGuard configs]:directory:_files -/' \
+      '--socks-port[Tor SOCKS port (default 9250)]:port' \
+      '--control-port[Tor control port (default 9251)]:port' \
+      '--http-port[HTTP proxy port (default SOCKS port + 2)]:port' \
+      '--tor-browser[look for Tor Browser in this folder]:directory:_files -/' \
+      '--marker[map style]:style:(braille halfblock dot)' \
+      '--lang[interface language]:language:(de en)' \
+      '--allow-tor-without-vpn[start Tor without a VPN even though VPN configs exist]' \
+      '(- *)'{-V,--version}'[show the version]' \
+      '(- *)'{-h,--help}'[show the help]'
+  fi
+}
+
+_kaskade "$@"

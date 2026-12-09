@@ -8,11 +8,13 @@ mod browser;
 mod countries;
 mod fwd;
 mod geo;
+mod notify;
 mod relays;
 #[cfg(test)]
 mod screenshots;
 mod selection;
 mod store;
+mod theme;
 mod tor;
 mod ui;
 mod vpn;
@@ -59,7 +61,8 @@ dagegen helfen Bridges, siehe o).
 In der TUI zeigt ? alle Tasten. Klick auf ein Land öffnet das Rollen-Menü,
 / sucht ein Land, p verwaltet Profile (gespeichert in ~/.config/kaskade/profiles.conf),
 o öffnet die Extras: Tor Browser, Programm über Tor, Geschwindigkeit, Länder sperren,
-Bridges, Auto-Neuverbinden, Routen-Timer, HTTP-Proxy, Sprache.
+Bridges, Auto-Neuverbinden, Benachrichtigungen, Routen-Timer, HTTP-Proxy, Farben, Sprache.
+Ohne Farben: NO_COLOR=1. Mehr: man kaskade.
 ";
 
 const HELP_EN: &str = "\
@@ -89,7 +92,8 @@ bridges help against that, see o).
 In the TUI, ? shows all keys. Clicking a country opens the role menu,
 / searches for a country, p manages profiles (saved in ~/.config/kaskade/profiles.conf),
 o opens the extras: Tor Browser, run a program over Tor, speed test, block countries,
-bridges, auto-reconnect, route timer, HTTP proxy, language.
+bridges, auto-reconnect, notifications, route timer, HTTP proxy, colors, language.
+Without colors: NO_COLOR=1. More: man kaskade.
 ";
 
 struct Args {
@@ -320,6 +324,8 @@ fn main() -> io::Result<()> {
     app.http_port = http_port;
     app.settings = state.settings.clone();
     app.is_root = is_root;
+    app.env_theme = theme::Theme::effective(None, env::var("NO_COLOR").ok().as_deref());
+    app.notifier = notify::Notifier::new(notify::find_tool(bridges::BIN_DIRS), owner, home.clone());
     app.middle_supported = middle.unwrap_or(true);
     app.marker = args
         .marker
@@ -450,4 +456,50 @@ fn main() -> io::Result<()> {
     let _ = worker.join();
     println!("{}", t!("kaskade: fertig.", "kaskade: done."));
     res
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Lange Optionen aus einem Hilfetext („  -c, --connect  …“ → „--connect“).
+    fn long_options(help: &str) -> Vec<&str> {
+        help.lines()
+            .map(str::trim_start)
+            .filter(|l| l.starts_with('-'))
+            .flat_map(|l| l.split_whitespace().take(2))
+            .map(|w| w.trim_end_matches(','))
+            .filter(|w| w.starts_with("--"))
+            .collect()
+    }
+
+    #[test]
+    fn completions_and_man_pages_know_every_option() {
+        let opts = long_options(HELP_EN);
+        assert!(opts.len() >= 12 && opts.contains(&"--allow-tor-without-vpn"), "{opts:?}");
+        assert_eq!(opts, long_options(HELP_DE), "beide Hilfetexte haben dieselben Optionen");
+        let files = [
+            ("completions/kaskade.bash", include_str!("../completions/kaskade.bash")),
+            ("completions/_kaskade", include_str!("../completions/_kaskade")),
+            ("man/kaskade.1", include_str!("../man/kaskade.1")),
+            ("man/de/kaskade.1", include_str!("../man/de/kaskade.1")),
+        ];
+        for (name, text) in files {
+            // In roff steht „\-\-connect“.
+            let plain = text.replace("\\-", "-");
+            for o in &opts {
+                assert!(plain.contains(o), "{o} fehlt in {name}");
+            }
+        }
+        // Die Manpages nennen die aktuelle Version.
+        let v = concat!("\"kaskade ", env!("CARGO_PKG_VERSION"), "\"");
+        assert!(files[2].1.contains(v) && files[3].1.contains(v), "Version in den Manpages: {v}");
+    }
+
+    #[test]
+    fn language_choice() {
+        let args = |s: &str| s.split_whitespace().map(String::from).collect::<Vec<_>>();
+        assert_eq!(pick_lang(&args("kaskade --lang en"), Some(Lang::De)), Lang::En);
+        assert_eq!(pick_lang(&args("kaskade -c"), Some(Lang::En)), Lang::En);
+    }
 }

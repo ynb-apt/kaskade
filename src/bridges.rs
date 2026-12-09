@@ -1,10 +1,14 @@
-//! Bridges: Tor über obfs4 oder Snowflake, damit dein Netz nicht sieht, dass du Tor nutzt.
+//! Bridges: Tor über obfs4, Snowflake oder meek, damit dein Netz nicht sieht, dass du Tor nutzt.
 //!
 //! Die eingebauten Bridges sind dieselben wie im Tor Browser: `conf/builtin.json` aus
-//! <https://gitlab.torproject.org/tpo/anti-censorship/rdsys-admin>, Commit
-//! 691bae90012b4fea3b8992ba47152aee36871503 (von tor-browser-build so eingebunden).
-//! Eigene Bridges (z. B. von <https://bridges.torproject.org>) kommen in
-//! `~/.config/kaskade/bridges.txt`, eine pro Zeile.
+//! <https://gitlab.torproject.org/tpo/anti-censorship/rdsys-admin>, zuletzt verglichen am
+//! 2026-12-09 mit Commit 27a788f1d2ebafe9237d5fd6d8f44282d03acd47.
+//! Eigene Bridges (z. B. von <https://bridges.torproject.org>, auch WebTunnel) kommen in
+//! `~/.config/kaskade/bridges.txt`, eine pro Zeile. WebTunnel-Bridges gibt es nicht eingebaut:
+//! Das Tor-Projekt verteilt sie einzeln, damit Zensoren sie nicht als Liste sammeln können.
+//!
+//! Die Transport-Programme sucht kaskade in den Systemordnern und im Tor Browser, der lyrebird
+//! für alle Transporte mitbringt.
 
 /// Eingebaute obfs4-Bridges.
 pub const OBFS4: &[&str] = &[
@@ -23,6 +27,9 @@ pub const SNOWFLAKE: &[&str] = &[
     "snowflake 192.0.2.4:80 8838024498816A039FCBBAB14E6F40A0843051FA fingerprint=8838024498816A039FCBBAB14E6F40A0843051FA url=https://1098762253.rsc.cdn77.org/ fronts=app.datapacket.com,www.datapacket.com ice=stun:stun.epygi.com:3478,stun:stun.uls.co.za:3478,stun:stun.voipgate.com:3478,stun:stun.mixvoip.com:3478,stun:stun.telnyx.com:3478,stun:stun.hot-chilli.net:3478,stun:stun.fitauto.ru:3478,stun:stun.m-online.net:3478 utls-imitate=hellorandomizedalpn",
 ];
 
+/// Eingebaute meek-Bridge: über ein CDN, langsam, aber der letzte Ausweg, wenn alles andere gesperrt ist.
+pub const MEEK: &[&str] = &["meek_lite 192.0.2.20:80 url=https://1603026938.rsc.cdn77.org front=www.phpmyadmin.net utls=HelloRandomizedALPN"];
+
 use std::path::{Path, PathBuf};
 
 /// Wie Tor ins Netz kommt.
@@ -33,12 +40,13 @@ pub enum BridgeMode {
     Off,
     Obfs4,
     Snowflake,
+    Meek,
     /// Aus `~/.config/kaskade/bridges.txt`.
     Custom,
 }
 
 impl BridgeMode {
-    pub const ALL: [BridgeMode; 4] = [BridgeMode::Off, BridgeMode::Obfs4, BridgeMode::Snowflake, BridgeMode::Custom];
+    pub const ALL: [BridgeMode; 5] = [BridgeMode::Off, BridgeMode::Obfs4, BridgeMode::Snowflake, BridgeMode::Meek, BridgeMode::Custom];
 
     /// Wert in ui.toml (in jeder Sprache gleich).
     pub fn key(self) -> &'static str {
@@ -46,6 +54,7 @@ impl BridgeMode {
             BridgeMode::Off => "aus",
             BridgeMode::Obfs4 => "obfs4",
             BridgeMode::Snowflake => "snowflake",
+            BridgeMode::Meek => "meek",
             BridgeMode::Custom => "eigene",
         }
     }
@@ -64,6 +73,7 @@ impl BridgeMode {
             BridgeMode::Off => t!("aus", "off"),
             BridgeMode::Obfs4 => "obfs4",
             BridgeMode::Snowflake => "snowflake",
+            BridgeMode::Meek => "meek",
             BridgeMode::Custom => t!("eigene", "custom"),
         }
     }
@@ -73,6 +83,7 @@ impl BridgeMode {
             BridgeMode::Off => t!("aus", "off"),
             BridgeMode::Obfs4 => t!("obfs4 (eingebaut)", "obfs4 (built in)"),
             BridgeMode::Snowflake => "Snowflake",
+            BridgeMode::Meek => t!("meek (eingebaut, langsam)", "meek (built in, slow)"),
             BridgeMode::Custom => t!("eigene (bridges.txt)", "custom (bridges.txt)"),
         }
     }
@@ -81,11 +92,21 @@ impl BridgeMode {
 /// Wo nach den Transport-Programmen gesucht wird.
 pub const BIN_DIRS: &[&str] = &["/usr/bin", "/usr/local/bin", "/usr/sbin", "/usr/local/sbin"];
 
-/// Programme je Transport, in dieser Reihenfolge versucht, und das Debian-Paket dazu.
+/// Ordner der Transport-Programme im Tor Browser (zum Startskript von `browser::find`).
+pub fn tor_browser_dir(script: &Path) -> Option<PathBuf> {
+    let base = script.parent()?;
+    ["TorBrowser/Tor/PluggableTransports", "Browser/TorBrowser/Tor/PluggableTransports"]
+        .iter()
+        .map(|d| base.join(d))
+        .find(|d| d.is_dir())
+}
+
+/// Programme je Transport, in dieser Reihenfolge versucht, und das Debian-Paket dazu
+/// (webtunnel und lyrebird gibt es ab Debian 14).
 fn plugins(transport: &str) -> Option<(&'static [&'static str], &'static str)> {
     Some(match transport {
         "obfs4" | "obfs3" | "meek_lite" | "scramblesuit" => (&["lyrebird", "obfs4proxy"], "obfs4proxy"),
-        "webtunnel" => (&["lyrebird"], "lyrebird"),
+        "webtunnel" => (&["webtunnel-client", "lyrebird"], "webtunnel"),
         "snowflake" => (&["snowflake-client", "lyrebird"], "snowflake-client"),
         _ => return None,
     })
@@ -117,6 +138,7 @@ pub fn torrc(mode: BridgeMode, custom: Option<&str>, dirs: &[&str]) -> Result<Op
         BridgeMode::Off => return Ok(None),
         BridgeMode::Obfs4 => OBFS4.iter().map(|s| s.to_string()).collect(),
         BridgeMode::Snowflake => SNOWFLAKE.iter().map(|s| s.to_string()).collect(),
+        BridgeMode::Meek => MEEK.iter().map(|s| s.to_string()).collect(),
         BridgeMode::Custom => {
             let l = parse_lines(custom.unwrap_or(""));
             if l.is_empty() {
@@ -142,7 +164,10 @@ pub fn torrc(mode: BridgeMode, custom: Option<&str>, dirs: &[&str]) -> Result<Op
         };
         let Some(bin) = find_in(dirs, names) else {
             let alt = names.join(t!(" oder ", " or "));
-            return Err(tf!("{t}-Bridges brauchen {alt}: sudo apt install {pkg}", "{t} bridges need {alt}: sudo apt install {pkg}"));
+            return Err(tf!(
+                "{t}-Bridges brauchen {alt}: sudo apt install {pkg} – oder den Tor Browser installieren, kaskade nimmt dann dessen lyrebird.",
+                "{t} bridges need {alt}: sudo apt install {pkg} – or install Tor Browser, kaskade then uses its lyrebird."
+            ));
         };
         match by_bin.iter_mut().find(|(b, _)| *b == bin) {
             Some((_, ts)) if ts.iter().any(|x| x == t) => {}
@@ -179,6 +204,22 @@ mod tests {
     fn builtin_lists_look_right() {
         assert!(OBFS4.len() >= 3 && OBFS4.iter().all(|l| l.starts_with("obfs4 ") && l.contains("cert=")));
         assert!(SNOWFLAKE.len() >= 2 && SNOWFLAKE.iter().all(|l| l.starts_with("snowflake ") && l.contains("fingerprint=")));
+        assert!(MEEK.iter().all(|l| l.starts_with("meek_lite ") && l.contains("url=https://") && l.contains("front=")));
+    }
+
+    #[test]
+    fn finds_tor_browser_transports() {
+        let base = std::env::temp_dir().join(format!("kaskade-tbpt-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let browser = base.join("tor-browser/Browser");
+        std::fs::create_dir_all(&browser).unwrap();
+        assert_eq!(tor_browser_dir(&browser.join("start-tor-browser")), None);
+        let pt = browser.join("TorBrowser/Tor/PluggableTransports");
+        std::fs::create_dir_all(&pt).unwrap();
+        assert_eq!(tor_browser_dir(&browser.join("start-tor-browser")), Some(pt.clone()));
+        // Startskript eine Ebene höher (tor-browser/start-tor-browser).
+        assert_eq!(tor_browser_dir(&base.join("tor-browser/start-tor-browser")), Some(pt));
+        std::fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]
@@ -197,9 +238,17 @@ mod tests {
         assert_eq!(t.matches("ClientTransportPlugin").count(), 1);
         assert!(t.ends_with("Bridge obfs4 1.2.3.4:443 AAAA cert=x iat-mode=0\nBridge 5.6.7.8:9001 BBBB\nBridge obfs4 9.9.9.9:80 CCCC cert=y iat-mode=0\n"), "{t}");
         assert!(torrc(BridgeMode::Custom, Some("# nichts\n"), &dirs).unwrap_err().contains("bridges.txt"));
-        // webtunnel geht nur mit lyrebird.
+        // webtunnel braucht webtunnel-client oder lyrebird.
         let e = torrc(BridgeMode::Custom, Some("webtunnel 1.2.3.4:443 FP url=https://x\n"), &dirs).unwrap_err();
-        assert!(e.contains("sudo apt install lyrebird"), "{e}");
+        assert!(e.contains("webtunnel-client oder lyrebird: sudo apt install webtunnel") && e.contains("Tor Browser"), "{e}");
+        // meek läuft über obfs4proxy (meek_lite), eine Bridge.
+        let t = torrc(BridgeMode::Meek, None, &dirs).unwrap().unwrap();
+        assert!(t.contains(&format!("ClientTransportPlugin meek_lite exec {d}/obfs4proxy\nBridge meek_lite ")), "{t}");
+        assert_eq!(t.matches("\nBridge ").count(), 1);
+        std::fs::remove_dir_all(&dir).unwrap();
+        let (dir, d) = fake_bins(&["webtunnel-client"]);
+        let t = torrc(BridgeMode::Custom, Some("webtunnel [2001:db8::1]:443 FP url=https://x ver=0.0.1\n"), &[d.as_str()]).unwrap().unwrap();
+        assert!(t.contains(&format!("ClientTransportPlugin webtunnel exec {d}/webtunnel-client\n")), "{t}");
         std::fs::remove_dir_all(&dir).unwrap();
         // Ohne Programme: klare Ansage.
         let (dir, d) = fake_bins(&[]);

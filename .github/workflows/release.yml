@@ -53,6 +53,7 @@ jobs:
           dir="kaskade-$version-${{ matrix.arch }}-linux"
           mkdir "$dir"
           cp "$bin" README.md README.de.md LICENSE "$dir/"
+          cp -r completions man "$dir/"
           tar czf "$ASSET.tar.gz" "$dir"
           sha256sum "$ASSET.tar.gz" > "$ASSET.tar.gz.sha256"
           cat "$ASSET.tar.gz.sha256"

@@ -8,17 +8,24 @@
 //! exit = de, nl
 //! exclude = us, gb             (nie verwenden; Zeile darf fehlen)
 //! vpn = proton/NL-FREE-12      (oder „aus“; ohne Zeile bleibt das VPN, wie es ist)
+//! bridges = snowflake          (ohne Zeile bleiben die Bridges, wie sie sind)
+//! neue_route_min = 10          (Routen-Timer, 0 = aus; ohne Zeile: wie er ist)
 //! ```
+//!
+//! Bridges werden nur gespeichert, wenn sie an sind: Ein Profil schaltet sie so nie still ab
+//! (das würde dem Netz zeigen, dass du Tor nutzt).
 //!
 //! `ui.toml` – Zustand beim Beenden: `marker`, `entry`, `middle`, `exit`, `vpn` (Werte in "…")
 //! die gezogenen Fenstergrößen (`panel_breite`, `log_hoehe`, `profile_hoehe`, `land_hoehe`, `vpn_hoehe`)
-//! und die Extras (`bridges`, `auto_neu_verbinden`, `neue_route_min`, `http_proxy`, `programm`, `sprache`).
+//! und die Extras (`bridges`, `auto_neu_verbinden`, `benachrichtigungen`, `neue_route_min`, `http_proxy`,
+//! `programm`, `farben`, `sprache`).
 //! Die Schlüssel und Werte bleiben in jeder Sprache gleich (deutsch), nur die Oberfläche wechselt.
 
 use crate::bridges::BridgeMode;
 use crate::countries;
 use crate::i18n::Lang;
 use crate::selection::{Role, Selection};
+use crate::theme::Theme;
 
 /// Höchstlänge eines Profilnamens (passt so ins Seitenpanel).
 pub const MAX_NAME: usize = 24;
@@ -61,11 +68,36 @@ impl VpnChoice {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Default)]
 pub struct Profile {
     pub name: String,
     pub sel: Selection,
     pub vpn: VpnChoice,
+    /// None: Bridges bleiben beim Laden, wie sie sind.
+    pub bridges: Option<BridgeMode>,
+    /// Routen-Timer in Minuten; None: bleibt, wie er ist.
+    pub rotate_min: Option<u16>,
+}
+
+impl Profile {
+    /// Extras des Profils, kurz: „Bridges snowflake · neue Route alle 10 Min.“; leer ohne.
+    pub fn extras_label(&self) -> String {
+        let mut parts: Vec<String> = Vec::new();
+        match self.bridges {
+            Some(BridgeMode::Off) => parts.push(t!("ohne Bridges", "no bridges").into()),
+            Some(b) => parts.push(format!("Bridges {}", b.short())),
+            None => {}
+        }
+        if let Some(m) = self.rotate_min.filter(|m| *m > 0) {
+            parts.push(tf!("neue Route alle {m} Min.", "new route every {m} min"));
+        }
+        parts.join(" · ")
+    }
+}
+
+/// Gültige Minuten für den Routen-Timer (höchstens ein Tag).
+fn rotate_value(v: &str) -> Option<u16> {
+    v.trim().parse().ok().filter(|n| *n <= 24 * 60)
 }
 
 /// Name bereinigen: keine Klammern (Abschnittsgrenzen), keine Steuerzeichen, begrenzte Länge.
@@ -121,7 +153,7 @@ pub fn parse_profiles(text: &str) -> Vec<Profile> {
             let name = clean_name(name);
             in_profile = !name.is_empty();
             if in_profile {
-                out.push(Profile { name, sel: Selection::default(), vpn: VpnChoice::Keep });
+                out.push(Profile { name, ..Profile::default() });
             }
             continue;
         }
@@ -129,10 +161,13 @@ pub fn parse_profiles(text: &str) -> Vec<Profile> {
             continue;
         }
         let (Some(p), Some((k, v))) = (out.last_mut(), kv(line)) else { continue };
-        if k == "vpn" {
-            p.vpn = VpnChoice::parse(v);
-        } else {
-            set_role(&mut p.sel, &k, v);
+        match k.as_str() {
+            "vpn" => p.vpn = VpnChoice::parse(v),
+            "bridges" => p.bridges = BridgeMode::parse(v),
+            "neue_route_min" => p.rotate_min = rotate_value(v),
+            _ => {
+                set_role(&mut p.sel, &k, v);
+            }
         }
     }
     // Gleicher Name zweimal: der spätere gewinnt.
@@ -150,7 +185,7 @@ pub fn parse_profiles(text: &str) -> Vec<Profile> {
 }
 
 pub fn write_profiles(list: &[Profile]) -> String {
-    let mut s = String::from("# kaskade-Profile: Länder je Rolle (ISO-Codes) und optional ein VPN-Server.\n");
+    let mut s = String::from("# kaskade-Profile: Länder je Rolle (ISO-Codes), optional VPN-Server, Bridges und Routen-Timer.\n");
     for p in list {
         s.push_str(&format!("\n[{}]\n", p.name));
         for (r, key) in [(Role::Entry, "entry"), (Role::Middle, "middle"), (Role::Exit, "exit")] {
@@ -161,6 +196,12 @@ pub fn write_profiles(list: &[Profile]) -> String {
         }
         if let Some(v) = p.vpn.value() {
             s.push_str(&format!("vpn = {v}\n"));
+        }
+        if let Some(b) = p.bridges {
+            s.push_str(&format!("bridges = {}\n", b.key()));
+        }
+        if let Some(m) = p.rotate_min {
+            s.push_str(&format!("neue_route_min = {m}\n"));
         }
     }
     s
@@ -200,12 +241,16 @@ pub struct Settings {
     pub bridges: BridgeMode,
     /// Nach einem Abbruch (Tor beendet, VPN weg) selbst neu verbinden – wie bei einem VPN-Client.
     pub auto_reconnect: bool,
+    /// Desktop-Benachrichtigung bei Abbruch, VPN-Ausfall, falschem Exit und Wiederverbindung.
+    pub notify: bool,
     /// Alle n Minuten eine neue Route; 0 = aus.
     pub rotate_min: u16,
     /// HTTP-Proxy neben SOCKS.
     pub http_proxy: bool,
     /// Zuletzt über Tor gestartetes Programm.
     pub app_cmd: String,
+    /// In den Extras gewähltes Farbschema; None = automatisch (NO_COLOR, sonst dunkel).
+    pub theme: Option<Theme>,
     /// In den Extras gewählte Sprache; None = Systemsprache.
     pub lang: Option<Lang>,
 }
@@ -215,9 +260,11 @@ impl Default for Settings {
         Self {
             bridges: BridgeMode::Off,
             auto_reconnect: true,
+            notify: true,
             rotate_min: 0,
             http_proxy: true,
             app_cmd: String::new(),
+            theme: None,
             lang: None,
         }
     }
@@ -264,9 +311,11 @@ pub fn parse_state(text: &str) -> UiState {
             "vpn" => st.vpn = VpnChoice::parse(v),
             "bridges" => st.settings.bridges = BridgeMode::parse(v).unwrap_or_default(),
             "auto_neu_verbinden" => st.settings.auto_reconnect = on_off(v).unwrap_or(true),
-            "neue_route_min" => st.settings.rotate_min = v.parse().ok().filter(|n| *n <= 24 * 60).unwrap_or(0),
+            "benachrichtigungen" => st.settings.notify = on_off(v).unwrap_or(true),
+            "neue_route_min" => st.settings.rotate_min = rotate_value(v).unwrap_or(0),
             "http_proxy" => st.settings.http_proxy = on_off(v).unwrap_or(true),
             "sprache" | "lang" | "language" => st.settings.lang = Lang::parse(v),
+            "farben" | "colors" => st.settings.theme = Theme::parse(v),
             "programm" => {
                 // Anführungszeichen im Befehl bleiben erhalten, nur das äußere Paar fällt weg.
                 let raw = line.split_once('=').map(|x| x.1.trim()).unwrap_or("");
@@ -304,15 +353,19 @@ pub fn write_state(marker: &str, sel: &Selection, vpn: &VpnChoice, layout: &Layo
         }
     }
     s.push_str(&format!(
-        "bridges = \"{}\"\nauto_neu_verbinden = \"{}\"\nneue_route_min = {}\nhttp_proxy = \"{}\"\n",
+        "bridges = \"{}\"\nauto_neu_verbinden = \"{}\"\nbenachrichtigungen = \"{}\"\nneue_route_min = {}\nhttp_proxy = \"{}\"\n",
         set.bridges.key(),
         an_aus(set.auto_reconnect),
+        an_aus(set.notify),
         set.rotate_min,
         an_aus(set.http_proxy)
     ));
     let cmd: String = set.app_cmd.chars().filter(|c| !c.is_control()).collect();
     if !cmd.trim().is_empty() {
         s.push_str(&format!("programm = \"{}\"\n", cmd.trim()));
+    }
+    if let Some(t) = set.theme {
+        s.push_str(&format!("farben = \"{}\"\n", t.key()));
     }
     if let Some(l) = set.lang {
         s.push_str(&format!("sprache = \"{}\"\n", l.key()));
@@ -331,18 +384,38 @@ mod tests {
     #[test]
     fn profiles_roundtrip() {
         let list = vec![
-            Profile { name: "Deutschland raus".into(), sel: sel(&[], &["se"], &["de", "nl"]), vpn: VpnChoice::Server("proton/NL-FREE-12".into()) },
-            Profile { name: "Schweiz".into(), sel: sel(&["ch"], &[], &["ch"]), vpn: VpnChoice::Off },
-            Profile { name: "Nur Exit US".into(), sel: sel(&[], &[], &["us"]), vpn: VpnChoice::Keep },
+            Profile {
+                name: "Deutschland raus".into(),
+                sel: sel(&[], &["se"], &["de", "nl"]),
+                vpn: VpnChoice::Server("proton/NL-FREE-12".into()),
+                ..Profile::default()
+            },
+            Profile { name: "Schweiz".into(), sel: sel(&["ch"], &[], &["ch"]), vpn: VpnChoice::Off, ..Profile::default() },
+            Profile { name: "Nur Exit US".into(), sel: sel(&[], &[], &["us"]), rotate_min: Some(0), ..Profile::default() },
             Profile {
                 name: "Ohne Five Eyes".into(),
                 sel: Selection { exclude: vec!["us", "gb", "ca", "au", "nz"], ..sel(&[], &[], &["ch"]) },
-                vpn: VpnChoice::Keep,
+                bridges: Some(BridgeMode::Snowflake),
+                rotate_min: Some(10),
+                ..Profile::default()
             },
         ];
         let text = write_profiles(&list);
         assert!(text.contains("[Deutschland raus]\nentry = \nmiddle = se\nexit = de, nl\nvpn = proton/NL-FREE-12\n"), "{text}");
+        assert!(text.contains("exclude = us, gb, ca, au, nz\nbridges = snowflake\nneue_route_min = 10\n"), "{text}");
+        assert!(text.contains("exit = us\nneue_route_min = 0\n"), "{text}");
         assert_eq!(parse_profiles(&text), list);
+        // Kurzbeschreibung der Extras.
+        assert_eq!(list[3].extras_label(), "Bridges snowflake · neue Route alle 10 Min.");
+        assert_eq!(list[2].extras_label(), "", "Timer aus zählt nicht als Extra");
+        assert_eq!(list[0].extras_label(), "");
+        let off = Profile { bridges: Some(BridgeMode::Off), ..Profile::default() };
+        assert_eq!(off.extras_label(), "ohne Bridges");
+        crate::i18n::set(Lang::En);
+        assert_eq!(list[3].extras_label(), "Bridges snowflake · new route every 10 min");
+        crate::i18n::set(Lang::De);
+        // Unsinn im Timer: ignoriert (bleibt, wie er ist).
+        assert_eq!(parse_profiles("[A]\nneue_route_min = viel\nbridges = quatsch\n")[0], Profile { name: "A".into(), ..Profile::default() });
     }
 
     #[test]
@@ -373,15 +446,17 @@ mod tests {
         let set = Settings {
             bridges: BridgeMode::Snowflake,
             auto_reconnect: false,
+            notify: false,
             rotate_min: 30,
             http_proxy: false,
             app_cmd: "firefox -P \"Über Tor\" --no-remote".into(),
+            theme: Some(Theme::Light),
             lang: Some(Lang::En),
         };
         let text = write_state("braille", &s, &VpnChoice::Server("proton/NL-FREE-12".into()), &layout, &set);
         assert!(text.contains("panel_breite = 44\nlog_hoehe = 12\nland_hoehe = 9\n"), "{text}");
-        assert!(text.contains("bridges = \"snowflake\"\nauto_neu_verbinden = \"aus\"\nneue_route_min = 30\n"), "{text}");
-        assert!(text.ends_with("sprache = \"en\"\n"), "{text}");
+        assert!(text.contains("bridges = \"snowflake\"\nauto_neu_verbinden = \"aus\"\nbenachrichtigungen = \"aus\"\nneue_route_min = 30\n"), "{text}");
+        assert!(text.ends_with("farben = \"hell\"\nsprache = \"en\"\n"), "{text}");
         let st = parse_state(&text);
         assert_eq!(st.layout, layout);
         assert_eq!(st.settings, set);

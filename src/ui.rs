@@ -95,6 +95,8 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     if app.show_help {
         draw_help(f, app.socks_port, app.settings.http_proxy.then_some(app.http_port));
     }
+    // Zuletzt: ins gewählte Farbschema umfärben (hell, ohne Farben).
+    crate::theme::apply(f.buffer_mut(), app.theme());
 }
 
 fn block(title: &str) -> Block<'_> {
@@ -1173,14 +1175,16 @@ fn dialog_buttons(f: &mut Frame, app: &mut App, r: Rect, list: &[(&str, Color, A
     }
 }
 
-/// „Entry CH · Exit DE,NL · VPN NL-FREE-12“
-fn profile_summary(sel: &Selection, vpn: &VpnChoice) -> String {
-    let v = vpn.label();
-    if v.is_empty() {
-        worker::summary(sel)
-    } else {
-        format!("{} · {v}", worker::summary(sel))
+/// „Entry CH · Exit DE,NL · VPN NL-FREE-12 · Bridges snowflake“
+fn profile_summary(p: &store::Profile) -> String {
+    let mut s = worker::summary(&p.sel);
+    for part in [p.vpn.label(), p.extras_label()] {
+        if !part.is_empty() {
+            s.push_str(" · ");
+            s.push_str(&part);
+        }
     }
+    s
 }
 
 fn draw_dialog(f: &mut Frame, app: &mut App) {
@@ -1292,7 +1296,7 @@ fn draw_profiles_dialog(f: &mut Frame, app: &mut App, cursor: usize, confirm: bo
     let rows = (n + 1).min(max_rows);
     let inner = dialog_frame(f, app, 74, rows as u16 + 6, t!("Profile", "Profiles"));
     let dim = Style::new().fg(DIM);
-    let now = profile_summary(&app.sel, &app.vpn_choice());
+    let now = profile_summary(&app.snapshot(String::new()));
     f.render_widget(Paragraph::new(Line::from(vec![Span::styled(t!("Aktuell: ", "Current: "), dim), Span::raw(now)])), Rect { height: 1, ..inner });
     // Fenster um den Cursor, falls nicht alle Zeilen passen.
     let start = cursor.saturating_sub(rows.saturating_sub(1)).min((n + 1).saturating_sub(rows));
@@ -1311,7 +1315,7 @@ fn draw_profiles_dialog(f: &mut Frame, app: &mut App, cursor: usize, confirm: bo
         let left = vec![
             Span::styled(key, Style::new().fg(MIDDLE_C).bold()),
             Span::styled(format!("{name:<w$}", w = store::MAX_NAME), name_s),
-            Span::styled(format!(" {}", profile_summary(&p.sel, &p.vpn)), dim),
+            Span::styled(format!(" {}", profile_summary(p)), dim),
         ];
         let right = if confirm && cursor == i {
             vec![Span::styled(t!(" löschen? Entf/✕ ", " delete? Del/✕ "), Style::new().fg(Color::Black).bg(RED).bold())]
@@ -1341,7 +1345,7 @@ fn draw_profiles_dialog(f: &mut Frame, app: &mut App, cursor: usize, confirm: bo
 fn draw_save_dialog(f: &mut Frame, app: &mut App, name: &str) {
     let clean = store::clean_name(name);
     let existing = app.profiles.iter().find(|p| !clean.is_empty() && p.name.eq_ignore_ascii_case(&clean)).map(|p| p.name.clone());
-    let inner = dialog_frame(f, app, 62, 9, t!("Profil speichern", "Save profile"));
+    let inner = dialog_frame(f, app, 62, 10, t!("Profil speichern", "Save profile"));
     let dim = Style::new().fg(DIM);
     let line = |y: u16| Rect::new(inner.x, inner.y + y, inner.width, 1);
     let field_w = store::MAX_NAME + 2;
@@ -1353,7 +1357,7 @@ fn draw_save_dialog(f: &mut Frame, app: &mut App, name: &str) {
         ])),
         line(0),
     );
-    let (countries_l, vpn_l) = t!(("Länder  ", "VPN     "), ("Countries  ", "VPN        "));
+    let (countries_l, vpn_l, extras_l) = t!(("Länder  ", "VPN     ", "Extras  "), ("Countries  ", "VPN        ", "Extras     "));
     f.render_widget(Paragraph::new(Line::from(vec![Span::styled(countries_l, dim), Span::raw(worker::summary(&app.sel))])), line(2));
     let vpn = match app.vpn_choice() {
         VpnChoice::Keep => t!("wird nicht festgelegt", "not set").to_string(),
@@ -1361,11 +1365,16 @@ fn draw_save_dialog(f: &mut Frame, app: &mut App, name: &str) {
         VpnChoice::Server(s) => s,
     };
     f.render_widget(Paragraph::new(Line::from(vec![Span::styled(vpn_l, dim), Span::raw(vpn)])), line(3));
+    let extras = match app.snapshot(String::new()).extras_label() {
+        e if e.is_empty() => t!("Bridges aus, kein Routen-Timer", "bridges off, no route timer").to_string(),
+        e => e,
+    };
+    f.render_widget(Paragraph::new(Line::from(vec![Span::styled(extras_l, dim), Span::raw(extras)])), line(4));
     if let Some(e) = existing {
-        f.render_widget(Paragraph::new(Line::styled(tf!("⚠ ersetzt das Profil „{e}“", "⚠ replaces the profile “{e}”"), Style::new().fg(WARN))), line(4));
+        f.render_widget(Paragraph::new(Line::styled(tf!("⚠ ersetzt das Profil „{e}“", "⚠ replaces the profile “{e}”"), Style::new().fg(WARN))), line(5));
     }
     let ok = if clean.is_empty() { DIM } else { VPN_C };
-    dialog_buttons(f, app, line(6), &[(t!("Speichern  Enter", "Save  Enter"), ok, Action::DialogPick(0)), (cancel_esc(), DIM, Action::DialogClose)]);
+    dialog_buttons(f, app, line(7), &[(t!("Speichern  Enter", "Save  Enter"), ok, Action::DialogPick(0)), (cancel_esc(), DIM, Action::DialogClose)]);
 }
 
 fn draw_search_dialog(f: &mut Frame, app: &mut App, query: &str, cursor: usize) {
@@ -1545,6 +1554,34 @@ mod tests {
         (s, buf)
     }
 
+    #[test]
+    fn color_themes() {
+        use crate::theme::Theme;
+        let mut app = app_live();
+        let (_, dark) = render(&mut app, 120, 40, "theme_dark");
+        let has = |buf: &Buffer, c: Color| buf.content.iter().any(|x| x.fg == c || x.bg == c);
+        assert!(has(&dark, Color::White) && has(&dark, ENTRY_C));
+
+        app.settings.theme = Some(Theme::Light);
+        let (s, light) = render(&mut app, 120, 40, "theme_light");
+        // Weiße Schrift wird schwarz, schwarze (auf farbigen Knöpfen) weiß.
+        let count = |buf: &Buffer, c: Color| buf.content.iter().filter(|x| x.fg == c).count();
+        assert_eq!(count(&light, Color::Black), count(&dark, Color::White));
+        assert_eq!(count(&light, Color::White), count(&dark, Color::Black));
+        assert!(count(&light, Color::Black) > 0);
+        assert!(!has(&light, ENTRY_C) && has(&light, crate::theme::light(ENTRY_C)));
+        // Inhalt bleibt gleich, nur die Farben ändern sich.
+        app.settings.theme = Some(Theme::Dark);
+        assert_eq!(s, render(&mut app, 120, 40, "theme_dark").0);
+
+        // Ohne Farben (NO_COLOR): keine einzige Farbe, Hinterlegtes ist invertiert.
+        let mut app = app_live();
+        app.env_theme = Theme::Mono;
+        let (_, mono) = render(&mut app, 120, 40, "theme_mono");
+        assert!(mono.content.iter().all(|x| x.fg == Color::Reset && x.bg == Color::Reset));
+        assert!(mono.content.iter().any(|x| x.modifier.contains(Modifier::REVERSED)), "Status-Chip u. a. invertiert");
+    }
+
     fn app_live() -> App {
         let (tx, _rx) = std::sync::mpsc::channel();
         std::mem::forget(_rx);
@@ -1634,7 +1671,7 @@ mod tests {
         let ccs = ["de", "nl", "ch", "se", "fr", "us", "lu", "be", "lv", "at", "it"];
         for i in 0..n {
             let sel = crate::selection::Selection { exit: vec![ccs[i % ccs.len()]], ..Default::default() };
-            app.profiles.push(crate::store::Profile { name: format!("Profil Nummer {}", i + 1), sel, vpn: VpnChoice::Keep });
+            app.profiles.push(crate::store::Profile { name: format!("Profil Nummer {}", i + 1), sel, ..Default::default() });
         }
     }
 

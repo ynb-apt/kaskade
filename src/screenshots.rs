@@ -24,6 +24,7 @@ use crate::i18n::{self, Lang};
 use crate::relays::RelayStats;
 use crate::selection::{Selection, PRESETS};
 use crate::store::{Profile, VpnChoice};
+use crate::theme::Theme;
 use crate::tor::Hop;
 use crate::vpn::VpnConfig;
 use crate::worker::{ExitCheck, Level, Speed};
@@ -31,9 +32,17 @@ use crate::worker::{ExitCheck, Level, Speed};
 const W: u16 = 140;
 const H: u16 = 42;
 
-/// Hintergrund und Schrift eines dunklen Terminals.
-const BG: &str = "#1b1e29";
-const FG: &str = "#d5d9e3";
+/// Hintergrund, Schrift und Titelleiste des Terminals.
+struct Look {
+    bg: &'static str,
+    fg: &'static str,
+    bar: &'static str,
+    bar_fg: &'static str,
+}
+
+const DARK: Look = Look { bg: "#1b1e29", fg: "#d5d9e3", bar: "#262a37", bar_fg: "#9aa1b5" };
+/// Für das helle Farbschema: ein Terminal mit hellem Hintergrund.
+const LIGHT: Look = Look { bg: "#f7f8fb", fg: "#1b1e29", bar: "#e3e6ee", bar_fg: "#5d6477" };
 
 fn css(c: Color, default: &str) -> String {
     let named = |s: &str| s.to_string();
@@ -66,13 +75,17 @@ fn esc(s: &str) -> String {
 
 /// Terminal-Inhalt als HTML: jede Zelle ein fester Kasten, damit Ersatzschriften nichts verschieben.
 /// `framed`: runde Ecken, Schatten und Rand (PNG mit Transparenz); sonst bündig (GIF).
-fn html(buf: &Buffer, title: &str, framed: bool) -> String {
+fn html(buf: &Buffer, title: &str, framed: bool, look: &Look) -> String {
+    let (bg, fg, bar, bar_fg) = (look.bg, look.fg, look.bar, look.bar_fg);
     let mut rows = String::new();
     for y in 0..buf.area.height {
         rows.push_str("<div class=r>");
         for x in 0..buf.area.width {
             let c = &buf[(x, y)];
-            let mut style = format!("color:{};background:{}", css(c.fg, FG), css(c.bg, BG));
+            let mut style = format!("color:{};background:{}", css(c.fg, fg), css(c.bg, bg));
+            if c.modifier.contains(Modifier::REVERSED) {
+                style = format!("color:{};background:{}", css(c.bg, bg), css(c.fg, fg));
+            }
             if c.modifier.contains(Modifier::BOLD) {
                 style.push_str(";font-weight:bold");
             }
@@ -92,9 +105,9 @@ fn html(buf: &Buffer, title: &str, framed: bool) -> String {
     format!(
         "<!DOCTYPE html><html><head><meta charset=utf-8><style>\
          body{{margin:0;background:transparent}}\
-         .w{{display:inline-block;overflow:hidden;background:{BG};{frame}}}\
-         .b{{height:30px;background:#262a37;display:flex;align-items:center;padding:0 14px;gap:8px;\
-         font:13px sans-serif;color:#9aa1b5}}\
+         .w{{display:inline-block;overflow:hidden;background:{bg};{frame}}}\
+         .b{{height:30px;background:{bar};display:flex;align-items:center;padding:0 14px;gap:8px;\
+         font:13px sans-serif;color:{bar_fg}}}\
          .b span{{width:12px;height:12px;border-radius:50%;display:inline-block}}\
          .b em{{font-style:normal;margin-left:10px}}\
          .t{{padding:10px 12px 12px;font:15px/18px 'DejaVu Sans Mono',monospace}}\
@@ -125,7 +138,8 @@ fn render(app: &mut App) -> Buffer {
 fn shoot(app: &mut App, name: &str) {
     let buf = render(app);
     let dir = out_dir("");
-    std::fs::write(dir.join(format!("{name}.html")), html(&buf, TITLE, true)).unwrap();
+    let look = if app.theme() == Theme::Light { &LIGHT } else { &DARK };
+    std::fs::write(dir.join(format!("{name}.html")), html(&buf, TITLE, true, look)).unwrap();
     // Fenstergröße für den Browser: Zellen + Innenrand, Titelleiste, Abstand für den Schatten.
     let (pw, ph) = (W as u32 * 9 + 24 + 44, H as u32 * 18 + 22 + 30 + 44);
     std::fs::write(dir.join(format!("{name}.size")), format!("{pw},{ph}")).unwrap();
@@ -140,7 +154,7 @@ impl Gif {
     fn frame(&mut self, app: &mut App, ms: u32) {
         let buf = render(app);
         let name = format!("{:02}", self.frames.len() + 1);
-        std::fs::write(out_dir("gif").join(format!("{name}.html")), html(&buf, TITLE, false)).unwrap();
+        std::fs::write(out_dir("gif").join(format!("{name}.html")), html(&buf, TITLE, false, &DARK)).unwrap();
         self.frames.push((name, ms));
     }
 
@@ -177,12 +191,15 @@ fn base() -> App {
             name: t!("Schweiz ohne 5 Eyes", "Switzerland, no 5 Eyes").into(),
             sel: main,
             vpn: VpnChoice::Server("proton/NL-FREE-12".into()),
+            ..Profile::default()
         },
-        Profile { name: "Streaming DE".into(), sel: Selection { exit: vec!["de"], ..Default::default() }, vpn: VpnChoice::Keep },
+        Profile { name: "Streaming DE".into(), sel: Selection { exit: vec!["de"], ..Default::default() }, ..Profile::default() },
         Profile {
             name: t!("Nordisch", "Nordic").into(),
             sel: Selection { exit: vec!["is", "fi"], ..Default::default() },
             vpn: VpnChoice::Off,
+            bridges: Some(crate::bridges::BridgeMode::Snowflake),
+            ..Profile::default()
         },
     ];
     app.vpn_sel = Some(0);
@@ -347,6 +364,13 @@ fn stills_and_gif() {
     let i = Extra::ALL.iter().position(|e| *e == Extra::Exclude).unwrap();
     app.dialog = Some(Dialog::Extras { cursor: i });
     shoot(&mut app, "extras");
+
+    // Helles Farbschema (Extras → Farben), für Terminals mit hellem Hintergrund.
+    app.dialog = None;
+    app.focus = Some("ch");
+    app.settings.theme = Some(Theme::Light);
+    shoot(&mut app, "light");
+    app.settings.theme = None;
 
     demo_gif();
 }

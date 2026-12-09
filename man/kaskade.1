@@ -1,0 +1,163 @@
+.\" -*- coding: UTF-8 -*-
+.\" Manpage für kaskade (englisch). Die deutsche liegt in man/de/kaskade.1.
+.\" Ansehen: man -l man/kaskade.1
+.TH KASKADE 1 "December 2026" "kaskade 1.2.0" "User Commands"
+.SH NAME
+kaskade \- Tor with selectable entry, middle and exit countries, as a terminal UI
+.SH SYNOPSIS
+.B kaskade
+.RI [ options ]
+.br
+.B sudo kaskade
+.RI [ options ]
+.SH DESCRIPTION
+.B kaskade
+starts its own Tor instance and lets you pick the countries of its relays on a world map:
+entry (guard), middle and exit, several per role, or countries Tor must never use.
+Changes apply live, without restarting Tor.
+After connecting and after every change kaskade checks through
+.I check.torproject.org
+that traffic goes over Tor and that the exit is in a chosen country.
+.PP
+Programs use Tor through the SOCKS port (default
+.BR 127.0.0.1:9250 )
+or the HTTP proxy (default
+.BR 127.0.0.1:9252 ).
+Tor always runs as your user, never as root.
+.PP
+Started with
+.BR sudo ,
+kaskade can put Tor behind a WireGuard VPN (Mullvad, Proton) in its own network namespace whose only
+way out is the VPN (kill switch); the rest of the system is not affected.
+It can also run any program in a network namespace that only reaches Tor.
+Without root these features are disabled.
+.PP
+Restricting relay countries makes you easier to single out.
+kaskade is not more anonymous than Tor Browser; see the privacy notes in the README.
+.SH OPTIONS
+.TP
+.BR \-c ", " \-\-connect
+Connect right after starting.
+.TP
+.BI \-\-profile " name" \fR|\fI no
+Start and connect with a saved profile, by name or number (1 to n).
+.TP
+.BI \-\-configs " dir"
+WireGuard configs (default:
+.IR ~/.config/kaskade ),
+laid out as
+.I dir/mullvad/*.conf
+and
+.IR dir/proton/*.conf .
+.TP
+.BI \-\-socks\-port " port"
+Tor SOCKS port (default: 9250).
+.TP
+.BI \-\-control\-port " port"
+Tor control port (default: 9251).
+.TP
+.BI \-\-http\-port " port"
+HTTP proxy port (default: SOCKS port + 2, i.e. 9252). It can be turned off in the extras.
+.TP
+.BI \-\-tor\-browser " dir"
+Look for Tor Browser in this folder instead of the usual places.
+.TP
+.BI \-\-marker " style"
+Map style:
+.B braille
+(default),
+.B halfblock
+or
+.BR dot .
+.TP
+.BI \-\-lang " de" \fR|\fI en
+Interface language for this session.
+.TP
+.B \-\-allow\-tor\-without\-vpn
+Start Tor without a VPN even though VPN configs exist.
+.TP
+.BR \-V ", " \-\-version
+Print the version.
+.TP
+.BR \-h ", " \-\-help
+Print a short help.
+.SH KEYS
+.B ?
+shows all keys inside kaskade. The most important ones:
+.TP
+.BR c " / " d
+Connect / disconnect.
+.TP
+.BR 1 " to " 9 ", " p
+Load a profile and connect / manage and save profiles.
+.TP
+.B /
+Search a country by English or German name or ISO code.
+.TP
+.BR Enter ", " Tab
+Role menu for the country / next country.
+.TP
+.BR n " / " i
+New Tor route / check exit and IP now.
+.TP
+.BR s " / " v
+Next VPN server / expand the VPN list.
+.TP
+.B o
+Extras: Tor Browser, program over Tor, speed test, block countries (Five, Nine, Fourteen Eyes),
+bridges (obfs4, Snowflake, meek, custom), auto-reconnect, notifications, route timer, HTTP proxy,
+colors, language.
+.TP
+.BR b ", " r ", " t
+Start Tor Browser / run a program over Tor / speed test.
+.TP
+.B q
+Quit; disconnects Tor and the VPN.
+.PP
+The mouse works too: click a country for its role menu, drag or scroll the map, drag borders to resize.
+.SH FILES
+.TP
+.I ~/.config/kaskade/ui.toml
+Last selection, layout and extras.
+.TP
+.I ~/.config/kaskade/profiles.conf
+Saved profiles: countries per role, VPN server, bridges and route timer.
+.TP
+.I ~/.config/kaskade/bridges.txt
+Own bridges, one per line (obfs4, WebTunnel, Snowflake, meek).
+.TP
+.I ~/.config/kaskade/<provider>/*.conf
+WireGuard configs.
+.TP
+.I ~/.cache/kaskade/relays.tsv
+Relay counts per country from the last consensus.
+.TP
+.I /run/kaskade
+Tor data and runtime files when started with sudo (otherwise
+.IR $XDG_RUNTIME_DIR/kaskade ).
+.SH ENVIRONMENT
+.TP
+.BR LANGUAGE ", " LC_ALL ", " LC_MESSAGES ", " LANG
+Interface language when neither
+.B \-\-lang
+nor the extras chose one: German for
+.IR de* ,
+English otherwise.
+.TP
+.B NO_COLOR
+If set and not empty, kaskade draws without colors unless you picked a color scheme in the extras.
+.TP
+.BR SUDO_UID ", " SUDO_GID ", " SUDO_USER
+Set by sudo: Tor, Tor Browser and programs run as this user.
+.SH EXIT STATUS
+0 on a normal exit, 1 when the terminal or a file fails, 2 for invalid options or an unknown profile.
+.SH SEE ALSO
+.BR tor (1),
+.BR torsocks (1),
+.BR wg (8),
+.BR ip-netns (8)
+.PP
+https://github.com/ynb-apt/kaskade
+.SH BUGS
+Please report problems at https://github.com/ynb-apt/kaskade/issues and security issues privately
+through GitHub's "Report a vulnerability".

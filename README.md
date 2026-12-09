@@ -48,7 +48,7 @@ other programs:  You ➜ Internet (direct, the VPN only applies to Tor)
 <table>
   <tr>
     <td width="50%"><img src="docs/screenshots/menu.png" alt="Role menu after clicking Germany: use as entry, middle or exit, never use"></td>
-    <td width="50%"><img src="docs/screenshots/extras.png" alt="Extras dialog: Tor Browser, program over Tor, speed test, block countries, bridges, auto-reconnect, route timer, HTTP proxy, language"></td>
+    <td width="50%"><img src="docs/screenshots/extras.png" alt="Extras dialog: Tor Browser, program over Tor, speed test, block countries, bridges, auto-reconnect, notifications, route timer, HTTP proxy, colors, language"></td>
   </tr>
   <tr>
     <td align="center">Click a country, choose its role</td>
@@ -73,6 +73,7 @@ sudo install -m 755 kaskade-*-x86_64-linux/kaskade /usr/local/bin/
 ```
 
 For 64-bit ARM (e.g. Raspberry Pi 4/5) replace `x86_64` with `aarch64`.
+The archive also contains the man page and tab completion, see [below](#man-page-and-tab-completion).
 
 ### Runtime dependencies (Debian/Ubuntu)
 
@@ -80,8 +81,9 @@ For 64-bit ARM (e.g. Raspberry Pi 4/5) replace `x86_64` with `aarch64`.
 sudo apt install tor                         # required
 sudo apt install wireguard-tools             # only for the VPN
 sudo apt install nftables                    # only for "program over Tor"
-sudo apt install obfs4proxy snowflake-client # only for bridges
+sudo apt install obfs4proxy snowflake-client # only for bridges (obfs4 and meek, Snowflake)
 sudo apt install torbrowser-launcher         # only for Tor Browser (run torbrowser-launcher once)
+sudo apt install libnotify-bin               # optional, for notifications (else gdbus is used, usually there)
 sudo systemctl disable --now tor             # optional, the system Tor is not needed
 ```
 
@@ -98,6 +100,20 @@ cd kaskade
 cargo build --release
 ./target/release/kaskade
 ```
+
+### Man page and tab completion
+
+From the unpacked archive or the source folder:
+
+```bash
+sudo install -Dm644 man/kaskade.1 /usr/local/share/man/man1/kaskade.1
+sudo install -Dm644 man/de/kaskade.1 /usr/local/share/man/de/man1/kaskade.1
+sudo install -Dm644 completions/kaskade.bash /usr/local/share/bash-completion/completions/kaskade
+sudo install -Dm644 completions/_kaskade /usr/local/share/zsh/site-functions/_kaskade
+```
+
+`man kaskade` then works (in German with a German `LANG`). Bash and zsh complete options, map styles,
+languages and the names of your saved profiles (`kaskade --profile <Tab>`); open a new shell first.
 
 ## Usage
 
@@ -176,8 +192,10 @@ Without root the VPN section is greyed out.
 - **Real relay data:** after bootstrapping kaskade reads the consensus (`GETINFO ns/all` + `ip-to-country`)
   and counts relays, guards, exits and consensus bandwidth per country. The side panel shows each country's
   share of Tor's exit capacity and the fastest exit countries. Cached in `~/.cache/kaskade/relays.tsv`.
-- **Profiles:** save a combination of countries (plus VPN server) under a name. The first nine are in
-  the side panel and load with `1`–`9`, including connecting. Stored in `~/.config/kaskade/profiles.conf`.
+- **Profiles:** save a combination of countries (plus VPN server, bridges and route timer) under a name.
+  The first nine are in the side panel and load with `1`–`9`, including connecting. Stored in
+  `~/.config/kaskade/profiles.conf`. Bridges are only stored when they are on, so loading a profile never
+  turns them off behind your back.
 - **Status like a VPN app:** `● Connected` / `◐ Connecting 45%` / `○ Disconnected` (clickable), with real exit
   country, VPN, SOCKS address, connection time and current data rate over Tor.
 - **Map:** coastlines and borders as lines (Natural Earth 1:50m), Braille, HalfBlock or Dot style. The live
@@ -191,6 +209,15 @@ Without root the VPN section is greyed out.
 - **Remembers your last choice:** countries, VPN server, map style, layout and Extras are back on next start.
 - **English and German:** interface, log and error messages in both languages, country names and number
   formats included. Search finds countries by their English and German names.
+- **Notifications:** a desktop message when the connection drops, the VPN fails (kill switch), the exit is
+  in the wrong country, and when everything is back. Sent with `notify-send` or, if that is missing, `gdbus`;
+  under `sudo` as your user. Can be turned off in Extras.
+- **Tor version check:** after connecting, kaskade asks Tor whether the network still recommends its version
+  and warns in the log if it is old or obsolete.
+- **Light terminals and `NO_COLOR`:** Extras → Colors switches between dark, light and no colors.
+  Without a choice, kaskade follows [`NO_COLOR`](https://no-color.org).
+
+<p align="center"><img src="docs/screenshots/light.png" width="80%" alt="kaskade in the light color scheme"></p>
 
 ## Extras (`o`)
 
@@ -203,10 +230,12 @@ or toggles, `←→` steps values. Settings are stored in `~/.config/kaskade/ui.
 | Run a program over Tor … | `r` | asks for a command (e.g. `thunderbird`) and runs it in a network that only knows Tor (needs `sudo`) |
 | Test speed | `t` | downloads for 10 s over the current route; Mbit/s in the route title, time to first byte in the log |
 | Block countries | | exclude countries: off → Five Eyes → Nine Eyes → Fourteen Eyes → off |
-| Bridges | | off → obfs4 → Snowflake → custom (`bridges.txt`); restarts Tor |
+| Bridges | | off → obfs4 → Snowflake → meek → custom (`bridges.txt`); restarts Tor |
 | Auto-reconnect | | on by default: after a Tor or VPN failure, retry after 5, 10, 20, 40, then every 60 s |
+| Notifications | | on by default: desktop message on drops, VPN failure, a wrong exit and when the connection is back; turning it on sends a test message |
 | New route every | | off / 10 / 30 / 60 min, like `n`; open connections stay |
 | HTTP proxy | | on (default) / off; restarts Tor |
+| Colors | | dark / light / no colors; without a choice `NO_COLOR` applies |
 | Language · Sprache | | English / Deutsch, switches at once and is remembered |
 
 **Excluding countries** sets `ExcludeNodes` with `StrictNodes 1`: Tor then uses no relays there, in no role,
@@ -214,9 +243,16 @@ not even for internal circuits. Five Eyes = US, GB, CA, AU, NZ; Nine Eyes adds D
 adds DE, BE, IT, ES, SE. Tor then also excludes relays with unknown country (`GeoIPExcludeUnknown auto`).
 If less than 50 % of exit capacity remains, kaskade warns. Single countries are excluded via the role menu.
 
-**Bridges** hide that you use Tor and help against censorship. The built-in obfs4 and Snowflake bridges are
-the same as in Tor Browser. Own bridges (e.g. from <https://bridges.torproject.org>) go line by line into
+**Bridges** hide that you use Tor and help against censorship. The built-in obfs4, Snowflake and meek bridges
+are the same as in Tor Browser. meek goes through a CDN: slow, but the last resort when obfs4 and Snowflake are
+blocked (needs `obfs4proxy`). Own bridges (e.g. from <https://bridges.torproject.org>) go line by line into
 `~/.config/kaskade/bridges.txt`. With bridges, the bridge is the first hop, so entry countries don't apply.
+
+**WebTunnel** bridges look like ordinary HTTPS. There are no built-in ones: the Tor Project hands them out
+one by one so censors cannot collect them as a list. Get some at <https://bridges.torproject.org> (choose
+WebTunnel), put them into `bridges.txt` and pick Bridges → custom. They need `webtunnel-client`
+(`sudo apt install webtunnel`, Debian 14 and newer) or `lyrebird`; kaskade also uses the `lyrebird` that comes
+with Tor Browser, for every transport.
 
 **Speed test** downloads from `speed.cloudflare.com` (fallback: `fsn1-speed.hetzner.com`) through the SOCKS
 port, i.e. over the same route as your programs.
@@ -321,8 +357,9 @@ A normal Firefox over Tor is easy to fingerprint. For anonymity use Tor Browser.
   separate profile. The program still sees your files and your session's D-Bus.
 - Countries come from Tor's own GeoIP database, which can be wrong for single relays.
 - Linux only. Tested against a real Tor (control protocol, roles, `ExcludeNodes`, HTTP proxy, speed test,
-  auto-reconnect, program over Tor in a user namespace) and a local WireGuard server. Not yet tested with
-  real obfs4proxy/snowflake-client binaries and the namespace VPN against a real Proton server; reports welcome.
+  auto-reconnect, program over Tor in a user namespace, the built-in obfs4, Snowflake and meek bridges, the
+  version check) and a local WireGuard server; notifications on a KDE desktop. Not yet tested: the namespace
+  VPN against a real Proton server, WebTunnel bridges, notifications under `sudo`; reports welcome.
 
 ## Development
 
@@ -337,14 +374,16 @@ A normal Firefox over Tor is easy to fingerprint. For anonymity use Tor Browser.
 | `fwd.rs` | port forwarding to Tor's Unix sockets, HTTP proxy → SOCKS |
 | `appnet.rs` | "program over Tor": namespace `kaskade-app`, veth, nftables, start as user |
 | `selection.rs`, `relays.rs`, `store.rs` | role selection and warnings, consensus parser, config files |
-| `bridges.rs`, `browser.rs` | built-in bridges, finding and starting Tor Browser |
+| `bridges.rs`, `browser.rs` | built-in bridges, finding transports and Tor Browser, starting Tor Browser |
+| `notify.rs`, `theme.rs` | desktop notifications (notify-send or gdbus), color schemes (dark, light, none) |
 | `countries.rs`, `geo.rs` | country table (German and English names), world map lines from `assets/world.bin` |
 | `i18n.rs` | interface language: `t!("Deutsch", "English")` next to each other in the code |
 | `screenshots.rs` | test-only: example states in both languages as HTML for `tools/screenshots.sh` |
+| `completions/`, `man/` | bash and zsh completion, man pages in English and German |
 
 ```bash
-cargo test                          # 76 unit and layout tests (140×45, 100×30, 80×24, both languages)
-cargo test -- --ignored --nocapture # live test against an installed tor
+cargo test                          # 90 unit and layout tests (140×45, 100×30, 80×24, both languages, all color schemes)
+cargo test -- --ignored --nocapture # live tests: real tor, built-in bridges, a desktop notification, README images
 cargo clippy --all-targets -- -W clippy::incompatible_msrv
 tools/screenshots.sh                # regenerate README images in both languages (needs Chrome/Chromium and ffmpeg)
 ```

@@ -43,7 +43,7 @@ andere Programme: Du ➜ Internet (direkt, das VPN gilt nur für Tor)
 <table>
   <tr>
     <td width="50%"><img src="docs/screenshots/de/menu.png" alt="Rollen-Menü nach Klick auf Deutschland: als Entry, Middle oder Exit verwenden, nie verwenden"></td>
-    <td width="50%"><img src="docs/screenshots/de/extras.png" alt="Extras-Dialog: Tor Browser, Programm über Tor, Geschwindigkeit, Länder sperren, Bridges, Auto-Neuverbinden, Routen-Timer, HTTP-Proxy, Sprache"></td>
+    <td width="50%"><img src="docs/screenshots/de/extras.png" alt="Extras-Dialog: Tor Browser, Programm über Tor, Geschwindigkeit, Länder sperren, Bridges, Auto-Neuverbinden, Benachrichtigungen, Routen-Timer, HTTP-Proxy, Farben, Sprache"></td>
   </tr>
   <tr>
     <td align="center">Land anklicken, Rolle wählen</td>
@@ -55,10 +55,11 @@ andere Programme: Du ➜ Internet (direkt, das VPN gilt nur für Tor)
 
 ## Funktionen
 
-- **Profile:** Eine Kombination aus Entry-, Middle- und Exit-Ländern (plus VPN-Server) unter einem
-  Namen speichern. Die ersten neun stehen im Seitenpanel und laden mit `1`–`9` oder per Klick,
-  inklusive Verbinden. Läuft Tor schon, wird live umgestellt. Gespeichert in
-  `~/.config/kaskade/profiles.conf` ([Format](#was-kaskade-sich-merkt)).
+- **Profile:** Eine Kombination aus Entry-, Middle- und Exit-Ländern (plus VPN-Server, Bridges und
+  Routen-Timer) unter einem Namen speichern. Die ersten neun stehen im Seitenpanel und laden mit `1`–`9`
+  oder per Klick, inklusive Verbinden. Läuft Tor schon, wird live umgestellt. Gespeichert in
+  `~/.config/kaskade/profiles.conf` ([Format](#was-kaskade-sich-merkt)). Bridges merkt sich ein Profil nur,
+  wenn sie an sind: Laden schaltet sie so nie unbemerkt ab.
 - **Ländersuche:** `/` und ein paar Buchstaben: deutscher oder englischer Name, ISO-Code
   oder Umgangssprache (`holland`, `england`, `amerika`), Umlaute egal (`osterreich`). Treffer
   zeigen Relays und Exits. `Enter` öffnet das Rollen-Menü, Exit ist vorausgewählt.
@@ -70,7 +71,20 @@ andere Programme: Du ➜ Internet (direkt, das VPN gilt nur für Tor)
   Zahlenformat. Standard ist die Systemsprache (`LANG`, „de…“ → Deutsch, sonst Englisch); umschalten unter
   Extras (`Sprache · Language`, wird gemerkt) oder für eine Sitzung mit `--lang de|en`.
 - **Extras (`o`):** Tor Browser starten, Programm über Tor starten, Geschwindigkeit testen, Länder sperren
-  (Five/Nine/Fourteen Eyes), Bridges, Auto-Neuverbinden, Routen-Timer, HTTP-Proxy, Sprache. Details [unten](#extras-o).
+  (Five/Nine/Fourteen Eyes), Bridges, Auto-Neuverbinden, Benachrichtigungen, Routen-Timer, HTTP-Proxy, Farben,
+  Sprache. Details [unten](#extras-o).
+- **Benachrichtigungen:** eine Desktop-Meldung, wenn die Verbindung abbricht, das VPN ausfällt (Kill Switch),
+  der Exit im falschen Land liegt und wenn alles wieder steht. Gesendet mit `notify-send` oder, falls das
+  fehlt, mit `gdbus`; unter `sudo` als dein User. In den Extras abschaltbar.
+- **Tor-Version im Blick:** Nach dem Verbinden fragt kaskade Tor, ob das Tor-Netz seine Version noch empfiehlt,
+  und warnt im Log, wenn sie alt oder veraltet ist.
+- **Helle Terminals und `NO_COLOR`:** Extras → Farben schaltet zwischen dunkel, hell und ohne Farben.
+  Ohne eigene Wahl richtet sich kaskade nach [`NO_COLOR`](https://no-color.org).
+- **Manpage und Tab-Vervollständigung** für bash und zsh, auch für die Namen deiner Profile
+  ([Installation](#manpage-und-tab-vervollständigung)).
+
+<p align="center"><img src="docs/screenshots/de/light.png" width="80%" alt="kaskade im hellen Farbschema"></p>
+
 - **Fenster frei aufteilen:** Ränder mit der Maus ziehen, z. B. das Log höher, Tor-Rollen kleiner,
   Land und VPN größer oder das Seitenpanel breiter. Ein größerer Land-Kasten zeigt die schnellsten
   Exit-Länder (Anteil an Tors Exit-Bandbreite, anklickbar), ein größerer VPN-Kasten die Serverliste.
@@ -122,10 +136,12 @@ startet bzw. schaltet weiter, `←→` schaltet Werte vor und zurück. Einstellu
 | Programm über Tor starten … | `r` | fragt nach einem Befehl (z. B. `thunderbird`) und startet ihn in einem Netz, das nur Tor kennt (braucht `sudo`) |
 | Geschwindigkeit testen | `t` | lädt 10 s über die aktuelle Route, zeigt Mbit/s im Route-Titel und die Zeit bis zum ersten Byte im Log |
 | Länder sperren | | aus → Five Eyes → Nine Eyes → Fourteen Eyes → aus. Gewählte Länder aus der Vorlage fallen aus ihren Rollen (das Log sagt welche) |
-| Bridges | | aus → obfs4 → Snowflake → eigene (`bridges.txt`); startet Tor neu |
+| Bridges | | aus → obfs4 → Snowflake → meek → eigene (`bridges.txt`); startet Tor neu |
 | Auto-Neuverbinden | | an (Standard): Bricht Tor oder das VPN ab, verbindet kaskade nach 5, 10, 20, 40, dann alle 60 s neu. `d` bricht ab |
+| Benachrichtigungen | | an (Standard): Desktop-Meldung bei Abbruch, VPN-Ausfall, falschem Exit und wenn die Verbindung wieder steht; beim Einschalten kommt eine Probemeldung |
 | Neue Route alle | | aus / 10 / 30 / 60 Min.: wie `n`, laufende Verbindungen bleiben |
 | HTTP-Proxy | | an (Standard) / aus; startet Tor neu |
+| Farben | | dunkel / hell / ohne Farben; ohne Wahl gilt `NO_COLOR` |
 | Sprache · Language | | Deutsch / English, gilt sofort und wird gemerkt |
 
 **Länder sperren** setzt `ExcludeNodes` mit `StrictNodes 1`: Tor nutzt dort dann keine Relays, in keiner Rolle,
@@ -134,14 +150,21 @@ Fourteen Eyes zusätzlich DE, BE, IT, ES, SE. Tor sperrt dann von sich aus auch 
 (`GeoIPExcludeUnknown auto`, im Control-Port als `{??}` zu sehen). Bleibt zu wenig Exit-Kapazität übrig
 (unter 50 %), warnt kaskade. Einzelne Länder sperrst du über das Rollen-Menü (`Nie verwenden`, Taste `n`).
 
-**Bridges** verstecken, dass du Tor nutzt, und helfen gegen Tor-Sperren. Die eingebauten obfs4- und
-Snowflake-Bridges sind dieselben wie im Tor Browser (`rdsys-admin`, `conf/builtin.json`, Commit
-`691bae90`). Eigene Bridges (z. B. von <https://bridges.torproject.org>) kommen zeilenweise in
+**Bridges** verstecken, dass du Tor nutzt, und helfen gegen Tor-Sperren. Die eingebauten obfs4-, Snowflake-
+und meek-Bridges sind dieselben wie im Tor Browser (`rdsys-admin`, `conf/builtin.json`, zuletzt verglichen mit
+Commit `27a788f1`). meek läuft über ein CDN: langsam, aber der letzte Ausweg, wenn obfs4 und Snowflake gesperrt
+sind (braucht `obfs4proxy`). Eigene Bridges (z. B. von <https://bridges.torproject.org>) kommen zeilenweise in
 `~/.config/kaskade/bridges.txt`, mit oder ohne `Bridge` davor; `#` leitet Kommentare ein. Mit Bridges ist
 die Bridge der Einstieg: Entry-Länder gelten dann nicht (das Menü graut sie aus), in der Route heißt der
 erste Hop `Bridge`. Fehlt das Programm für einen Transport, sagt das Log, welches Paket fehlt; Tor läuft
 dann unverändert weiter. Bridges und VPN gehen auch zusammen (Bridge-Verbindung durchs VPN).
 Gesperrte Länder gelten auch für Bridges: Tor lässt eine Bridge in einem gesperrten Land aus.
+
+**WebTunnel**-Bridges sehen aus wie gewöhnliches HTTPS. Eingebaute gibt es keine: Das Tor-Projekt verteilt sie
+einzeln, damit Zensoren sie nicht als Liste sammeln können. Auf <https://bridges.torproject.org> welche holen
+(WebTunnel wählen), in `bridges.txt` eintragen und Bridges → eigene wählen. Sie brauchen `webtunnel-client`
+(`sudo apt install webtunnel`, ab Debian 14) oder `lyrebird`; kaskade nimmt auch das `lyrebird` aus dem
+Tor Browser, für alle Transporte.
 
 **Geschwindigkeit** misst gegen `speed.cloudflare.com` (Ersatz: `fsn1-speed.hetzner.com`), über den
 SOCKS-Port, also über dieselbe Route wie deine Programme. Tor-Routen schwanken stark; `n` und neu messen
@@ -161,6 +184,7 @@ sudo install -m 755 kaskade-*-x86_64-linux/kaskade /usr/local/bin/
 ```
 
 Für 64-Bit-ARM (z. B. Raspberry Pi 4/5) `x86_64` durch `aarch64` ersetzen.
+Im Archiv liegen auch Manpage und Tab-Vervollständigung, siehe [unten](#manpage-und-tab-vervollständigung).
 
 ## Voraussetzungen (Debian)
 
@@ -169,8 +193,9 @@ sudo apt install cargo git                   # zum Bauen (Debian 13 bringt Rust 
 sudo apt install tor                         # Pflicht
 sudo apt install wireguard-tools             # nur für das VPN
 sudo apt install nftables                    # nur für „Programm über Tor“
-sudo apt install obfs4proxy snowflake-client # nur für Bridges
+sudo apt install obfs4proxy snowflake-client # nur für Bridges (obfs4 und meek, Snowflake)
 sudo apt install torbrowser-launcher         # nur für den Tor Browser (einmal torbrowser-launcher starten)
+sudo apt install libnotify-bin               # optional, für Benachrichtigungen (sonst gdbus, meist schon da)
 sudo systemctl disable --now tor             # optional, der System-Tor wird nicht gebraucht
 ```
 
@@ -190,6 +215,20 @@ sudo ./target/release/kaskade     # mit VPN (WireGuard und Namespace brauchen ro
 ```
 
 Mit der installierten Binärdatei heißt das einfach `kaskade` bzw. `sudo kaskade`.
+
+### Manpage und Tab-Vervollständigung
+
+Aus dem entpackten Archiv oder dem Quellordner:
+
+```bash
+sudo install -Dm644 man/kaskade.1 /usr/local/share/man/man1/kaskade.1
+sudo install -Dm644 man/de/kaskade.1 /usr/local/share/man/de/man1/kaskade.1
+sudo install -Dm644 completions/kaskade.bash /usr/local/share/bash-completion/completions/kaskade
+sudo install -Dm644 completions/_kaskade /usr/local/share/zsh/site-functions/_kaskade
+```
+
+Danach geht `man kaskade` (mit deutschem `LANG` auf Deutsch). bash und zsh ergänzen Optionen, Kartenstile,
+Sprachen und die Namen deiner Profile (`kaskade --profile <Tab>`); vorher eine neue Shell öffnen.
 
 Für das VPN **mit `sudo`** starten (nicht aus einer root-Shell). Nur dann läuft Tor trotzdem als dein User.
 Ohne root ist der VPN-Bereich ausgegraut.
@@ -218,9 +257,9 @@ Kleine Textdateien in `~/.config/kaskade/`. Unter `sudo` gehören sie trotzdem d
 
 - **`ui.toml`:** Kartenstil (`m`), zuletzt genutzte Länder (auch gesperrte, `exclude`) und VPN-Server, gezogene Größen
   (`panel_breite`, `log_hoehe`, `profile_hoehe`, `land_hoehe`, `vpn_hoehe`; fehlt ein Wert, gilt der Standard)
-  und die Extras (`bridges = "aus|obfs4|snowflake|eigene"`, `auto_neu_verbinden = "an"`, `neue_route_min = 0`,
-  `http_proxy = "an"`, `programm = "…"` = zuletzt über Tor gestartetes Programm, `sprache = "de|en"`, nur wenn
-  in den Extras gewählt). Schlüssel und Werte bleiben auch bei englischer Oberfläche deutsch. `--marker` und
+  und die Extras (`bridges = "aus|obfs4|snowflake|meek|eigene"`, `auto_neu_verbinden = "an"`,
+  `benachrichtigungen = "an"`, `neue_route_min = 0`, `http_proxy = "an"`, `programm = "…"` = zuletzt über Tor
+  gestartetes Programm; `farben = "dunkel|hell|ohne"` und `sprache = "de|en"` nur, wenn in den Extras gewählt). Schlüssel und Werte bleiben auch bei englischer Oberfläche deutsch. `--marker` und
   `--lang` überschreiben Stil bzw. Sprache für einen Start. „Ohne VPN“ wird bewusst *nicht* gemerkt:
   Beim nächsten Start ist wieder ein VPN-Server vorgewählt, damit Tor nicht versehentlich ohne VPN startet.
 - **`profiles.conf`:** ein Abschnitt pro Profil, auch von Hand bearbeitbar:
@@ -232,9 +271,12 @@ middle = se
 exit = ch, at
 exclude = us, gb, ca, au, nz
 vpn = proton/NL-FREE-12
+bridges = snowflake
+neue_route_min = 10
 ```
 
-`vpn = aus` heißt ohne VPN. Fehlt die Zeile, lässt das Profil das VPN, wie es ist. Länder sind
+`vpn = aus` heißt ohne VPN. Fehlt die Zeile, lässt das Profil das VPN, wie es ist. Genauso bei `bridges`
+(steht nur drin, wenn beim Speichern Bridges an waren) und `neue_route_min` (Routen-Timer, `0` = aus). Länder sind
 ISO-Codes (`uk` geht auch). `exclude` (Länder, die nie verwendet werden) darf fehlen. Unbekanntes
 wird beim Lesen ignoriert.
 
@@ -454,8 +496,10 @@ Ein normaler Firefox über Tor ist leicht zu fingerprinten. Für Anonymität den
   nach abgeschossenem Tor, HTTP-Proxy aus/an mit Tor-Neustart, Tor-Browser-Start (mit einem Platzhalter-Skript,
   das sich per Cookie am Control-Port anmeldet) und „Programm über Tor“ mit und ohne VPN in einem
   User-Namespace (DNS und `.onion` über Tor, TCP an den TransPort, UDP und IPv6 gesperrt, Andocken nach
-  Neuverbinden, Aufräumen). Bridges sind nur mit Test-Programmen geprüft (hier ist weder `obfs4proxy`
-  noch `snowflake-client` installiert).
+  Neuverbinden, Aufräumen). Die eingebauten Bridges laufen echt: obfs4 (Tor fertig nach 10 s),
+  Snowflake (25 s) und meek (67 s), jeweils mit bestätigtem Tor-Exit. WebTunnel ist nur mit
+  Test-Programmen geprüft. Die Warnung bei alter Tor-Version ist gegen ein echtes Tor getestet,
+  Benachrichtigungen (über `gdbus`) auf einem KDE-Desktop, aber noch nicht unter `sudo`.
   Das VPN nur für Tor (Namespace, Weiterleitung der Ports, Handshake, harter Kill Switch, Aufräumen,
   toter Server, Tor als User wie unter sudo, System unverändert) ist gegen einen lokalen
   WireGuard-Server getestet. Die frühere systemweite Variante lief mit einem Proton-Free-Server;
@@ -475,7 +519,9 @@ Ein normaler Firefox über Tor ist leicht zu fingerprinten. Für Anonymität den
 | `tor.rs` | Tor starten (direkt oder im VPN-Namespace), Control-Port-Client (Cookie-Auth, Streaming-Antworten, Circuits) |
 | `vpn.rs` | Configs finden und prüfen (Land, Tunnel), VPN-Namespace auf- und abbauen, Handshake |
 | `fwd.rs` | Weiterleitung `127.0.0.1:9250/9251` → Tors Unix-Sockets im Namespace, HTTP-Proxy (CONNECT + `http://`) → SOCKS |
-| `bridges.rs` | eingebaute obfs4-/Snowflake-Bridges, `bridges.txt`, passende `ClientTransportPlugin`-Zeilen |
+| `bridges.rs` | eingebaute obfs4-/Snowflake-/meek-Bridges, `bridges.txt`, Transport-Programme (auch aus dem Tor Browser), passende `ClientTransportPlugin`-Zeilen |
+| `notify.rs` | Desktop-Benachrichtigungen über `notify-send` oder `gdbus`, unter `sudo` als User |
+| `theme.rs` | Farbschemata: färbt jedes fertige Bild hell oder farblos um, `NO_COLOR` |
 | `browser.rs` | Tor Browser finden und mit kaskades Tor starten, Desktop-Umgebung für Programme unter `sudo` |
 | `appnet.rs` | „Programm über Tor“: Namespace `kaskade-app`, veth, nftables-Regeln, Start als User |
 | `countries.rs` | Ländertabelle (ISO-Code, deutscher und englischer Name, Koordinaten) + Ländercode aus Dateinamen |
@@ -483,10 +529,11 @@ Ein normaler Firefox über Tor ist leicht zu fingerprinten. Für Anonymität den
 | `geo.rs` | Weltkarte als Linien: liest `assets/world.bin`, schneidet auf den Ausschnitt zu, Level of Detail |
 | `screenshots.rs` | nur für Tests: Beispiel-Zustände in beiden Sprachen als HTML für `tools/screenshots.sh` (Relay-Zahlen aus `tools/demo-relays.tsv`) |
 | `tools/ne_to_bin.py` | erzeugt `assets/world.bin` aus Natural-Earth-Shapefiles |
+| `completions/`, `man/` | Vervollständigung für bash und zsh, Manpages auf Englisch und Deutsch (ein Test prüft, dass jede Option drinsteht) |
 
 ```bash
-cargo test                          # 76 Unit- und Layout-Tests (140×45, 100×30, 80×24, inkl. Profile, Dialoge, Extras, Ränder ziehen, Englisch)
-cargo test -- --ignored --nocapture # Live-Test gegen installiertes tor, inkl. SETCONF Entry/Middle/Exit
+cargo test                          # 90 Unit- und Layout-Tests (140×45, 100×30, 80×24, inkl. Profile, Dialoge, Extras, Ränder ziehen, Englisch, Farbschemata)
+cargo test -- --ignored --nocapture # Live-Tests: echtes tor inkl. SETCONF Entry/Middle/Exit, eingebaute Bridges, eine Desktop-Meldung, README-Bilder
 tools/screenshots.sh                # Bilder und GIFs für beide READMEs neu erzeugen (braucht Chrome/Chromium und ffmpeg)
 cargo clippy --all-targets -- -W clippy::incompatible_msrv   # braucht: sudo apt install rust-clippy
 ```

@@ -12,7 +12,9 @@ use crate::bridges::BridgeMode;
 use crate::countries::{self, FALLBACK_RELAY_COUNTRIES};
 use crate::i18n::{self, decimal};
 use crate::relays::{self, Counts, RelayStats};
+use crate::notify::{Kind, Notifier};
 use crate::selection::{Role, Selection, PRESETS};
+use crate::theme::Theme;
 use crate::store::{self, LayoutPrefs, Profile, Settings, VpnChoice, ROTATE_STEPS};
 use crate::tor::Hop;
 use crate::vpn::VpnConfig;
@@ -111,21 +113,25 @@ pub enum Extra {
     Exclude,
     Bridges,
     AutoReconnect,
+    Notify,
     Rotate,
     HttpProxy,
+    Colors,
     Language,
 }
 
 impl Extra {
-    pub const ALL: [Extra; 9] = [
+    pub const ALL: [Extra; 11] = [
         Extra::TorBrowser,
         Extra::LaunchApp,
         Extra::SpeedTest,
         Extra::Exclude,
         Extra::Bridges,
         Extra::AutoReconnect,
+        Extra::Notify,
         Extra::Rotate,
         Extra::HttpProxy,
+        Extra::Colors,
         Extra::Language,
     ];
 
@@ -486,6 +492,10 @@ pub struct App {
     pub speed_running: bool,
     /// Programme, die gerade über Tor laufen.
     pub apps: Vec<String>,
+    /// Desktop-Benachrichtigungen (wenn in den Extras an).
+    pub notifier: Notifier,
+    /// Farbschema ohne eigene Wahl (aus NO_COLOR).
+    pub env_theme: Theme,
 
     // Klickflächen, vom Renderer jedes Frame gesetzt
     pub frame: Rect,
@@ -546,6 +556,8 @@ impl App {
             speed: None,
             speed_running: false,
             apps: vec![],
+            notifier: Notifier::new(None, None, PathBuf::new()),
+            env_theme: Theme::Dark,
             frame: Rect::default(),
             map_area: Rect::default(),
             buttons: vec![],
@@ -554,6 +566,18 @@ impl App {
         };
         app.vpn_sel = app.provider_configs().first().copied();
         app
+    }
+
+    /// Farbschema, das gerade gilt.
+    pub fn theme(&self) -> Theme {
+        self.settings.theme.unwrap_or(self.env_theme)
+    }
+
+    /// Desktop-Benachrichtigung, wenn eingeschaltet.
+    pub fn notify(&mut self, kind: Kind, text: &str) {
+        if self.settings.notify {
+            self.notifier.send(kind, text);
+        }
     }
 
     pub fn log(&mut self, l: Level, m: impl Into<String>) {
@@ -752,7 +776,25 @@ impl App {
     /// Profil, das genau der aktuellen Auswahl entspricht.
     pub fn active_profile(&self) -> Option<usize> {
         let vc = self.vpn_choice();
-        self.profiles.iter().position(|p| p.sel == self.sel && (p.vpn == VpnChoice::Keep || p.vpn == vc))
+        let set = &self.settings;
+        self.profiles.iter().position(|p| {
+            p.sel == self.sel
+                && (p.vpn == VpnChoice::Keep || p.vpn == vc)
+                && p.bridges.is_none_or(|b| b == set.bridges)
+                && p.rotate_min.is_none_or(|m| m == set.rotate_min)
+        })
+    }
+
+    /// Die aktuelle Auswahl als Profil: Länder, VPN-Server, Routen-Timer und – nur wenn an – Bridges.
+    pub fn snapshot(&self, name: String) -> Profile {
+        let b = self.settings.bridges;
+        Profile {
+            name,
+            sel: self.sel.clone(),
+            vpn: self.vpn_choice(),
+            bridges: (b != BridgeMode::Off).then_some(b),
+            rotate_min: Some(self.settings.rotate_min),
+        }
     }
 
     /// Vorschlag für den Namen eines neuen Profils.
@@ -775,10 +817,21 @@ impl App {
             let (n, v) = (&p.name, p.vpn.label());
             self.log(Level::Warn, tf!("Profil „{n}“: {v} nicht gefunden – VPN bleibt, wie es ist.", "Profile “{n}”: {v} not found – VPN stays as it is."));
         }
-        let vpn = p.vpn.label();
-        let extra = if vpn.is_empty() { String::new() } else { format!(" · {vpn}") };
+        let mut extra = String::new();
+        for part in [p.vpn.label(), p.extras_label()].iter().filter(|s| !s.is_empty()) {
+            extra.push_str(" · ");
+            extra.push_str(part);
+        }
         let (n, s) = (&p.name, crate::worker::summary(&p.sel));
         self.log(Level::Info, tf!("Profil „{n}“: {s}{extra}", "Profile “{n}”: {s}{extra}"));
+        // Bridges und Timer vor dem Verbinden: Der Worker startet Tor dann gleich richtig (neu).
+        let mut set = self.settings.clone();
+        set.bridges = p.bridges.unwrap_or(set.bridges);
+        set.rotate_min = p.rotate_min.unwrap_or(set.rotate_min);
+        if set != self.settings {
+            self.settings = set;
+            self.settings_changed();
+        }
         self.take_sel(p.sel);
         if self.tor_live.is_some() {
             self.exit_check = None;
@@ -794,7 +847,7 @@ impl App {
             self.log(Level::Warn, t!("Ein Profil braucht einen Namen.", "A profile needs a name."));
             return;
         }
-        let p = Profile { name: name.clone(), sel: self.sel.clone(), vpn: self.vpn_choice() };
+        let p = self.snapshot(name.clone());
         let i = match self.profiles.iter().position(|q| q.name.eq_ignore_ascii_case(&name)) {
             Some(i) => {
                 self.profiles[i] = p;
@@ -1000,9 +1053,13 @@ impl App {
                             "Braucht snowflake-client (sudo apt install snowflake-client).",
                             "Needs snowflake-client (sudo apt install snowflake-client)."
                         ),
+                        BridgeMode::Meek => t!(
+                            "Letzter Ausweg, wenn obfs4 und Snowflake gesperrt sind: über ein CDN, langsam. Braucht obfs4proxy.",
+                            "Last resort when obfs4 and Snowflake are blocked: via a CDN, slow. Needs obfs4proxy."
+                        ),
                         BridgeMode::Custom => t!(
-                            "Eine Bridge pro Zeile in ~/.config/kaskade/bridges.txt.",
-                            "One bridge per line in ~/.config/kaskade/bridges.txt."
+                            "Eine Bridge pro Zeile in ~/.config/kaskade/bridges.txt, auch WebTunnel (bridges.torproject.org).",
+                            "One bridge per line in ~/.config/kaskade/bridges.txt, WebTunnel too (bridges.torproject.org)."
                         ),
                     },
                 ),
@@ -1015,6 +1072,22 @@ impl App {
                         "Bricht Tor oder das VPN ab, verbindet kaskade selbst neu.",
                         "If Tor or the VPN drops, kaskade reconnects by itself."
                     ),
+                ),
+                Extra::Notify => row(
+                    item,
+                    t!("Benachrichtigungen", "Notifications"),
+                    on_off(set.notify),
+                    set.notify,
+                    match self.notifier.tool {
+                        Some(_) => t!(
+                            "Desktop-Meldung bei Abbruch, VPN-Ausfall, falschem Exit und wenn die Verbindung wieder steht.",
+                            "Desktop message on drops, VPN failure, a wrong exit and when the connection is back."
+                        ),
+                        None => t!(
+                            "Weder notify-send noch gdbus gefunden: sudo apt install libnotify-bin",
+                            "Neither notify-send nor gdbus found: sudo apt install libnotify-bin"
+                        ),
+                    },
                 ),
                 Extra::Rotate => {
                     let m = set.rotate_min;
@@ -1037,6 +1110,16 @@ impl App {
                     t!(
                         "Für Programme ohne SOCKS: http_proxy=http://127.0.0.1:… (gilt ab dem nächsten Tor-Start).",
                         "For programs without SOCKS: http_proxy=http://127.0.0.1:… (applies from the next Tor start)."
+                    ),
+                ),
+                Extra::Colors => row(
+                    item,
+                    t!("Farben", "Colors"),
+                    self.theme().label().into(),
+                    true,
+                    t!(
+                        "dunkel, hell (für Terminals mit hellem Hintergrund) oder ohne Farben. Ohne Wahl gilt NO_COLOR.",
+                        "dark, light (for terminals with a light background) or no colors. Without a choice NO_COLOR applies."
                     ),
                 ),
                 // Beide Wörter im Titel, damit man die Zeile in jeder Sprache findet.
@@ -1108,6 +1191,25 @@ impl App {
                 }
                 self.settings_changed();
             }
+            Extra::Notify => {
+                self.settings.notify = !self.settings.notify;
+                self.settings_changed();
+                if !self.settings.notify {
+                    self.log(Level::Info, t!("Benachrichtigungen aus.", "Notifications off."));
+                } else if self.notifier.tool.is_none() {
+                    self.log(
+                        Level::Warn,
+                        t!(
+                            "Benachrichtigungen an, aber weder notify-send noch gdbus gefunden: sudo apt install libnotify-bin",
+                            "Notifications on, but neither notify-send nor gdbus found: sudo apt install libnotify-bin"
+                        ),
+                    );
+                } else {
+                    // Probemeldung, damit man sieht, dass es klappt.
+                    self.notifier.send(Kind::Ok, t!("Benachrichtigungen sind an.", "Notifications are on."));
+                    self.log(Level::Info, t!("Benachrichtigungen an (Probemeldung gesendet).", "Notifications on (test message sent)."));
+                }
+            }
             Extra::Rotate => {
                 let i = ROTATE_STEPS.iter().position(|m| *m == self.settings.rotate_min).unwrap_or(0);
                 self.settings.rotate_min = ROTATE_STEPS[step(i, ROTATE_STEPS.len())];
@@ -1116,6 +1218,14 @@ impl App {
             Extra::HttpProxy => {
                 self.settings.http_proxy = !self.settings.http_proxy;
                 self.settings_changed();
+            }
+            Extra::Colors => {
+                let all = Theme::ALL;
+                let i = all.iter().position(|t| *t == self.theme()).unwrap_or(0);
+                let t = all[step(i, all.len())];
+                self.settings.theme = Some(t);
+                self.save_state();
+                self.log(Level::Info, tf!("Farben: {}.", "Colors: {}.", t.label()));
             }
             Extra::Language => {
                 let l = i18n::get().next();
@@ -1632,6 +1742,7 @@ impl App {
                 self.speed = Some(r);
             }
             Event::Apps(list) => self.apps = list,
+            Event::Notify(kind, text) => self.notify(kind, &text),
             Event::ExitCheck(c) => {
                 // Ergebnis zu einer älteren Auswahl: verwerfen, die nächste Prüfung läuft schon.
                 if c.sel != self.sel || self.tor_live.is_none() {
@@ -1642,6 +1753,9 @@ impl App {
                 if let Some((text, lvl)) = self.exit_verdict() {
                     // Das Log hat ein eigenes Symbol vorne.
                     let text = text.trim_start_matches(['✓', '✗', ' ']).to_string();
+                    if lvl == Level::Err {
+                        self.notify(Kind::Problem, &text);
+                    }
                     self.log(lvl, tf!("Prüfung: {text}", "Check: {text}"));
                 }
             }
@@ -2196,6 +2310,66 @@ mod tests {
     }
 
     #[test]
+    fn notifications() {
+        use crate::notify::Tool;
+        let (mut a, _rx) = app();
+        a.notifier = Notifier::new(Some(Tool::NotifySend("/usr/bin/notify-send".into())), None, PathBuf::new());
+        // Vom Worker gemeldet: geht raus, solange eingeschaltet (Standard).
+        assert!(a.settings.notify);
+        a.on_event(Event::Notify(Kind::Problem, "Tor-Verbindung abgebrochen.".into()));
+        assert_eq!(a.notifier.sent, [(Kind::Problem, "Tor-Verbindung abgebrochen.".to_string())]);
+
+        // Falscher Exit: Meldung mit dem Prüfergebnis.
+        a.tor_live = Some(100);
+        a.set_sel(Selection { exit: vec!["de"], ..Default::default() });
+        let sel = a.sel.clone();
+        let check = |cc: &'static str| ExitCheck { sel: sel.clone(), ip: Some("1.2.3.4".into()), is_tor: true, cc: Some(cc), error: None };
+        a.on_event(Event::ExitCheck(check("de")));
+        assert_eq!(a.notifier.sent.len(), 1, "passender Exit: keine Meldung");
+        a.on_event(Event::ExitCheck(check("us")));
+        let (k, t) = a.notifier.sent.last().unwrap();
+        assert_eq!(*k, Kind::Problem);
+        assert!(t.starts_with("Exit 1.2.3.4") && t.contains("passt nicht"), "{t}");
+
+        // Abschalten in den Extras: nichts mehr; Einschalten schickt eine Probemeldung.
+        a.extra(Extra::Notify, true);
+        assert!(!a.settings.notify);
+        a.on_event(Event::Notify(Kind::Alarm, "VPN weg".into()));
+        assert_eq!(a.notifier.sent.len(), 2);
+        a.extra(Extra::Notify, true);
+        assert_eq!(a.notifier.sent.last().unwrap(), &(Kind::Ok, "Benachrichtigungen sind an.".to_string()));
+        let row = a.extra_rows().into_iter().find(|r| r.item == Extra::Notify).unwrap();
+        assert!(row.on && row.value == "an" && row.note.contains("VPN-Ausfall"), "{row:?}");
+
+        // Ohne notify-send und gdbus: Hinweis zum Installieren.
+        a.notifier.tool = None;
+        let row = a.extra_rows().into_iter().find(|r| r.item == Extra::Notify).unwrap();
+        assert!(row.note.contains("libnotify-bin"), "{row:?}");
+        a.extra(Extra::Notify, true);
+        a.extra(Extra::Notify, true);
+        assert!(a.logs.last().unwrap().1.contains("libnotify-bin"));
+    }
+
+    #[test]
+    fn colors_follow_no_color_until_chosen() {
+        let (mut a, _rx) = app();
+        let dir = temp_dir("colors");
+        a.ui_config = Some((dir.join("ui.toml"), None));
+        a.env_theme = Theme::Mono; // NO_COLOR gesetzt
+        let row = |a: &App| a.extra_rows().into_iter().find(|r| r.item == Extra::Colors).unwrap();
+        assert_eq!(row(&a).value, "ohne Farben");
+        // Weiterschalten: ohne → dunkel → hell; die Wahl gilt dann statt NO_COLOR und bleibt gemerkt.
+        a.extra(Extra::Colors, true);
+        assert_eq!(a.theme(), Theme::Dark);
+        a.extra(Extra::Colors, true);
+        assert_eq!((a.theme(), row(&a).value.as_str()), (Theme::Light, "hell"));
+        assert!(std::fs::read_to_string(dir.join("ui.toml")).unwrap().contains("farben = \"hell\""));
+        a.extra(Extra::Colors, false);
+        assert_eq!(a.theme(), Theme::Dark);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn view_fits_europe() {
         let area = Rect::new(0, 0, 100, 32);
         let v = View::europe(area);
@@ -2288,6 +2462,53 @@ mod tests {
         assert!(!std::fs::read_to_string(&file).unwrap().contains("Heimweg"));
         a.on_key(key(KeyCode::Esc));
         assert!(a.dialog.is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn profiles_keep_bridges_and_timer() {
+        let (mut a, rx) = app();
+        let dir = temp_dir("profile-extras");
+        a.profiles_file = Some((dir.join("profiles.conf"), None));
+        a.ui_config = Some((dir.join("ui.toml"), None));
+
+        // Mit Snowflake und Timer gespeichert …
+        a.set_sel(sel_exit(&["ch"]));
+        a.settings.bridges = BridgeMode::Snowflake;
+        a.settings.rotate_min = 10;
+        a.save_profile("Zensiert");
+        // … und ohne Bridges: dann merkt sich das Profil die Bridges gar nicht.
+        a.settings.bridges = BridgeMode::Off;
+        a.settings.rotate_min = 0;
+        a.save_profile("Frei");
+        assert_eq!(a.profiles[0].bridges, Some(BridgeMode::Snowflake));
+        assert_eq!(a.profiles[0].rotate_min, Some(10));
+        assert_eq!(a.profiles[1].bridges, None, "Bridges aus werden nicht gespeichert");
+        assert_eq!(a.profiles[1].rotate_min, Some(0));
+        assert_eq!(a.active_profile(), Some(1), "gleiche Länder, aber nur „Frei“ passt zu Bridges/Timer");
+        let text = std::fs::read_to_string(dir.join("profiles.conf")).unwrap();
+        assert!(text.contains("[Zensiert]\nentry = \nmiddle = \nexit = ch\nbridges = snowflake\nneue_route_min = 10\n"), "{text}");
+
+        // Laden setzt erst die Extras (Worker startet Tor mit Snowflake), dann wird verbunden.
+        while rx.try_recv().is_ok() {}
+        a.apply_profile(0);
+        assert_eq!((a.settings.bridges, a.settings.rotate_min), (BridgeMode::Snowflake, 10));
+        assert!(matches!(rx.try_recv(), Ok(Cmd::Settings(s)) if s.bridges == BridgeMode::Snowflake && s.rotate_min == 10));
+        assert!(matches!(rx.try_recv(), Ok(Cmd::Connect { .. })));
+        assert_eq!(a.active_profile(), Some(0));
+        assert!(a.logs.iter().any(|(_, m)| m.contains("Bridges snowflake · neue Route alle 10 Min.")), "{:?}", a.logs);
+        let ui = std::fs::read_to_string(dir.join("ui.toml")).unwrap();
+        assert!(ui.contains("bridges = \"snowflake\""), "Extras sind auch gemerkt: {ui}");
+
+        // „Frei“ schaltet den Timer ab, lässt die Bridges aber an.
+        while rx.try_recv().is_ok() {}
+        a.apply_profile(1);
+        assert_eq!((a.settings.bridges, a.settings.rotate_min), (BridgeMode::Snowflake, 0));
+        assert!(matches!(rx.try_recv(), Ok(Cmd::Settings(_))));
+        // Gleiche Extras: kein überflüssiges Settings-Kommando.
+        while rx.try_recv().is_ok() {}
+        a.apply_profile(1);
+        assert!(matches!(rx.try_recv(), Ok(Cmd::Connect { .. })));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -230,6 +230,13 @@ impl TorInstance {
         self.ctl.command("SIGNAL NEWNYM").map(|_| ())
     }
 
+    /// Tor-Version und was das Tor-Netz laut Konsens davon hält (`status/version/current`):
+    /// recommended, new, new in series, old, unrecommended, obsolete oder unknown.
+    pub fn version_status(&mut self) -> Result<(String, String), String> {
+        let lines = self.ctl.getinfo("version status/version/current")?;
+        Ok(parse_version_status(&lines))
+    }
+
     /// Liest den Konsens und ordnet jedem Relay sein Land zu.
     pub fn fetch_relays(&mut self) -> Result<Vec<Relay>, String> {
         let mut p = NsParser::default();
@@ -463,6 +470,36 @@ fn parse_traffic(lines: &[String]) -> (u64, u64) {
     (get("traffic/read"), get("traffic/written"))
 }
 
+/// `version=0.4.9.15 (git-…)` und `status/version/current=recommended` → („0.4.9.15“, „recommended“).
+fn parse_version_status(lines: &[String]) -> (String, String) {
+    let get = |key: &str| {
+        lines
+            .iter()
+            .find_map(|l| l.strip_prefix(key).and_then(|v| v.strip_prefix('=')))
+            .unwrap_or("")
+            .trim()
+            .to_string()
+    };
+    let version = get("version").split_whitespace().next().unwrap_or("").to_string();
+    (version, get("status/version/current"))
+}
+
+/// Warnung, wenn das Tor-Netz die laufende Tor-Version nicht mehr empfiehlt; sonst None.
+pub fn version_warning(version: &str, status: &str) -> Option<String> {
+    let v = if version.is_empty() { "?" } else { version };
+    match status {
+        "obsolete" => Some(tf!(
+            "Tor {v} ist veraltet und wird nicht mehr unterstützt – bitte aktualisieren (z. B. aus deb.torproject.org).",
+            "Tor {v} is obsolete and no longer supported – please update (e.g. from deb.torproject.org)."
+        )),
+        "old" | "unrecommended" => Some(tf!(
+            "Tor {v} wird vom Tor-Netz nicht mehr empfohlen – ein Update bringt Sicherheitskorrekturen (z. B. aus deb.torproject.org).",
+            "Tor {v} is no longer recommended by the Tor network – an update brings security fixes (e.g. from deb.torproject.org)."
+        )),
+        _ => None,
+    }
+}
+
 /// Liest eine (ggf. mehrzeilige) Control-Port-Antwort. Eine Zeile, ein Puffer.
 fn read_reply(r: &mut impl BufRead, mut f: impl FnMut(&str)) -> Result<(), String> {
     let mut buf = String::with_capacity(256);
@@ -515,6 +552,23 @@ mod tests {
         let lines = vec!["traffic/read=123456".to_string(), "traffic/written=789".to_string()];
         assert_eq!(parse_traffic(&lines), (123456, 789));
         assert_eq!(parse_traffic(&[]), (0, 0));
+    }
+
+    #[test]
+    fn version_status_and_warning() {
+        let lines = vec!["version=0.4.8.9 (git-0123456789abcdef)".to_string(), "status/version/current=obsolete".to_string()];
+        assert_eq!(parse_version_status(&lines), ("0.4.8.9".into(), "obsolete".into()));
+        assert_eq!(parse_version_status(&[]), (String::new(), String::new()));
+        let w = version_warning("0.4.8.9", "obsolete").unwrap();
+        assert!(w.contains("0.4.8.9") && w.contains("veraltet"), "{w}");
+        assert!(version_warning("0.4.8.9", "unrecommended").unwrap().contains("nicht mehr empfohlen"));
+        assert!(version_warning("", "old").unwrap().starts_with("Tor ? "));
+        for ok in ["recommended", "new", "new in series", "unknown", ""] {
+            assert_eq!(version_warning("0.4.9.15", ok), None, "{ok}");
+        }
+        crate::i18n::set(crate::i18n::Lang::En);
+        assert!(version_warning("0.4.8.9", "obsolete").unwrap().contains("is obsolete"));
+        crate::i18n::set(crate::i18n::Lang::De);
     }
 
     #[test]
@@ -648,6 +702,33 @@ mod live {
         }
     }
 
+    /// Eingebaute Bridges wirklich benutzen (braucht obfs4proxy und snowflake-client):
+    /// cargo test bridges_bootstrap -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn bridges_bootstrap() {
+        use crate::bridges::{self, BridgeMode};
+        for mode in [BridgeMode::Obfs4, BridgeMode::Snowflake, BridgeMode::Meek] {
+            let opts = StartOpts { bridges: bridges::torrc(mode, None, bridges::BIN_DIRS).expect("Transport-Programm"), http_port: None };
+            let s = TorSettings {
+                socks_port: 19350,
+                control_port: 19351,
+                data_dir: std::env::temp_dir().join(format!("kaskade-test-bridges-{}", mode.key())),
+                run_as: None,
+                middle_supported: true,
+            };
+            let started = Instant::now();
+            let mut t = TorInstance::start(&s, &Selection::default(), None, &opts).expect("start");
+            assert!(t.bridges);
+            wait_bootstrap(&mut t);
+            let secs = started.elapsed().as_secs();
+            let chk = crate::worker::verify_exit(19350, 19351, &TorInstance::cookie_path(&s), Selection::default());
+            println!("{}: Bootstrap in {secs} s, Prüfung {chk:?}", mode.key());
+            assert!(chk.is_tor, "{chk:?}");
+            t.stop();
+        }
+    }
+
     /// Braucht ein installiertes `tor` und Internet: cargo test -- --ignored --nocapture
     #[test]
     #[ignore]
@@ -664,6 +745,9 @@ mod live {
         let start_sel = Selection { exit: vec!["de"], ..Default::default() };
         let mut t = TorInstance::start(&s, &start_sel, None, &StartOpts::default()).expect("start");
         wait_bootstrap(&mut t);
+        let (version, status) = t.version_status().expect("version");
+        println!("Tor {version}: {status}");
+        assert!(version.starts_with("0.") && !status.is_empty(), "{version:?} {status:?}");
 
         let rel = t.fetch_relays().expect("relays");
         let st = relays::aggregate(&rel);

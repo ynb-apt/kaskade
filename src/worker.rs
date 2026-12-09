@@ -10,8 +10,9 @@ use crate::bridges::{self, BridgeMode};
 use crate::relays::{self, RelayStats};
 use crate::selection::{Role, Selection};
 use crate::store::Settings;
-use crate::tor::{Hop, RelayIndex, StartOpts, TorInstance, TorSettings};
+use crate::tor::{self, Hop, RelayIndex, StartOpts, TorInstance, TorSettings};
 use crate::vpn::{self, VpnConfig};
+use crate::notify::Kind;
 use crate::{appnet, browser};
 
 pub enum Cmd {
@@ -58,6 +59,8 @@ pub enum Event {
     Speed(Result<Speed, String>),
     /// Programme, die gerade über Tor laufen.
     Apps(Vec<String>),
+    /// Desktop-Benachrichtigung (die TUI sendet sie, wenn eingeschaltet).
+    Notify(Kind, String),
 }
 
 /// Ergebnis des Geschwindigkeitstests.
@@ -132,6 +135,10 @@ struct State {
     reconnect_at: Option<Instant>,
     attempts: usize,
     rotate_at: Option<Instant>,
+    /// Tor-Version schon gegen den Konsens geprüft (einmal pro Tor-Start).
+    version_checked: bool,
+    /// Verbindung ist ungewollt abgebrochen: Steht sie wieder, gibt es eine Benachrichtigung.
+    lost: bool,
     /// App-Netz steht (veth + Regeln + TransPort).
     app_net: bool,
     apps: Vec<(String, Child)>,
@@ -159,11 +166,16 @@ impl Worker {
             reconnect_at: None,
             attempts: 0,
             rotate_at: None,
+            version_checked: false,
+            lost: false,
             app_net: false,
             apps: Vec::new(),
         };
         let log = |l, m: String| {
             let _ = tx.send(Event::Log(l, m));
+        };
+        let notify = |k, m: &str| {
+            let _ = tx.send(Event::Notify(k, m.to_string()));
         };
         // Reste eines abgestürzten Laufs (Namespace mit kas0) entfernen.
         if self.is_root && std::path::Path::new("/run/netns").join(vpn::NETNS).exists() {
@@ -213,6 +225,8 @@ impl Worker {
                     )
                     .into(),
                 );
+                notify(Kind::Alarm, t!("VPN weg – Tor wurde sofort getrennt (Kill Switch).", "VPN gone – Tor was cut off at once (kill switch)."));
+                st.lost = true;
                 st.vpn = None;
                 let _ = tx.send(Event::Vpn(None));
                 if let Some(t) = st.tor.take() {
@@ -238,6 +252,8 @@ impl Worker {
                         )
                         .into(),
                     );
+                    notify(Kind::Problem, t!("VPN-Server antwortet nicht mehr – Tor ist blockiert.", "VPN server stopped answering – Tor is blocked."));
+                    st.lost = true;
                 } else if !stale && st.vpn_stale {
                     log(Level::Ok, t!("VPN-Server antwortet wieder.", "VPN server answers again.").into());
                 }
@@ -278,6 +294,10 @@ impl Worker {
                         let _ = tx.send(Event::Tor(Some(p)));
                         if p == 100 {
                             st.attempts = 0;
+                            if st.lost && !st.vpn_stale {
+                                st.lost = false;
+                                notify(Kind::Ok, t!("Wieder verbunden.", "Connected again."));
+                            }
                             if st.settings.rotate_min > 0 {
                                 let every = Duration::from_secs(u64::from(st.settings.rotate_min) * 60);
                                 match st.rotate_at {
@@ -291,6 +311,12 @@ impl Worker {
                                         }
                                     }
                                     Some(_) => {}
+                                }
+                            }
+                            if !st.version_checked {
+                                st.version_checked = true;
+                                if let Some(w) = t.version_status().ok().and_then(|(v, s)| tor::version_warning(&v, &s)) {
+                                    log(Level::Warn, w);
                                 }
                             }
                             if st.relays_at.is_none_or(|at| at.elapsed() > RELAY_REFRESH) {
@@ -318,6 +344,8 @@ impl Worker {
                     }
                     Err(e) => {
                         log(Level::Err, tf!("Tor reagiert nicht mehr: {e}", "Tor stopped responding: {e}"));
+                        notify(Kind::Problem, t!("Tor-Verbindung abgebrochen.", "Tor connection lost."));
+                        st.lost = true;
                         self.stop_tor(&mut st, &tx);
                         self.schedule_reconnect(&mut st, &tx);
                     }
@@ -512,6 +540,7 @@ impl Worker {
             Cmd::Disconnect => {
                 st.want = None;
                 st.attempts = 0;
+                st.lost = false;
                 if st.reconnect_at.take().is_some() {
                     let _ = tx.send(Event::Reconnect(None));
                     log(Level::Info, t!("Automatisches Neuverbinden abgebrochen.", "Automatic reconnect cancelled.").into());
@@ -542,7 +571,14 @@ impl Worker {
     /// Was zur Länderwahl in die Tor-Config kommt: Bridges und HTTP-Proxy.
     fn start_opts(&self, set: &Settings) -> Result<StartOpts, String> {
         let custom = std::fs::read_to_string(&self.bridges_file).ok();
-        let bridges = bridges::torrc(set.bridges, custom.as_deref(), bridges::BIN_DIRS)?;
+        // Transport-Programme: erst die Systemordner, dann der Tor Browser (bringt lyrebird mit).
+        let mut dirs: Vec<String> = bridges::BIN_DIRS.iter().map(|d| d.to_string()).collect();
+        if set.bridges != BridgeMode::Off {
+            let tb = browser::find(&self.home, self.tor_browser.as_deref()).and_then(|s| bridges::tor_browser_dir(&s));
+            dirs.extend(tb.map(|d| d.display().to_string()));
+        }
+        let dirs: Vec<&str> = dirs.iter().map(String::as_str).collect();
+        let bridges = bridges::torrc(set.bridges, custom.as_deref(), &dirs)?;
         Ok(StartOpts { bridges, http_port: set.http_proxy.then_some(self.http_port) })
     }
 
@@ -591,6 +627,7 @@ impl Worker {
                 st.relays_at = None;
                 st.verified = false;
                 st.rotate_at = None;
+                st.version_checked = false;
                 if st.app_net {
                     st.app_net = false;
                     if let Err(e) = self.attach_apps(st) {

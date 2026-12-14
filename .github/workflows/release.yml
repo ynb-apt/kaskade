@@ -1,6 +1,8 @@
 name: Release
 
-# Ein veröffentlichter GitHub-Release bekommt statische Binärdateien (musl) für x86_64 und aarch64.
+# Ein veröffentlichter GitHub-Release bekommt statische Binärdateien (musl) für x86_64 und aarch64,
+# als Archiv und als Debian-Paket, jeweils mit Prüfsumme und einer Build-Attestierung von GitHub
+# (prüfen mit: gh attestation verify <datei> --repo ynb-apt/kaskade).
 # Von Hand gestartet (workflow_dispatch) wird nur gebaut, die Dateien liegen dann als Artefakte am Lauf.
 on:
   release:
@@ -9,6 +11,10 @@ on:
 
 permissions:
   contents: write
+  # Für die Build-Attestierung: Sigstore-Zertifikat über OIDC holen und die Bescheinigung speichern
+  id-token: write
+  attestations: write
+  artifact-metadata: write
 
 env:
   CARGO_TERM_COLOR: always
@@ -22,8 +28,10 @@ jobs:
       matrix:
         include:
           - arch: x86_64
+            deb: amd64
             os: ubuntu-24.04
           - arch: aarch64
+            deb: arm64
             os: ubuntu-24.04-arm
     env:
       TARGET: ${{ matrix.arch }}-unknown-linux-musl
@@ -57,12 +65,35 @@ jobs:
           tar czf "$ASSET.tar.gz" "$dir"
           sha256sum "$ASSET.tar.gz" > "$ASSET.tar.gz.sha256"
           cat "$ASSET.tar.gz.sha256"
+      - name: Debian-Paket bauen
+        run: |
+          tools/deb.sh "target/$TARGET/release/kaskade" "${{ matrix.deb }}" "$ASSET.deb"
+          dpkg-deb --info "$ASSET.deb"
+          sha256sum "$ASSET.deb" > "$ASSET.deb.sha256"
+          cat "$ASSET.deb.sha256"
+      - name: Debian-Paket installieren und wieder entfernen
+        run: |
+          sudo apt-get install -y -q "./$ASSET.deb"
+          test "$(command -v kaskade)" = /usr/bin/kaskade
+          kaskade --version
+          bash -c 'source /usr/share/bash-completion/completions/kaskade && complete -p kaskade'
+          sudo apt-get remove -y -q kaskade
+      - name: Build-Attestierung
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            ${{ env.ASSET }}.tar.gz
+            ${{ env.ASSET }}.deb
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ env.ASSET }}
-          path: ${{ env.ASSET }}.tar.gz*
+          path: |
+            ${{ env.ASSET }}.tar.gz*
+            ${{ env.ASSET }}.deb*
       - name: An den Release hängen
         if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" "$ASSET.tar.gz" "$ASSET.tar.gz.sha256" --clobber
+        run: |
+          gh release upload "${{ github.event.release.tag_name }}" --clobber \
+            "$ASSET.tar.gz" "$ASSET.tar.gz.sha256" "$ASSET.deb" "$ASSET.deb.sha256"

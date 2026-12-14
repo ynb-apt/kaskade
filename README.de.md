@@ -33,7 +33,7 @@ andere Programme: Du ➜ Internet (direkt, das VPN gilt nur für Tor)
 
 ## In 30 Sekunden
 
-1. `kaskade` starten (mit VPN: `sudo kaskade`), siehe [Installation](#fertige-binärdatei).
+1. `kaskade` starten (mit VPN: `sudo kaskade`), siehe [Installation](#paket-für-debian-und-ubuntu).
 2. `/` drücken, `schweiz` tippen, zweimal `Enter`: Exit-Land ist die Schweiz. (Oder Land auf der Karte anklicken.)
 3. `c` verbindet. Oben steht dann `● Verbunden  Exit Schweiz  …  0:00:12  ↓ 1,2 MB/s ↑ 40 kB/s`.
 4. `b` startet den Tor Browser über kaskades Tor. Andere Programme auf SOCKS `127.0.0.1:9250` oder den
@@ -170,6 +170,22 @@ Tor Browser, für alle Transporte.
 SOCKS-Port, also über dieselbe Route wie deine Programme. Tor-Routen schwanken stark; `n` und neu messen
 zeigt, wie sehr.
 
+## Paket für Debian und Ubuntu
+
+Das `.deb` enthält die statische Binärdatei, beide Manpages und die Tab-Vervollständigung; `apt` installiert
+`tor` gleich mit:
+
+```bash
+curl -LO https://github.com/ynb-apt/kaskade/releases/latest/download/kaskade-x86_64-linux.deb
+curl -LO https://github.com/ynb-apt/kaskade/releases/latest/download/kaskade-x86_64-linux.deb.sha256
+sha256sum -c kaskade-x86_64-linux.deb.sha256
+sudo apt install ./kaskade-x86_64-linux.deb
+```
+
+Für 64-Bit-ARM (z. B. Raspberry Pi 4/5) `x86_64` durch `aarch64` ersetzen. Eine apt-Paketquelle gibt es nicht,
+Updates kommen also nicht von selbst: das `.deb` eines neuen Releases genauso installieren. Die optionalen
+Programme für VPN, Bridges und Tor Browser stehen [unten](#voraussetzungen-debian).
+
 ## Fertige Binärdatei
 
 Statische Binärdateien (musl) für Linux x86_64 und aarch64, ohne weitere Abhängigkeiten außer den
@@ -185,6 +201,15 @@ sudo install -m 755 kaskade-*-x86_64-linux/kaskade /usr/local/bin/
 
 Für 64-Bit-ARM (z. B. Raspberry Pi 4/5) `x86_64` durch `aarch64` ersetzen.
 Im Archiv liegen auch Manpage und Tab-Vervollständigung, siehe [unten](#manpage-und-tab-vervollständigung).
+
+## Mit cargo
+
+```bash
+cargo install --locked kaskade
+```
+
+Braucht Rust 1.85 oder neuer und installiert nur die Binärdatei, nach `~/.cargo/bin`. Für `sudo kaskade` dann
+`sudo ~/.cargo/bin/kaskade` aufrufen oder die Datei nach `/usr/local/bin` kopieren.
 
 ## Voraussetzungen (Debian)
 
@@ -218,7 +243,7 @@ Mit der installierten Binärdatei heißt das einfach `kaskade` bzw. `sudo kaskad
 
 ### Manpage und Tab-Vervollständigung
 
-Aus dem entpackten Archiv oder dem Quellordner:
+Das Debian-Paket installiert beides schon. Sonst aus dem entpackten Archiv oder dem Quellordner:
 
 ```bash
 sudo install -Dm644 man/kaskade.1 /usr/local/share/man/man1/kaskade.1
@@ -229,6 +254,18 @@ sudo install -Dm644 completions/_kaskade /usr/local/share/zsh/site-functions/_ka
 
 Danach geht `man kaskade` (mit deutschem `LANG` auf Deutsch). bash und zsh ergänzen Optionen, Kartenstile,
 Sprachen und die Namen deiner Profile (`kaskade --profile <Tab>`); vorher eine neue Shell öffnen.
+
+### Downloads prüfen
+
+GitHub Actions baut jede Datei eines Releases aus dem markierten Quellcode, und für jedes Archiv und jedes
+Debian-Paket signiert GitHub eine Build-Attestierung (Sigstore). Mit der [GitHub-CLI](https://cli.github.com)
+lässt sich prüfen, dass eine Datei aus dem Release-Workflow dieses Repos stammt und danach nicht verändert wurde:
+
+```bash
+gh attestation verify kaskade-x86_64-linux.deb --repo ynb-apt/kaskade
+```
+
+Die Ausgabe nennt den Workflow und den Commit, der die Datei gebaut hat. Attestierungen gibt es ab Version 1.2.1.
 
 Für das VPN **mit `sudo`** starten (nicht aus einer root-Shell). Nur dann läuft Tor trotzdem als dein User.
 Ohne root ist der VPN-Bereich ausgegraut.
@@ -530,9 +567,10 @@ Ein normaler Firefox über Tor ist leicht zu fingerprinten. Für Anonymität den
 | `screenshots.rs` | nur für Tests: Beispiel-Zustände in beiden Sprachen als HTML für `tools/screenshots.sh` (Relay-Zahlen aus `tools/demo-relays.tsv`) |
 | `tools/ne_to_bin.py` | erzeugt `assets/world.bin` aus Natural-Earth-Shapefiles |
 | `completions/`, `man/` | Vervollständigung für bash und zsh, Manpages auf Englisch und Deutsch (ein Test prüft, dass jede Option drinsteht) |
+| `tools/deb.sh`, `tools/aur.sh` | Debian-Paket aus einer fertigen Binärdatei; `PKGBUILD` und `.SRCINFO` für das AUR-Paket `kaskade-tor-bin` |
 
 ```bash
-cargo test                          # 90 Unit- und Layout-Tests (140×45, 100×30, 80×24, inkl. Profile, Dialoge, Extras, Ränder ziehen, Englisch, Farbschemata)
+cargo test                          # 91 Unit- und Layout-Tests (140×45, 100×30, 80×24, inkl. Profile, Dialoge, Extras, Ränder ziehen, Englisch, Farbschemata)
 cargo test -- --ignored --nocapture # Live-Tests: echtes tor inkl. SETCONF Entry/Middle/Exit, eingebaute Bridges, eine Desktop-Meldung, README-Bilder
 tools/screenshots.sh                # Bilder und GIFs für beide READMEs neu erzeugen (braucht Chrome/Chromium und ffmpeg)
 cargo clippy --all-targets -- -W clippy::incompatible_msrv   # braucht: sudo apt install rust-clippy
@@ -540,8 +578,9 @@ cargo clippy --all-targets -- -W clippy::incompatible_msrv   # braucht: sudo apt
 
 Die Layout-Tests legen Text-Snapshots unter `target/snapshots/` ab. Neue Texte in der Oberfläche brauchen
 beide Sprachen; ein Test rendert alle Ansichten auf Englisch und schlägt bei deutschen Wörtern an. GitHub Actions baut und testet
-jeden Push mit Rust 1.85 und dem aktuellen stabilen Rust (`.github/workflows/ci.yml`). Ein neuer Release
-auf GitHub baut die statischen Binärdateien (`.github/workflows/release.yml`).
+jeden Push mit Rust 1.85 und dem aktuellen stabilen Rust, samt crates.io-Paket und einer Probe-Installation des
+Debian-Pakets (`.github/workflows/ci.yml`). Ein neuer Release auf GitHub baut die statischen Binärdateien und
+Debian-Pakete und bescheinigt ihre Herkunft (`.github/workflows/release.yml`).
 
 ## Lizenz
 

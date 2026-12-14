@@ -60,6 +60,21 @@ other programs:  You ➜ Internet (direct, the VPN only applies to Tor)
 
 ## Installation
 
+### Debian and Ubuntu package
+
+The `.deb` contains the static binary, both man pages and tab completion; `apt` installs `tor` along with it:
+
+```bash
+curl -LO https://github.com/ynb-apt/kaskade/releases/latest/download/kaskade-x86_64-linux.deb
+curl -LO https://github.com/ynb-apt/kaskade/releases/latest/download/kaskade-x86_64-linux.deb.sha256
+sha256sum -c kaskade-x86_64-linux.deb.sha256
+sudo apt install ./kaskade-x86_64-linux.deb
+```
+
+For 64-bit ARM (e.g. Raspberry Pi 4/5) replace `x86_64` with `aarch64`. There is no apt repository, so
+updates are not automatic: install the `.deb` of a new release the same way. The optional tools for VPN,
+bridges and Tor Browser are listed [below](#runtime-dependencies-debianubuntu).
+
 ### Prebuilt binary
 
 Static binaries (musl) for Linux x86_64 and aarch64, no dependencies besides the tools below:
@@ -74,6 +89,15 @@ sudo install -m 755 kaskade-*-x86_64-linux/kaskade /usr/local/bin/
 
 For 64-bit ARM (e.g. Raspberry Pi 4/5) replace `x86_64` with `aarch64`.
 The archive also contains the man page and tab completion, see [below](#man-page-and-tab-completion).
+
+### With cargo
+
+```bash
+cargo install --locked kaskade
+```
+
+Needs Rust 1.85 or newer and installs only the binary, to `~/.cargo/bin`. For `sudo kaskade` call it as
+`sudo ~/.cargo/bin/kaskade`, or copy it to `/usr/local/bin`.
 
 ### Runtime dependencies (Debian/Ubuntu)
 
@@ -103,7 +127,7 @@ cargo build --release
 
 ### Man page and tab completion
 
-From the unpacked archive or the source folder:
+The Debian package installs both. Otherwise, from the unpacked archive or the source folder:
 
 ```bash
 sudo install -Dm644 man/kaskade.1 /usr/local/share/man/man1/kaskade.1
@@ -114,6 +138,18 @@ sudo install -Dm644 completions/_kaskade /usr/local/share/zsh/site-functions/_ka
 
 `man kaskade` then works (in German with a German `LANG`). Bash and zsh complete options, map styles,
 languages and the names of your saved profiles (`kaskade --profile <Tab>`); open a new shell first.
+
+### Verifying a download
+
+GitHub Actions builds every release file from the tagged source, and for each archive and Debian package
+GitHub signs a build attestation (Sigstore). With the [GitHub CLI](https://cli.github.com) you can check
+that a file comes from this repository's release workflow and was not changed afterwards:
+
+```bash
+gh attestation verify kaskade-x86_64-linux.deb --repo ynb-apt/kaskade
+```
+
+The output names the workflow and the commit that built the file. Releases from 1.2.1 on have attestations.
 
 ## Usage
 
@@ -380,16 +416,18 @@ A normal Firefox over Tor is easy to fingerprint. For anonymity use Tor Browser.
 | `i18n.rs` | interface language: `t!("Deutsch", "English")` next to each other in the code |
 | `screenshots.rs` | test-only: example states in both languages as HTML for `tools/screenshots.sh` |
 | `completions/`, `man/` | bash and zsh completion, man pages in English and German |
+| `tools/deb.sh`, `tools/aur.sh` | Debian package from a built binary; `PKGBUILD` and `.SRCINFO` for the AUR package `kaskade-tor-bin` |
 
 ```bash
-cargo test                          # 90 unit and layout tests (140×45, 100×30, 80×24, both languages, all color schemes)
+cargo test                          # 91 unit and layout tests (140×45, 100×30, 80×24, both languages, all color schemes)
 cargo test -- --ignored --nocapture # live tests: real tor, built-in bridges, a desktop notification, README images
 cargo clippy --all-targets -- -W clippy::incompatible_msrv
 tools/screenshots.sh                # regenerate README images in both languages (needs Chrome/Chromium and ffmpeg)
 ```
 
-GitHub Actions builds and tests every push with Rust 1.85 and current stable; publishing a GitHub release
-builds the static binaries (`.github/workflows/release.yml`). Code comments are in German, the interface
+GitHub Actions builds and tests every push with Rust 1.85 and current stable, including the crates.io
+package and an install of the Debian package. Publishing a GitHub release builds the static binaries and
+Debian packages and attests them (`.github/workflows/release.yml`). Code comments are in German, the interface
 is English and German (new texts need both); issues and pull requests in English or German are welcome.
 
 ## License

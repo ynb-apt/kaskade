@@ -496,6 +496,28 @@ mod tests {
         assert!(files[2].1.contains(v) && files[3].1.contains(v), "Version in den Manpages: {v}");
     }
 
+    /// Das Debian- und das AUR-Paket bringen jede Manpage und jede Vervollständigung mit.
+    #[test]
+    fn packages_ship_man_pages_and_completions() {
+        let scripts = [("tools/deb.sh", include_str!("../tools/deb.sh")), ("tools/aur.sh", include_str!("../tools/aur.sh"))];
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut files = Vec::new();
+        for dir in ["completions", "man", "man/de"] {
+            for entry in fs::read_dir(root.join(dir)).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_file() {
+                    files.push(path.strip_prefix(root).unwrap().to_string_lossy().into_owned());
+                }
+            }
+        }
+        assert!(files.len() >= 4, "{files:?}");
+        for f in &files {
+            for (name, text) in scripts {
+                assert!(text.contains(f.as_str()), "{name} packt {f} nicht ein");
+            }
+        }
+    }
+
     #[test]
     fn language_choice() {
         let args = |s: &str| s.split_whitespace().map(String::from).collect::<Vec<_>>();

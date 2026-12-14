@@ -33,3 +33,16 @@ jobs:
       - name: Clippy
         if: matrix.rust == '1.85'
         run: cargo clippy --locked --all-targets -- -D warnings -W clippy::incompatible_msrv
+      - name: crates.io-Paket bauen
+        # Übersetzt das Paket so, wie es auf crates.io landen würde (fehlt eine Datei in include?)
+        if: matrix.rust == '1.85'
+        run: cargo package --locked
+      - name: Debian-Paket installieren und wieder entfernen
+        if: matrix.rust == '1.85'
+        run: |
+          tools/deb.sh target/debug/kaskade amd64 /tmp/kaskade.deb
+          sudo apt-get update -q
+          sudo apt-get install -y -q /tmp/kaskade.deb
+          test "$(command -v kaskade)" = /usr/bin/kaskade
+          kaskade --version
+          sudo apt-get remove -y -q kaskade

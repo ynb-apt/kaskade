@@ -1,15 +1,31 @@
 [package]
 name = "kaskade"
-version = "1.2.0"
+version = "1.2.1"
 edition = "2021"
 rust-version = "1.85"
 resolver = "3"
-description = "TUI für Tor mit wählbaren Entry-/Middle-/Exit-Ländern, optional hinter WireGuard-VPN (Mullvad/Proton), mit Bridges, HTTP-Proxy, Tor-Browser-Start und Programmen über Tor"
+# Englisch, weil crates.io und das GitHub-Repo englisch beschriftet sind.
+description = "Tor with hand-picked entry, middle and exit countries: terminal UI with a world map, optional WireGuard VPN (Mullvad/Proton), bridges, HTTP proxy and any program over Tor"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/ynb-apt/kaskade"
 readme = "README.md"
 keywords = ["tor", "tui", "wireguard", "privacy", "vpn"]
 categories = ["command-line-utilities", "network-programming"]
+# Was auf crates.io landet: Code, Kartendaten, Demo-Relays für die Bild-Tests, Manpages,
+# Vervollständigung und die Paket-Skripte (die Tests lesen sie mit include_str!). Bilder, übrige
+# Werkzeuge und werbung/ bleiben weg.
+include = [
+    "/src/",
+    "/assets/world.bin",
+    "/tools/demo-relays.tsv",
+    "/tools/deb.sh",
+    "/tools/aur.sh",
+    "/completions/",
+    "/man/",
+    "/README.md",
+    "/README.de.md",
+    "/LICENSE",
+]
 
 [dependencies]
 ratatui = "0.29"

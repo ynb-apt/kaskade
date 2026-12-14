@@ -266,6 +266,8 @@ gh attestation verify kaskade-x86_64-linux.deb --repo ynb-apt/kaskade
 ```
 
 Die Ausgabe nennt den Workflow und den Commit, der die Datei gebaut hat. Attestierungen gibt es ab Version 1.2.1.
+`gh attestation` braucht die GitHub-CLI ab 2.49; Debian 13 bringt 2.46 mit, neuere Versionen gibt es auf
+[cli.github.com](https://cli.github.com).
 
 Für das VPN **mit `sudo`** starten (nicht aus einer root-Shell). Nur dann läuft Tor trotzdem als dein User.
 Ohne root ist der VPN-Bereich ausgegraut.

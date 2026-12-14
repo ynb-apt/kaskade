@@ -150,6 +150,8 @@ gh attestation verify kaskade-x86_64-linux.deb --repo ynb-apt/kaskade
 ```
 
 The output names the workflow and the commit that built the file. Releases from 1.2.1 on have attestations.
+`gh attestation` needs GitHub CLI 2.49 or newer; Debian 13 ships 2.46, newer versions are at
+[cli.github.com](https://cli.github.com).
 
 ## Usage
 

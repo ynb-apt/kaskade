@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="status">Status</string>
+    <string name="status_off">Getrennt</string>
+    <string name="status_starting">Verbinde … %1$d %%</string>
+    <string name="status_starting_short">Verbinde …</string>
+    <string name="status_connected">Verbunden</string>
+    <string name="status_stopping">Trenne …</string>
+    <string name="connect">Verbinden</string>
+    <string name="disconnect">Trennen</string>
+    <string name="new_identity">Neue Identität</string>
+    <string name="traffic">↓ %1$s  ↑ %2$s</string>
+    <string name="path">Pfad</string>
+    <string name="path_waiting">Warte auf den ersten Pfad …</string>
+    <string name="path_off">Verbinde dich, um deinen Pfad durch Tor zu sehen.</string>
+    <string name="you">Du</string>
+    <string name="internet">Internet</string>
+    <string name="countries">Länder</string>
+    <string name="role_entry">Entry</string>
+    <string name="role_middle">Middle</string>
+    <string name="role_exit">Exit</string>
+    <string name="role_exclude">Nie</string>
+    <string name="automatic">automatisch</string>
+    <string name="none">keine</string>
+    <plurals name="count_guards">
+        <item quantity="one">%1$d Guard</item>
+        <item quantity="other">%1$d Guards</item>
+    </plurals>
+    <plurals name="count_relays">
+        <item quantity="one">%1$d Relay</item>
+        <item quantity="other">%1$d Relays</item>
+    </plurals>
+    <plurals name="count_exits">
+        <item quantity="one">%1$d Exit</item>
+        <item quantity="other">%1$d Exits</item>
+    </plurals>
+    <plurals name="few_relays">
+        <item quantity="one">Nur %1$d passendes Relay. Tor findet womöglich keinen Pfad.</item>
+        <item quantity="other">Nur %1$d passende Relays. Tor findet womöglich keinen Pfad.</item>
+    </plurals>
+    <string name="no_stats">Relay-Zahlen gibt es nach der ersten Verbindung.</string>
+    <string name="search">Land suchen</string>
+    <string name="clear">Leeren</string>
+    <string name="back">Zurück</string>
+    <string name="presets">Vorlagen</string>
+    <string name="tap_hint">Tippe ein Land auf der Karte oder in der Liste an.</string>
+    <string name="exclude_hint">Relays in diesen Ländern benutzt Tor nie, an keiner Stelle.</string>
+    <string name="anonymity_hint">Feste Länder machen dich leichter von anderen Tor-Nutzern unterscheidbar. Lass eine Position auf automatisch, wenn du keinen Grund hast.</string>
+    <string name="applied">Neue Auswahl ist aktiv.</string>
+    <string name="error_no_permission">Keine VPN-Berechtigung, oder eine andere App ist als durchgehend aktives VPN eingestellt.</string>
+    <string name="error_tor">Tor: %1$s</string>
+    <string name="tor_stopped">Tor wurde beendet. Das VPN sperrt den Verkehr weiter, bis du trennst oder neu verbindest.</string>
+    <string name="notif_channel">Verbindungsstatus</string>
+    <string name="lockdown_hint">Tipp: In den Android-Einstellungen unter VPN kaskade als durchgehend aktives VPN einstellen und „Verbindungen ohne VPN blockieren“ einschalten. Dann verlässt nichts am Tor vorbei das Handy.</string>
+    <string name="vpn_settings">VPN-Einstellungen</string>
+    <string name="version">kaskade %1$s · Tor %2$s</string>
+    <string name="log">Protokoll</string>
+    <string name="share">Teilen</string>
+    <string name="log_empty">Noch keine Einträge. Verbinde dich, um zu sehen, was kaskade und Tor tun.</string>
+    <string name="log_hint">Zeigt Relay-Namen und Länder, aber nicht deine IP-Adresse oder besuchte Seiten: Tor ersetzt Adressen in seinen Meldungen durch [scrubbed].</string>
+    <string name="log_start">Start: kaskade %1$s, Tor %2$s, Android %3$s (API %4$d)</string>
+    <string name="log_countries">Länder: %1$s</string>
+    <string name="log_vpn_up">VPN-Schnittstelle steht, Tunnel zu Tors SOCKS-Port %1$d</string>
+    <string name="log_path">Pfad: %1$s</string>
+    <string name="log_revoked">VPN von einer anderen App übernommen oder Berechtigung entzogen</string>
+    <string name="log_error">Fehler: %1$s</string>
+    <string name="log_crash">Die App ist beim letzten Mal abgestürzt:</string>
+</resources>

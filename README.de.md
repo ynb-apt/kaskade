@@ -2,14 +2,15 @@
 
 <p align="center">
   <b>Tor mit frei wählbaren Entry-, Middle- und Exit-Ländern, als TUI mit Weltkarte.</b><br>
-  Optional hinter WireGuard (Mullvad/Proton) · Bridges · HTTP-Proxy · Tor Browser · Programme über Tor
+  Optional hinter WireGuard (Mullvad/Proton) · Bridges · HTTP-Proxy · Tor Browser · Programme über Tor ·
+  <a href="#android-app-vorschau">Android-App</a>
 </p>
 
 <p align="center">
   <a href="https://github.com/ynb-apt/kaskade/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ynb-apt/kaskade/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/ynb-apt/kaskade/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/ynb-apt/kaskade"></a>
   <img alt="Rust 1.85+" src="https://img.shields.io/badge/Rust-1.85%2B-orange?logo=rust">
-  <img alt="Linux" src="https://img.shields.io/badge/Plattform-Linux-informational?logo=linux&logoColor=white">
+  <img alt="Linux und Android" src="https://img.shields.io/badge/Plattform-Linux%20%7C%20Android-informational?logo=linux&logoColor=white">
   <a href="LICENSE"><img alt="Lizenz: GPL-3.0" src="https://img.shields.io/badge/Lizenz-GPL--3.0-blue"></a>
 </p>
 
@@ -321,6 +322,46 @@ wird beim Lesen ignoriert.
 
 - **`bridges.txt`** (nur für Bridges „eigene“): eine Bridge pro Zeile, wie von bridges.torproject.org.
 
+## Android-App (Vorschau)
+
+kaskade läuft auch auf Android-Handys, als VPN-App ohne Root, zum Beispiel unter GrapheneOS. Sie schickt
+den Verkehr aller Apps durch Tor und bietet dieselbe Wahl von Entry-, Middle-, Exit- und gesperrten
+Ländern, auf einer Weltkarte zum Antippen und Zoomen. Änderungen gelten sofort.
+
+```
+Android:  Apps ➜ VPN-Schnittstelle ➜ hev-socks5-tunnel ➜ Tor (in der App) ➜ Entry ➜ Middle ➜ Exit
+```
+
+**Installieren:** `kaskade-android-arm64.apk` und die zugehörige `.sha256` aus dem
+[neuesten Release](https://github.com/ynb-apt/kaskade/releases/latest) laden, Prüfsumme prüfen und die
+APK auf dem Handy öffnen (einmalig die Installation aus Browser oder Dateimanager erlauben). Für
+automatische Updates `https://github.com/ynb-apt/kaskade` in [Obtainium](https://obtainium.imranr.dev/)
+eintragen. `gh attestation verify kaskade-android-arm64.apk --repo ynb-apt/kaskade` prüft, wo sie gebaut wurde.
+Solange die App nur als Vorabversion erscheint, steht sie in der
+[Release-Liste](https://github.com/ynb-apt/kaskade/releases) statt unter „neuester Release“; in Obtainium
+dafür *Include prereleases* einschalten. Signiert ist jede Version mit demselben Schlüssel, Updates
+überschreiben die App also ohne Datenverlust.
+
+**Empfohlen:** In den Android-Einstellungen unter VPN kaskade als *durchgehend aktives VPN* einstellen und
+*Verbindungen ohne VPN blockieren* einschalten. Dann verlässt nichts am Tor vorbei das Handy, auch nicht,
+während Tor noch startet.
+
+So funktioniert es:
+
+- Tor läuft in der App: [tor-android](https://github.com/guardianproject/tor-android) vom Guardian
+  Project, dieselbe Bibliothek wie in Orbot. Nur Tors eigene Verbindungen gehen am VPN vorbei.
+- [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel) verbindet die VPN-Schnittstelle mit
+  Tors SOCKS-Port. DNS bleibt im Tunnel: Namen löst das Exit-Relay auf, `.onion`-Adressen funktionieren.
+- IPv6 geht ebenfalls in den Tunnel. UDP außer DNS wird verworfen, weil Tor es nicht transportieren kann;
+  die meisten Apps weichen auf TCP aus (QUIC → HTTPS), Sprach- und Videoanrufe über UDP gehen nicht.
+
+Grenzen dieser ersten Version: noch kein WireGuard vor Tor und keine Bridges, nur 64-Bit-ARM (jedes
+aktuelle Handy). Sie ist neu und viel weniger erprobt als [Orbot](https://orbot.app/) oder die Beta von
+[Tor VPN](https://support.torproject.org/tor-vpn/) des Tor Project, verlass dich also nicht darauf, wenn
+deine Sicherheit davon abhängt. Wie bei jedem VPN können Apps das Handy weiterhin auf anderen Wegen
+erkennen (Konten, Geräte-IDs). Und feste Länder machen dich leichter von anderen Tor-Nutzern
+unterscheidbar, siehe [oben](#datenschutz-hinweise-zur-länderwahl).
+
 ## Bedienung
 
 Die Taste `?` zeigt alles in der TUI.
@@ -528,7 +569,7 @@ Ein normaler Firefox über Tor ist leicht zu fingerprinten. Für Anonymität den
 - Wird das Terminal hart geschlossen, beendet sich Tor zwar, der Namespace mit dem VPN bleibt aber
   bestehen (ohne Wirkung aufs System). Der nächste Start räumt ihn ab, oder sofort:
   `sudo ip netns del kaskade`
-- Nur Linux. Getestet sind Control-Port-Protokoll, Parser, Rollen-Steuerung gegen ein echtes Tor und die TUI,
+- Desktop: nur Linux. Getestet sind Control-Port-Protokoll, Parser, Rollen-Steuerung gegen ein echtes Tor und die TUI,
   auch eine echte Sitzung mit Suche, Profil speichern/laden, `--profile`, Statuszeile und Trennen per Klick
   sowie Ränder ziehen mit echten Maus-Ereignissen samt Neustart. Ebenso echt getestet: HTTP-Proxy
   (CONNECT und `http://`), Geschwindigkeitstest, Five Eyes bis in Tors `ExcludeNodes`, Auto-Neuverbinden
@@ -570,19 +611,22 @@ Ein normaler Firefox über Tor ist leicht zu fingerprinten. Für Anonymität den
 | `tools/ne_to_bin.py` | erzeugt `assets/world.bin` aus Natural-Earth-Shapefiles |
 | `completions/`, `man/` | Vervollständigung für bash und zsh, Manpages auf Englisch und Deutsch (ein Test prüft, dass jede Option drinsteht) |
 | `tools/deb.sh`, `tools/aur.sh` | Debian-Paket aus einer fertigen Binärdatei; `PKGBUILD` und `.SRCINFO` für das AUR-Paket `kaskade-tor-bin` |
+| `android/` | Android-App in Kotlin (Jetpack Compose): `VpnService`, Tor über tor-android, hev-socks5-tunnel als Git-Submodul; die Ländertabelle erzeugt Gradle aus `countries.rs`, die Karte ist dieselbe `assets/world.bin` |
 
 ```bash
 cargo test                          # 91 Unit- und Layout-Tests (140×45, 100×30, 80×24, inkl. Profile, Dialoge, Extras, Ränder ziehen, Englisch, Farbschemata)
 cargo test -- --ignored --nocapture # Live-Tests: echtes tor inkl. SETCONF Entry/Middle/Exit, eingebaute Bridges, eine Desktop-Meldung, README-Bilder
 tools/screenshots.sh                # Bilder und GIFs für beide READMEs neu erzeugen (braucht Chrome/Chromium und ffmpeg)
 cargo clippy --all-targets -- -W clippy::incompatible_msrv   # braucht: sudo apt install rust-clippy
+git submodule update --init --recursive && cd android
+./gradlew testDebugUnitTest assembleDebug  # Android-App: Unit-Tests und APK (braucht JDK 17+, Android-SDK, NDK 28.2)
 ```
 
 Die Layout-Tests legen Text-Snapshots unter `target/snapshots/` ab. Neue Texte in der Oberfläche brauchen
 beide Sprachen; ein Test rendert alle Ansichten auf Englisch und schlägt bei deutschen Wörtern an. GitHub Actions baut und testet
-jeden Push mit Rust 1.85 und dem aktuellen stabilen Rust, samt crates.io-Paket und einer Probe-Installation des
-Debian-Pakets (`.github/workflows/ci.yml`). Ein neuer Release auf GitHub baut die statischen Binärdateien und
-Debian-Pakete und bescheinigt ihre Herkunft (`.github/workflows/release.yml`).
+jeden Push mit Rust 1.85 und dem aktuellen stabilen Rust, samt crates.io-Paket, einer Probe-Installation des
+Debian-Pakets und der Android-App (`.github/workflows/ci.yml`). Ein neuer Release auf GitHub baut die statischen
+Binärdateien, Debian-Pakete und die signierte APK und bescheinigt ihre Herkunft (`.github/workflows/release.yml`).
 
 ## Lizenz
 

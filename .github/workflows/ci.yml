@@ -46,3 +46,26 @@ jobs:
           test "$(command -v kaskade)" = /usr/bin/kaskade
           kaskade --version
           sudo apt-get remove -y -q kaskade
+
+  android:
+    name: Android-App
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # hev-socks5-tunnel und seine Bibliotheken
+          submodules: recursive
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: Android-NDK installieren
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358" > /dev/null
+      - name: Unit-Tests und Debug-APK
+        working-directory: android
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
+      - name: APK prüfen
+        run: |
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          ls -l "$apk"
+          unzip -l "$apk" | grep -E 'lib/arm64-v8a/lib(tor|hev-socks5-tunnel)\.so'

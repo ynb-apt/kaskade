@@ -1,8 +1,8 @@
 name: Release
 
 # Ein veröffentlichter GitHub-Release bekommt statische Binärdateien (musl) für x86_64 und aarch64,
-# als Archiv und als Debian-Paket, jeweils mit Prüfsumme und einer Build-Attestierung von GitHub
-# (prüfen mit: gh attestation verify <datei> --repo ynb-apt/kaskade).
+# als Archiv und als Debian-Paket, dazu die Android-App (APK), jeweils mit Prüfsumme und einer
+# Build-Attestierung von GitHub (prüfen mit: gh attestation verify <datei> --repo ynb-apt/kaskade).
 # Von Hand gestartet (workflow_dispatch) wird nur gebaut, die Dateien liegen dann als Artefakte am Lauf.
 on:
   release:
@@ -97,3 +97,58 @@ jobs:
         run: |
           gh release upload "${{ github.event.release.tag_name }}" --clobber \
             "$ASSET.tar.gz" "$ASSET.tar.gz.sha256" "$ASSET.deb" "$ASSET.deb.sha256"
+
+  android:
+    name: Android-App
+    runs-on: ubuntu-24.04
+    env:
+      ASSET: kaskade-android-arm64
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: Android-NDK installieren
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358" > /dev/null
+      - name: Signierschlüssel bereitstellen
+        # Der Schlüssel liegt nur als Secret vor (base64), nie im Repo. Ohne ihn lässt sich die APK
+        # nicht installieren, deshalb bricht ein Release dann ab.
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::Secret ANDROID_KEYSTORE fehlt, die APK kann nicht signiert werden"
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "KASKADE_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+      - name: Unit-Tests und Release-APK
+        working-directory: android
+        env:
+          KASKADE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KASKADE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KASKADE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon testDebugUnitTest assembleRelease
+      - name: Prüfen und Prüfsumme
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk "$ASSET.apk"
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --print-certs "$ASSET.apk"
+          sha256sum "$ASSET.apk" > "$ASSET.apk.sha256"
+          cat "$ASSET.apk.sha256"
+          rm -f "$RUNNER_TEMP/release.jks"
+      - name: Build-Attestierung
+        uses: actions/attest@v4
+        with:
+          subject-path: ${{ env.ASSET }}.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.ASSET }}
+          path: ${{ env.ASSET }}.apk*
+      - name: An den Release hängen
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" --clobber "$ASSET.apk" "$ASSET.apk.sha256"

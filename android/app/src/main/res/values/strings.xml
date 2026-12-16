@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">kaskade</string>
+    <string name="status">Status</string>
+    <string name="status_off">Disconnected</string>
+    <string name="status_starting">Connecting … %1$d %%</string>
+    <string name="status_starting_short">Connecting …</string>
+    <string name="status_connected">Connected</string>
+    <string name="status_stopping">Disconnecting …</string>
+    <string name="connect">Connect</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="new_identity">New identity</string>
+    <string name="traffic">↓ %1$s  ↑ %2$s</string>
+    <string name="path">Path</string>
+    <string name="path_waiting">Waiting for the first circuit …</string>
+    <string name="path_off">Connect to see your path through Tor.</string>
+    <string name="you">You</string>
+    <string name="internet">Internet</string>
+    <string name="countries">Countries</string>
+    <string name="role_entry">Entry</string>
+    <string name="role_middle">Middle</string>
+    <string name="role_exit">Exit</string>
+    <string name="role_exclude">Never</string>
+    <string name="automatic">automatic</string>
+    <string name="none">none</string>
+    <plurals name="count_guards">
+        <item quantity="one">%1$d guard</item>
+        <item quantity="other">%1$d guards</item>
+    </plurals>
+    <plurals name="count_relays">
+        <item quantity="one">%1$d relay</item>
+        <item quantity="other">%1$d relays</item>
+    </plurals>
+    <plurals name="count_exits">
+        <item quantity="one">%1$d exit</item>
+        <item quantity="other">%1$d exits</item>
+    </plurals>
+    <plurals name="few_relays">
+        <item quantity="one">Only %1$d matching relay. Tor may not find a path.</item>
+        <item quantity="other">Only %1$d matching relays. Tor may not find a path.</item>
+    </plurals>
+    <string name="no_stats">Relay counts appear after the first connection.</string>
+    <string name="search">Search country</string>
+    <string name="clear">Clear</string>
+    <string name="back">Back</string>
+    <string name="presets">Presets</string>
+    <string name="tap_hint">Tap a country on the map or in the list.</string>
+    <string name="exclude_hint">Tor never uses relays in these countries, in any position.</string>
+    <string name="anonymity_hint">Fixed countries make you easier to tell apart from other Tor users. Leave a position on automatic unless you have a reason.</string>
+    <string name="applied">New selection is active.</string>
+    <string name="error_no_permission">No VPN permission, or another app is set as always-on VPN.</string>
+    <string name="error_tor">Tor: %1$s</string>
+    <string name="tor_stopped">Tor has stopped. The VPN keeps blocking traffic until you disconnect or reconnect.</string>
+    <string name="notif_channel">Connection status</string>
+    <string name="lockdown_hint">Tip: In Android settings under VPN, set kaskade as always-on VPN and turn on “Block connections without VPN”. Then nothing leaves the phone outside Tor.</string>
+    <string name="vpn_settings">VPN settings</string>
+    <string name="version">kaskade %1$s · Tor %2$s</string>
+    <string name="log">Log</string>
+    <string name="share">Share</string>
+    <string name="log_empty">No entries yet. Connect to see what kaskade and Tor are doing.</string>
+    <string name="log_hint">Shows relay names and countries, but not your IP address or the sites you visit: Tor replaces addresses in its messages with [scrubbed].</string>
+    <string name="log_start">Starting: kaskade %1$s, Tor %2$s, Android %3$s (API %4$d)</string>
+    <string name="log_countries">Countries: %1$s</string>
+    <string name="log_vpn_up">VPN interface is up, tunnel to Tor\'s SOCKS port %1$d</string>
+    <string name="log_path">Path: %1$s</string>
+    <string name="log_revoked">VPN taken over by another app or permission revoked</string>
+    <string name="log_error">Error: %1$s</string>
+    <string name="log_crash">The app crashed last time:</string>
+</resources>

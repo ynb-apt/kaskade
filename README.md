@@ -2,14 +2,15 @@
 
 <p align="center">
   <b>Tor with hand-picked entry, middle and exit countries, as a terminal UI with a world map.</b><br>
-  Optionally behind WireGuard (Mullvad/Proton) · bridges · HTTP proxy · Tor Browser · any program over Tor
+  Optionally behind WireGuard (Mullvad/Proton) · bridges · HTTP proxy · Tor Browser · any program over Tor ·
+  <a href="#android-app-preview">Android app</a>
 </p>
 
 <p align="center">
   <a href="https://github.com/ynb-apt/kaskade/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ynb-apt/kaskade/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/ynb-apt/kaskade/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/ynb-apt/kaskade"></a>
   <img alt="Rust 1.85+" src="https://img.shields.io/badge/Rust-1.85%2B-orange?logo=rust">
-  <img alt="Linux" src="https://img.shields.io/badge/platform-Linux-informational?logo=linux&logoColor=white">
+  <img alt="Linux and Android" src="https://img.shields.io/badge/platform-Linux%20%7C%20Android-informational?logo=linux&logoColor=white">
   <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-blue"></a>
 </p>
 
@@ -152,6 +153,44 @@ gh attestation verify kaskade-x86_64-linux.deb --repo ynb-apt/kaskade
 The output names the workflow and the commit that built the file. Releases from 1.2.1 on have attestations.
 `gh attestation` needs GitHub CLI 2.49 or newer; Debian 13 ships 2.46, newer versions are at
 [cli.github.com](https://cli.github.com).
+
+## Android app (preview)
+
+kaskade also runs on Android phones, as a VPN app without root, e.g. on GrapheneOS. It sends the
+traffic of all apps through Tor and has the same choice of entry, middle, exit and "never" countries,
+on a world map you can tap and zoom. Changes apply live.
+
+```
+Android:  apps ➜ VPN interface ➜ hev-socks5-tunnel ➜ Tor (inside the app) ➜ Entry ➜ Middle ➜ Exit
+```
+
+**Install:** download `kaskade-android-arm64.apk` and its `.sha256` from the
+[latest release](https://github.com/ynb-apt/kaskade/releases/latest), check the checksum and open the APK
+on the phone (allow installing from your browser or file manager once). For automatic updates add
+`https://github.com/ynb-apt/kaskade` to [Obtainium](https://obtainium.imranr.dev/).
+`gh attestation verify kaskade-android-arm64.apk --repo ynb-apt/kaskade` checks where it was built.
+While the app only comes as a pre-release, it is in the [list of releases](https://github.com/ynb-apt/kaskade/releases)
+rather than under "latest release"; in Obtainium, turn on *Include prereleases* for it. Every version is
+signed with the same key, so updates replace the app without losing its settings.
+
+**Recommended:** in Android's settings under VPN, set kaskade as *always-on VPN* and turn on *Block
+connections without VPN*. Then nothing leaves the phone outside Tor, also while Tor is still starting.
+
+How it works:
+
+- Tor runs inside the app: [tor-android](https://github.com/guardianproject/tor-android) from the
+  Guardian Project, the same library Orbot uses. Its own connections are the only ones that bypass the VPN.
+- [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel) connects the VPN interface to Tor's
+  SOCKS port. DNS stays in the tunnel: names are resolved by the exit relay, `.onion` addresses work.
+- IPv6 is captured as well. UDP other than DNS is dropped because Tor cannot carry it; most apps fall back
+  to TCP (QUIC → HTTPS), voice and video calls over UDP do not work.
+
+Limitations of this first version: no WireGuard in front of Tor and no bridges yet, only 64-bit ARM
+(every current phone). It is new and much less tested than [Orbot](https://orbot.app/) or the Tor
+Project's own [Tor VPN](https://support.torproject.org/tor-vpn/) beta, so do not rely on it if your
+safety depends on it. As with every VPN, apps can still identify the phone by other means (accounts,
+device IDs). And fixed countries make you easier to tell apart from other Tor users, see
+[above](#privacy-notes-on-choosing-countries).
 
 ## Usage
 
@@ -394,7 +433,7 @@ A normal Firefox over Tor is easy to fingerprint. For anonymity use Tor Browser.
   running instance, which is *not* over Tor (Firefox, Chromium, many messengers). Close it first or use a
   separate profile. The program still sees your files and your session's D-Bus.
 - Countries come from Tor's own GeoIP database, which can be wrong for single relays.
-- Linux only. Tested against a real Tor (control protocol, roles, `ExcludeNodes`, HTTP proxy, speed test,
+- Desktop: Linux only. Tested against a real Tor (control protocol, roles, `ExcludeNodes`, HTTP proxy, speed test,
   auto-reconnect, program over Tor in a user namespace, the built-in obfs4, Snowflake and meek bridges, the
   version check) and a local WireGuard server; notifications on a KDE desktop. Not yet tested: the namespace
   VPN against a real Proton server, WebTunnel bridges, notifications under `sudo`; reports welcome.
@@ -419,17 +458,20 @@ A normal Firefox over Tor is easy to fingerprint. For anonymity use Tor Browser.
 | `screenshots.rs` | test-only: example states in both languages as HTML for `tools/screenshots.sh` |
 | `completions/`, `man/` | bash and zsh completion, man pages in English and German |
 | `tools/deb.sh`, `tools/aur.sh` | Debian package from a built binary; `PKGBUILD` and `.SRCINFO` for the AUR package `kaskade-tor-bin` |
+| `android/` | Android app in Kotlin (Jetpack Compose): `VpnService`, Tor via tor-android, hev-socks5-tunnel as a git submodule; the country table is generated from `countries.rs`, the map is the same `assets/world.bin` |
 
 ```bash
 cargo test                          # 91 unit and layout tests (140×45, 100×30, 80×24, both languages, all color schemes)
 cargo test -- --ignored --nocapture # live tests: real tor, built-in bridges, a desktop notification, README images
 cargo clippy --all-targets -- -W clippy::incompatible_msrv
 tools/screenshots.sh                # regenerate README images in both languages (needs Chrome/Chromium and ffmpeg)
+git submodule update --init --recursive && cd android
+./gradlew testDebugUnitTest assembleDebug  # Android app: unit tests and APK (needs JDK 17+, Android SDK, NDK 28.2)
 ```
 
 GitHub Actions builds and tests every push with Rust 1.85 and current stable, including the crates.io
-package and an install of the Debian package. Publishing a GitHub release builds the static binaries and
-Debian packages and attests them (`.github/workflows/release.yml`). Code comments are in German, the interface
+package, an install of the Debian package and the Android app. Publishing a GitHub release builds the static
+binaries, Debian packages and the signed APK and attests them (`.github/workflows/release.yml`). Code comments are in German, the interface
 is English and German (new texts need both); issues and pull requests in English or German are welcome.
 
 ## License

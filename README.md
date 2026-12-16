@@ -1,14 +1,14 @@
 <h1 align="center">kaskade</h1>
 
 <p align="center">
-  <b>Tor with hand-picked entry, middle and exit countries, as a terminal UI with a world map.</b><br>
-  Optionally behind WireGuard (Mullvad/Proton) · bridges · HTTP proxy · Tor Browser · any program over Tor ·
-  <a href="#android-app-preview">Android app</a>
+  <b>Tor with hand-picked entry, middle and exit countries.</b><br>
+  A terminal UI with a world map for Linux, and a VPN app for Android.
 </p>
 
 <p align="center">
   <a href="https://github.com/ynb-apt/kaskade/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ynb-apt/kaskade/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/ynb-apt/kaskade/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/ynb-apt/kaskade"></a>
+  <a href="https://crates.io/crates/kaskade"><img alt="crates.io" src="https://img.shields.io/crates/v/kaskade?logo=rust"></a>
   <img alt="Rust 1.85+" src="https://img.shields.io/badge/Rust-1.85%2B-orange?logo=rust">
   <img alt="Linux and Android" src="https://img.shields.io/badge/platform-Linux%20%7C%20Android-informational?logo=linux&logoColor=white">
   <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-blue"></a>
@@ -25,6 +25,16 @@ kaskade runs its own Tor instance and lets you decide, per role, which countries
 country on the map and choose **Entry**, **Middle**, **Exit** or **never**. Changes apply live, without
 restarting Tor. It feels like a VPN app: pick a profile, connect, see where your traffic leaves the network.
 
+- **Countries per role:** several per role, or "never" for single countries and whole groups such as the
+  Five Eyes. kaskade checks the real exit country after every change and warns about choices that hurt anonymity.
+- **WireGuard in front of Tor (optional):** Mullvad or Proton, in its own network namespace with a hard kill
+  switch. The rest of your system stays untouched.
+- **Everything around it:** bridges (obfs4, Snowflake, meek, WebTunnel), an HTTP proxy, Tor Browser with your
+  country choice, and any program over Tor in a network that only knows Tor.
+- **[Android app](#android-app-preview) (preview):** sends all apps through Tor, with the same country choice,
+  no root needed.
+- English and German, static binaries, a Debian package, signed and attested releases.
+
 ```
 Tor:             You ➜ [VPN (optional)] ➜ [Bridge] / Entry ➜ Middle ➜ Exit
                                          countries per role, some never
@@ -32,19 +42,24 @@ over Tor:        Tor Browser (b), SOCKS :9250, HTTP proxy :9252, "program over T
 other programs:  You ➜ Internet (direct, the VPN only applies to Tor)
 ```
 
-> [!NOTE]
-> The interface speaks English and German and follows your system language (`LANG`).
-> Switch it in Extras (`o` → `Language · Sprache`, remembered) or for one session with `--lang en`.
+**Contents:** [Quick start](#quick-start) · [Installation](#installation) · [Android app](#android-app-preview) ·
+[Usage](#usage) · [Features](#features) · [Extras](#extras-o) · [Privacy notes](#privacy-notes-on-choosing-countries) ·
+[VPN setup](#vpn-setup-optional) · [Programs over Tor](#using-programs-over-tor) · [Root](#what-runs-as-root) ·
+[Limitations](#honest-limitations) · [Security](#security) · [Development](#development) · [License](#license)
 
 ## Quick start
 
-1. Start `kaskade` (with VPN: `sudo kaskade`).
+1. Start `kaskade` (with VPN: `sudo kaskade`) after [installing it](#installation).
 2. Press `/`, type `switzerland`, press `Enter` twice: Switzerland is now the exit country.
    (Or click it on the map.)
 3. `c` connects. The status line then shows `● Connected  Exit Switzerland  …  0:00:12  ↓ 1.2 MB/s ↑ 40 kB/s`.
 4. `b` starts Tor Browser through kaskade's Tor. Point other programs at SOCKS `127.0.0.1:9250` or the
    HTTP proxy `127.0.0.1:9252`, or start them over Tor with `r` (see [below](#using-programs-over-tor)).
 5. Like the combination? `p`, `s`, type a name, `Enter`. From now on `1` loads and connects it with one key.
+
+> [!NOTE]
+> The interface speaks English and German and follows your system language (`LANG`).
+> Switch it in Extras (`o` → `Language · Sprache`, remembered) or for one session with `--lang en`.
 
 <table>
   <tr>
@@ -60,6 +75,8 @@ other programs:  You ➜ Internet (direct, the VPN only applies to Tor)
 <sub>All images show example data (`tools/screenshots.sh`); IP addresses are from documentation ranges (RFC 5737).</sub>
 
 ## Installation
+
+The desktop version runs on Linux, on x86_64 and 64-bit ARM. For phones see the [Android app](#android-app-preview).
 
 ### Debian and Ubuntu package
 
@@ -88,8 +105,8 @@ tar xzf kaskade-x86_64-linux.tar.gz
 sudo install -m 755 kaskade-*-x86_64-linux/kaskade /usr/local/bin/
 ```
 
-For 64-bit ARM (e.g. Raspberry Pi 4/5) replace `x86_64` with `aarch64`.
-The archive also contains the man page and tab completion, see [below](#man-page-and-tab-completion).
+For 64-bit ARM replace `x86_64` with `aarch64`. The archive also contains the man pages and tab completion,
+see [below](#man-page-and-tab-completion).
 
 ### With cargo
 
@@ -99,6 +116,17 @@ cargo install --locked kaskade
 
 Needs Rust 1.85 or newer and installs only the binary, to `~/.cargo/bin`. For `sudo kaskade` call it as
 `sudo ~/.cargo/bin/kaskade`, or copy it to `/usr/local/bin`.
+
+### From source
+
+Needs Rust 1.85 or newer (Debian 13: `sudo apt install cargo git`).
+
+```bash
+git clone https://github.com/ynb-apt/kaskade.git
+cd kaskade
+cargo build --release
+./target/release/kaskade
+```
 
 ### Runtime dependencies (Debian/Ubuntu)
 
@@ -114,17 +142,6 @@ sudo systemctl disable --now tor             # optional, the system Tor is not n
 
 `MiddleNodes` exists since Tor 0.4.3. If your Tor does not know it
 (`tor --list-torrc-options | grep MiddleNodes`), the middle role is greyed out and the log says why.
-
-### From source
-
-Needs Rust 1.85 or newer (Debian 13: `sudo apt install cargo`).
-
-```bash
-git clone https://github.com/ynb-apt/kaskade.git
-cd kaskade
-cargo build --release
-./target/release/kaskade
-```
 
 ### Man page and tab completion
 
@@ -142,9 +159,9 @@ languages and the names of your saved profiles (`kaskade --profile <Tab>`); open
 
 ### Verifying a download
 
-GitHub Actions builds every release file from the tagged source, and for each archive and Debian package
-GitHub signs a build attestation (Sigstore). With the [GitHub CLI](https://cli.github.com) you can check
-that a file comes from this repository's release workflow and was not changed afterwards:
+GitHub Actions builds every release file from the tagged source, and for each archive, Debian package and
+the Android APK GitHub signs a build attestation (Sigstore). With the [GitHub CLI](https://cli.github.com)
+you can check that a file comes from this repository's release workflow and was not changed afterwards:
 
 ```bash
 gh attestation verify kaskade-x86_64-linux.deb --repo ynb-apt/kaskade
@@ -156,9 +173,9 @@ The output names the workflow and the commit that built the file. Releases from 
 
 ## Android app (preview)
 
-kaskade also runs on Android phones, as a VPN app without root, e.g. on GrapheneOS. It sends the
-traffic of all apps through Tor and has the same choice of entry, middle, exit and "never" countries,
-on a world map you can tap and zoom. Changes apply live.
+kaskade also runs on Android phones, as a VPN app without root, e.g. on GrapheneOS. It sends the traffic of
+all apps through Tor and has the same choice of entry, middle, exit and "never" countries, on a world map you
+can tap and zoom. Changes apply live.
 
 <p align="center">
   <img src="docs/screenshots/android/connected.png" width="24%" alt="Connected: status ring, live traffic, path on the map and as a cascade">
@@ -171,19 +188,47 @@ on a world map you can tap and zoom. Changes apply live.
 Android:  apps ➜ VPN interface ➜ hev-socks5-tunnel ➜ Tor (inside the app) ➜ Entry ➜ Middle ➜ Exit
 ```
 
-**Install:** download `kaskade-android-arm64.apk` and its `.sha256` from the
-[latest release](https://github.com/ynb-apt/kaskade/releases/latest), check the checksum and open the APK
-on the phone (allow installing from your browser or file manager once). For automatic updates add
-`https://github.com/ynb-apt/kaskade` to [Obtainium](https://obtainium.imranr.dev/).
-`gh attestation verify kaskade-android-arm64.apk --repo ynb-apt/kaskade` checks where it was built.
-While the app only comes as a pre-release, it is in the [list of releases](https://github.com/ynb-apt/kaskade/releases)
-rather than under "latest release"; in Obtainium, turn on *Include prereleases* for it. Every version is
-signed with the same key, so updates replace the app without losing its settings.
+### Install
 
-**Recommended:** in Android's settings under VPN, set kaskade as *always-on VPN* and turn on *Block
-connections without VPN*. Then nothing leaves the phone outside Tor, also while Tor is still starting.
+Needs Android 10 or newer on 64-bit ARM (every current phone). No root and no Google Play services.
 
-How it works:
+- **With [Obtainium](https://obtainium.imranr.dev/)** (recommended, brings updates):
+  **[Add kaskade to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22io.github.ynb_apt.kaskade%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fynb-apt%2Fkaskade%22%2C%22author%22%3A%22ynb-apt%22%2C%22name%22%3A%22kaskade%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Atrue%7D%22%7D)**
+  opens Obtainium with kaskade already set up. By hand: add `https://github.com/ynb-apt/kaskade` and turn on
+  *Include prereleases*, because the app is only published as a pre-release for now.
+- **Directly:** download `kaskade-android-arm64.apk` and its `.sha256` from the newest release marked
+  *Pre-release* on the [releases page](https://github.com/ynb-apt/kaskade/releases), check the checksum and
+  open the APK on the phone (allow installing from your browser or file manager once).
+
+Every version is signed with the same key, so updates replace the app and keep its settings. To check the
+signature, for example with [AppVerifier](https://github.com/soupslurpr/AppVerifier), compare the SHA-256 of
+the signing certificate:
+
+```
+io.github.ynb_apt.kaskade
+E1:1F:6D:E0:7C:DA:1B:74:9B:D5:8B:EC:7D:BC:A8:D4:CB:14:E6:3E:3C:98:FF:47:62:F7:C6:C6:D3:52:0D:46
+```
+
+`gh attestation verify kaskade-android-arm64.apk --repo ynb-apt/kaskade` checks where the APK was built.
+
+> [!TIP]
+> In Android's settings under VPN, set kaskade as *always-on VPN* and turn on *Block connections without
+> VPN*. Then nothing leaves the phone outside Tor, also while Tor is still starting.
+
+### What the app does
+
+- **Status at a glance:** a ring in the role colors that fills while Tor starts, the exit country with its
+  flag, and live download and upload rates with a graph of the last minute.
+- **Your path:** the current circuit on the world map and as a cascade You → Entry → Middle → Exit → Internet,
+  with nickname, IP address and country of each relay.
+- **Countries per role:** tap them on the map or pick them from a searchable list with relay counts per role.
+  Presets exclude the Five, Nine or Fourteen Eyes. With fewer than 5 matching relays the app warns.
+- **New identity** in the app and in the notification, which also has *Disconnect*.
+- **Log** of what kaskade and Tor are doing, with relay names and countries but never your IP address or the
+  sites you visit, ready to share with a bug report. A crash shows up there on the next start.
+- English and German, following the system language (or the per-app language in Android's settings).
+
+### How it works
 
 - Tor runs inside the app: [tor-android](https://github.com/guardianproject/tor-android) from the
   Guardian Project, the same library Orbot uses. Its own connections are the only ones that bypass the VPN.
@@ -192,12 +237,14 @@ How it works:
 - IPv6 is captured as well. UDP other than DNS is dropped because Tor cannot carry it; most apps fall back
   to TCP (QUIC → HTTPS), voice and video calls over UDP do not work.
 
-Limitations of this first version: no WireGuard in front of Tor and no bridges yet, only 64-bit ARM
-(every current phone). It is new and much less tested than [Orbot](https://orbot.app/) or the Tor
-Project's own [Tor VPN](https://support.torproject.org/tor-vpn/) beta, so do not rely on it if your
-safety depends on it. As with every VPN, apps can still identify the phone by other means (accounts,
-device IDs). And fixed countries make you easier to tell apart from other Tor users, see
-[above](#privacy-notes-on-choosing-countries).
+### Limitations
+
+Not yet in the app: WireGuard in front of Tor, bridges, and excluding single apps from the VPN; it runs on
+64-bit ARM only. The app is new and much less tested than [Orbot](https://orbot.app/) or the Tor Project's own
+[Tor VPN](https://support.torproject.org/tor-vpn/) beta, so do not rely on it if your safety depends on it.
+As with every VPN, apps can still identify the phone by other means (accounts, device IDs). And fixed
+countries make you easier to tell apart from other Tor users, see the
+[privacy notes](#privacy-notes-on-choosing-countries).
 
 ## Usage
 
@@ -220,10 +267,21 @@ Without root the VPN section is greyed out.
 | `--lang <de\|en>` | interface language for this session (default: the choice from Extras, else the system language) |
 | `--allow-tor-without-vpn` | configs exist, but Tor may run without VPN |
 | `-c`, `--connect` | connect right after start |
-| `--profile <name\|no>` | start with a saved profile and connect, e.g. `--profile 1` |
+| `--profile <name\|no>` | start with a saved profile and connect, e.g. `--profile "Swiss exit"` or `--profile 1` |
 | `-V`, `--version` | print the version |
 
-### Keys
+An unknown profile stops before the start and lists the existing ones.
+
+### The window
+
+At the top the status line (`● Connected  Exit Switzerland  VPN ● NL (proton)  SOCKS 127.0.0.1:9250 · HTTP :9252  0:12:34  ↓ … ↑ …`,
+after a drop `⟳ Retry in 5 s`), on the left the map, on the right **Profiles** (the first nine, the active one
+with `●`), **Tor roles** (chips, excluded countries in the `Never` row, hints), **Country** (relays, guards,
+exits and share of exit capacity of the hovered or chosen country) and **VPN** (one line, expandable). Below
+them the live route, the buttons and the log. Every border between them can be dragged with the mouse; in a
+smaller terminal the sections shrink on their own.
+
+### Keys and mouse
 
 `?` shows all of this inside the TUI.
 
@@ -258,11 +316,40 @@ Without root the VPN section is greyed out.
 | click `○ Disconnected` / `● Connected` | connect / disconnect |
 | click a profile | load profile and connect |
 
+### What kaskade remembers
+
+Small text files in `~/.config/kaskade/`, owned by you even under `sudo`:
+
+- **`ui.toml`:** map style, the last countries (including excluded ones) and VPN server, the dragged sizes and
+  the Extras. Keys and values are German, also with the English interface. "No VPN" is deliberately *not*
+  remembered, so Tor never starts without the VPN by accident.
+- **`profiles.conf`:** one section per profile, fine to edit by hand:
+
+```ini
+[Swiss exit]
+entry =
+middle = se
+exit = ch, at
+exclude = us, gb, ca, au, nz
+vpn = proton/NL-FREE-12
+bridges = snowflake
+neue_route_min = 10
+```
+
+`vpn = aus` means without VPN; without the line the profile leaves the VPN as it is. The same holds for
+`bridges` (only stored when bridges were on) and `neue_route_min` (route timer, `0` = off). Countries are
+ISO codes (`uk` works too); unknown lines are ignored.
+
+- **`bridges.txt`** (only for Bridges → custom): one bridge per line, as from bridges.torproject.org.
+
+Relay counts are cached in `~/.cache/kaskade/relays.tsv`, so the map is right from the next start on.
+
 ## Features
 
 - **Roles per country:** clicking a country opens a menu at the click position:
   `As entry (guard)` · `As middle` · `As exit` · `Never use` · `Remove`.
   Several countries per role work, e.g. exit = {DE, NL, CH}. No choice means automatic.
+  "Never use" excludes the country from every role (`ExcludeNodes`) and shows it as a red `×` on the map.
   If a country has no relays for a role, the entry is greyed out and says why.
 - **Live, no restart:** every change is a single
   `SETCONF EntryNodes=… MiddleNodes=… ExitNodes=… ExcludeNodes=… StrictNodes=…` on the control port.
@@ -275,11 +362,12 @@ Without root the VPN section is greyed out.
   A mismatch shows a red `✗`. `i` checks again and also shows your IP without Tor.
 - **Real relay data:** after bootstrapping kaskade reads the consensus (`GETINFO ns/all` + `ip-to-country`)
   and counts relays, guards, exits and consensus bandwidth per country. The side panel shows each country's
-  share of Tor's exit capacity and the fastest exit countries. Cached in `~/.cache/kaskade/relays.tsv`.
+  share of Tor's exit capacity and the fastest exit countries.
 - **Profiles:** save a combination of countries (plus VPN server, bridges and route timer) under a name.
-  The first nine are in the side panel and load with `1`–`9`, including connecting. Stored in
-  `~/.config/kaskade/profiles.conf`. Bridges are only stored when they are on, so loading a profile never
-  turns them off behind your back.
+  The first nine are in the side panel and load with `1`–`9`, including connecting. Bridges are only stored
+  when they are on, so loading a profile never turns them off behind your back.
+- **Country search:** `/` and a few letters: English or German name, ISO code or everyday names
+  (`holland`, `england`, `america`), accents optional. `Enter` opens the role menu with exit preselected.
 - **Status like a VPN app:** `● Connected` / `◐ Connecting 45%` / `○ Disconnected` (clickable), with real exit
   country, VPN, SOCKS address, connection time and current data rate over Tor.
 - **Map:** coastlines and borders as lines (Natural Earth 1:50m), Braille, HalfBlock or Dot style. The live
@@ -292,7 +380,7 @@ Without root the VPN section is greyed out.
   as root, and exiting together with kaskade.
 - **Remembers your last choice:** countries, VPN server, map style, layout and Extras are back on next start.
 - **English and German:** interface, log and error messages in both languages, country names and number
-  formats included. Search finds countries by their English and German names.
+  formats included.
 - **Notifications:** a desktop message when the connection drops, the VPN fails (kill switch), the exit is
   in the wrong country, and when everything is back. Sent with `notify-send` or, if that is missing, `gdbus`;
   under `sudo` as your user. Can be turned off in Extras.
@@ -300,6 +388,8 @@ Without root the VPN section is greyed out.
   and warns in the log if it is old or obsolete.
 - **Light terminals and `NO_COLOR`:** Extras → Colors switches between dark, light and no colors.
   Without a choice, kaskade follows [`NO_COLOR`](https://no-color.org).
+- **Man page and tab completion** for bash and zsh, including the names of your profiles
+  ([installation](#man-page-and-tab-completion)).
 
 <p align="center"><img src="docs/screenshots/light.png" width="80%" alt="kaskade in the light color scheme"></p>
 
@@ -331,6 +421,7 @@ If less than 50 % of exit capacity remains, kaskade warns. Single countries are 
 are the same as in Tor Browser. meek goes through a CDN: slow, but the last resort when obfs4 and Snowflake are
 blocked (needs `obfs4proxy`). Own bridges (e.g. from <https://bridges.torproject.org>) go line by line into
 `~/.config/kaskade/bridges.txt`. With bridges, the bridge is the first hop, so entry countries don't apply.
+Bridges and the VPN work together (the bridge connection goes through the VPN).
 
 **WebTunnel** bridges look like ordinary HTTPS. There are no built-in ones: the Tor Project hands them out
 one by one so censors cannot collect them as a list. Get some at <https://bridges.torproject.org> (choose
@@ -358,6 +449,9 @@ kaskade shows these warnings in the roles panel:
 - **Too few relays:** with fewer than 5 matching relays per role kaskade warns; with very few, Tor may not
   build a circuit at all.
 - A fixed exit country is good for geo-unblocking, not for maximum anonymity.
+- `StrictNodes 1` is set as soon as a role is fixed or a country excluded. It mainly affects `ExcludeNodes`:
+  Tor then avoids excluded countries even where an onion service or a directory fetch would otherwise need
+  them, which can make single connections fail.
 - **Excluding countries is no protection from intelligence services as such.** Traffic can still cross
   their networks (submarine cables, transit); it only keeps relays there out of your route.
 
@@ -388,21 +482,48 @@ The VPN applies **only to Tor**:
 
 Each subfolder is a provider. The files contain your private key: `chmod 600 ~/.config/kaskade/*/*.conf`.
 
-**Proton VPN** (works with the free plan): sign in at <https://account.protonvpn.com> → **Downloads** →
-**WireGuard configuration**, enter a name, platform **GNU/Linux**, pick a server, **Create**, **Download**.
-Repeat for more servers (one config per server). Move the files to `~/.config/kaskade/proton/`.
-Free plans allow **one** simultaneous connection.
+### Proton VPN (works with the free plan)
 
-**Mullvad:** Account → WireGuard configuration → Linux → choose servers, download the ZIP and unpack it to
-`~/.config/kaskade/mullvad/`.
+1. Sign in at <https://account.protonvpn.com> → **Downloads** → **WireGuard configuration**.
+2. Enter a name (e.g. `kaskade`), platform **GNU/Linux**, pick a server. Free plans only offer the free servers.
+3. **Create**, then **Download**. Repeat for more servers: one config per server, two or three are usually enough.
+4. Move the files into place:
+   ```bash
+   mkdir -p ~/.config/kaskade/proton
+   mv ~/Downloads/*.conf ~/.config/kaskade/proton/
+   chmod 600 ~/.config/kaskade/proton/*.conf
+   ```
+5. `sudo kaskade`, then `v` expands the VPN section, `s` picks a server, `c` connects.
 
-Then `sudo kaskade`, `v` expands the VPN section, `s` picks a server, `c` connects.
+Free plans allow **one** simultaneous connection. If the Proton app runs on another device, the server may
+refuse the connection.
 
-kaskade checks each config: the server's country (Proton server name, file name, or Tor's GeoIP), a full
-tunnel (`AllowedIPs = 0.0.0.0/0`), and a real **handshake**: it waits up to 10 s for the first one and
-otherwise tears the VPN down and does not start Tor. While connected it checks every 15 s that the server
-still answers. `Table`, `PreUp`/`PostUp` are ignored (kaskade does not use wg-quick); `DNS` only applies
-inside the namespace.
+### Mullvad
+
+Account → WireGuard configuration → Linux → choose servers, download the ZIP and unpack it to
+`~/.config/kaskade/mullvad/`. The file names already fit.
+
+### What kaskade checks
+
+- **The server's country:** from Proton's server name in the config, then the file name, then Tor's GeoIP.
+- **A full tunnel:** configs without `AllowedIPs = 0.0.0.0/0` are skipped, since Tor needs to reach every relay.
+- **A real handshake:** WireGuard reports success even if the server never answers, so kaskade waits up to
+  10 s for the first handshake and otherwise tears the VPN down and does not start Tor. While connected it
+  checks every 15 s that the server still answers.
+- **Not used:** `Table` and `PreUp`/`PostUp` (kaskade does not use wg-quick). `DNS` only applies inside the
+  namespace. Without `PersistentKeepalive` kaskade sets 25 s.
+
+### Behavior
+
+- **No configs:** `c` starts Tor directly; your ISP then sees that you use Tor, but not where to.
+- **Configs present:** `c` connects the VPN first, then Tor. Without `sudo` the VPN section is grey and `c`
+  says what to do (start with `sudo` or use `--allow-tor-without-vpn`).
+- **Kill switch:** if `kas0` disappears, Tor has no route anymore. kaskade notices within a second, stops Tor
+  and cleans up. With auto-reconnect (default) it then rebuilds VPN and Tor, also when the server has not
+  answered for 3 minutes (e.g. after standby).
+- **Without VPN on purpose:** pick "no VPN" with `s` (or a profile with `vpn = aus`) for this session.
+- **Switching the VPN while Tor runs:** pick a server with `s`, then `c` (button `⇄ Switch VPN`): kaskade
+  stops Tor, rebuilds the VPN and starts Tor again.
 
 ## Using programs over Tor
 
@@ -416,7 +537,10 @@ inside the namespace.
 - **Program over Tor** (`r`, needs `sudo`): runs any program (e.g. `thunderbird`) as your user in its own
   network namespace `kaskade-app` whose only way out is Tor: TCP goes to Tor's `TransPort`, DNS to Tor's
   `DNSPort` (including `.onion`), everything else (UDP, IPv6) is blocked. The program needs no proxy settings.
+  Its output goes to `/run/kaskade/apps.log`.
 - **curl:** `curl --socks5-hostname 127.0.0.1:9250 https://check.torproject.org/api/ip`
+- **Firefox** (for trying it out): Settings → Network settings → Manual proxy configuration, SOCKS host
+  `127.0.0.1`, port `9250`, SOCKS v5, tick "Proxy DNS when using SOCKS v5".
 - **CLI tools:** `torsocks` or `proxychains` on port 9250.
 
 A normal Firefox over Tor is easy to fingerprint. For anonymity use Tor Browser.
@@ -440,10 +564,18 @@ A normal Firefox over Tor is easy to fingerprint. For anonymity use Tor Browser.
   running instance, which is *not* over Tor (Firefox, Chromium, many messengers). Close it first or use a
   separate profile. The program still sees your files and your session's D-Bus.
 - Countries come from Tor's own GeoIP database, which can be wrong for single relays.
-- Desktop: Linux only. Tested against a real Tor (control protocol, roles, `ExcludeNodes`, HTTP proxy, speed test,
-  auto-reconnect, program over Tor in a user namespace, the built-in obfs4, Snowflake and meek bridges, the
-  version check) and a local WireGuard server; notifications on a KDE desktop. Not yet tested: the namespace
-  VPN against a real Proton server, WebTunnel bridges, notifications under `sudo`; reports welcome.
+- The desktop version is Linux only. It is tested against a real Tor (control protocol, roles, `ExcludeNodes`,
+  HTTP proxy, speed test, auto-reconnect, program over Tor in a user namespace, the built-in obfs4, Snowflake
+  and meek bridges, the version check) and a local WireGuard server; notifications on a KDE desktop.
+  Not yet tested: the namespace VPN against a real Proton server, WebTunnel bridges, notifications under
+  `sudo`. Reports are welcome.
+- The Android app is a preview, see its [limitations](#limitations).
+
+## Security
+
+Please report security problems privately through
+[GitHub's vulnerability reporting](https://github.com/ynb-apt/kaskade/security/advisories/new), not in a
+public issue. Details in [`SECURITY.md`](SECURITY.md).
 
 ## Development
 
@@ -464,8 +596,20 @@ A normal Firefox over Tor is easy to fingerprint. For anonymity use Tor Browser.
 | `i18n.rs` | interface language: `t!("Deutsch", "English")` next to each other in the code |
 | `screenshots.rs` | test-only: example states in both languages as HTML for `tools/screenshots.sh` |
 | `completions/`, `man/` | bash and zsh completion, man pages in English and German |
-| `tools/deb.sh`, `tools/aur.sh` | Debian package from a built binary; `PKGBUILD` and `.SRCINFO` for the AUR package `kaskade-tor-bin` |
-| `android/` | Android app in Kotlin (Jetpack Compose): `VpnService`, Tor via tor-android, hev-socks5-tunnel as a git submodule; the country table is generated from `countries.rs`, the map is the same `assets/world.bin` |
+| `tools/deb.sh`, `tools/aur.sh` | Debian package from a built binary; `PKGBUILD` and `.SRCINFO` for an AUR package `kaskade-tor-bin` |
+| `tools/ne_to_bin.py` | builds `assets/world.bin` from the Natural Earth shapefiles |
+
+The Android app lives in `android/` (Kotlin, Jetpack Compose); hev-socks5-tunnel is a git submodule, the
+country table is generated from `countries.rs` and the map is the same `assets/world.bin`:
+
+| File | Contents |
+|---|---|
+| `KaskadeVpnService.kt` | the VPN: Tor (TorService from tor-android) and the tunnel, circuits, traffic, notification |
+| `TorConfig.kt`, `Selection.kt` | torrc and tunnel config, country choice, presets and warnings |
+| `Relays.kt`, `Countries.kt`, `WorldMap.kt` | relay counts from the consensus, country table, map lines |
+| `Tunnel.kt` | JNI bridge to hev-socks5-tunnel |
+| `Store.kt`, `EventLog.kt`, `VpnState.kt` | saved choice and relay cache, in-app log and crash report, shared state |
+| `ui/` | Compose screens (main, countries, log), the map and the theme in the colors of the TUI |
 
 ```bash
 cargo test                          # 91 unit and layout tests (140×45, 100×30, 80×24, both languages, all color schemes)
@@ -473,14 +617,15 @@ cargo test -- --ignored --nocapture # live tests: real tor, built-in bridges, a 
 cargo clippy --all-targets -- -W clippy::incompatible_msrv
 tools/screenshots.sh                # regenerate README images in both languages (needs Chrome/Chromium and ffmpeg)
 git submodule update --init --recursive && cd android
-./gradlew testDebugUnitTest assembleDebug  # Android app: unit tests and APK (needs JDK 17+, Android SDK, NDK 28.2)
+./gradlew testDebugUnitTest lintDebug assembleDebug                  # Android app: unit tests, lint and APK (JDK 17+, Android SDK, NDK 28.2)
 ./gradlew testDebugUnitTest -Pscreenshots --tests '*ScreenshotTest*'  # Android images for both READMEs, without a phone
 ```
 
 GitHub Actions builds and tests every push with Rust 1.85 and current stable, including the crates.io
-package, an install of the Debian package and the Android app. Publishing a GitHub release builds the static
-binaries, Debian packages and the signed APK and attests them (`.github/workflows/release.yml`). Code comments are in German, the interface
-is English and German (new texts need both); issues and pull requests in English or German are welcome.
+package, an install of the Debian package and the Android app (`.github/workflows/ci.yml`). Publishing a
+GitHub release builds the static binaries, Debian packages and the signed APK and attests them
+(`.github/workflows/release.yml`). Code comments are in German, the interface is English and German (new
+texts need both); issues and pull requests in English or German are welcome.
 
 ## License
 

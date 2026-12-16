@@ -160,6 +160,13 @@ kaskade also runs on Android phones, as a VPN app without root, e.g. on Graphene
 traffic of all apps through Tor and has the same choice of entry, middle, exit and "never" countries,
 on a world map you can tap and zoom. Changes apply live.
 
+<p align="center">
+  <img src="docs/screenshots/android/connected.png" width="24%" alt="Connected: status ring, live traffic, path on the map and as a cascade">
+  <img src="docs/screenshots/android/connecting.png" width="24%" alt="Connecting: Tor bootstrap progress">
+  <img src="docs/screenshots/android/countries.png" width="24%" alt="Choosing exit countries on the map and in the list with relay counts">
+  <img src="docs/screenshots/android/log.png" width="24%" alt="Log with share button">
+</p>
+
 ```
 Android:  apps ➜ VPN interface ➜ hev-socks5-tunnel ➜ Tor (inside the app) ➜ Entry ➜ Middle ➜ Exit
 ```
@@ -467,6 +474,7 @@ cargo clippy --all-targets -- -W clippy::incompatible_msrv
 tools/screenshots.sh                # regenerate README images in both languages (needs Chrome/Chromium and ffmpeg)
 git submodule update --init --recursive && cd android
 ./gradlew testDebugUnitTest assembleDebug  # Android app: unit tests and APK (needs JDK 17+, Android SDK, NDK 28.2)
+./gradlew testDebugUnitTest -Pscreenshots --tests '*ScreenshotTest*'  # Android images for both READMEs, without a phone
 ```
 
 GitHub Actions builds and tests every push with Rust 1.85 and current stable, including the crates.io
@@ -477,6 +485,11 @@ is English and German (new texts need both); issues and pull requests in English
 ## License
 
 GPL-3.0-or-later, see [`LICENSE`](LICENSE). The built-in map data is public domain.
+
+The Android app also contains [Tor](https://www.torproject.org/) through tor-android (BSD-3-Clause),
+[hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel) (MIT, with lwIP under BSD-3-Clause) and the
+[Hack](https://sourcefoundry.org/hack/) font (MIT and Bitstream Vera License); the texts for the tunnel and the
+font are inside the APK under `assets/licenses/`.
 
 ## Map data
 

@@ -72,6 +72,11 @@ class KaskadeVpnService : VpnService() {
 
     /** Fürs Protokoll: wie oft Tor-Meldungen abonniert, schon einmal verbunden, zuletzt gemeldeter Pfad. */
     private var torEventsSet = 0
+
+    /** Letzter Zählerstand des Tunnels, für die Datenrate. */
+    private var lastRx = 0L
+    private var lastTx = 0L
+    private var lastAt = 0L
     private var wasReady = false
     private var lastPath = ""
 
@@ -210,6 +215,7 @@ class KaskadeVpnService : VpnService() {
         main.post { bindTor() }
         relaysFetched = false
         torEventsSet = 0
+        lastAt = 0L
         wasReady = false
         lastPath = ""
         poller = worker.scheduleWithFixedDelay(::poll, 1, 1, TimeUnit.SECONDS)
@@ -277,6 +283,15 @@ class KaskadeVpnService : VpnService() {
                 EventLog.add(getString(R.string.log_path, path))
             }
             val stats = Tunnel.TProxyGetStats()
+            val tx = stats.getOrElse(1) { 0 }
+            val rx = stats.getOrElse(3) { 0 }
+            val now = System.nanoTime()
+            val first = lastAt == 0L
+            val rxRate = if (first) 0 else rate(lastRx, rx, now - lastAt)
+            val txRate = if (first) 0 else rate(lastTx, tx, now - lastAt)
+            lastRx = rx
+            lastTx = tx
+            lastAt = now
             VpnState.status.update {
                 if (it.phase == Phase.Stopping) return@update it
                 it.copy(
@@ -285,8 +300,10 @@ class KaskadeVpnService : VpnService() {
                     summary = boot.summary,
                     warning = boot.warning,
                     circuit = circuit,
-                    tx = stats.getOrElse(1) { 0 },
-                    rx = stats.getOrElse(3) { 0 },
+                    tx = tx,
+                    rx = rx,
+                    rxRates = if (first) it.rxRates else it.rxRates.pushRate(rxRate),
+                    txRates = if (first) it.txRates else it.txRates.pushRate(txRate),
                 )
             }
             main.post { updateNotification() }

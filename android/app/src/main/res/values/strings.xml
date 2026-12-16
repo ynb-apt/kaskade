@@ -10,7 +10,6 @@
     <string name="connect">Connect</string>
     <string name="disconnect">Disconnect</string>
     <string name="new_identity">New identity</string>
-    <string name="traffic">↓ %1$s  ↑ %2$s</string>
     <string name="path">Path</string>
     <string name="path_waiting">Waiting for the first circuit …</string>
     <string name="path_off">Connect to see your path through Tor.</string>
@@ -66,4 +65,6 @@
     <string name="log_revoked">VPN taken over by another app or permission revoked</string>
     <string name="log_error">Error: %1$s</string>
     <string name="log_crash">The app crashed last time:</string>
+    <string name="status_off_hint">Tap Connect to send all apps through Tor.</string>
+    <string name="status_connected_hint">All apps go through Tor.</string>
 </resources>

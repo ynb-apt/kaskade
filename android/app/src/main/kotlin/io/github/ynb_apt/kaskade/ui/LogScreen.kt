@@ -41,7 +41,7 @@ fun LogScreen(lines: List<String>, onShare: () -> Unit, onClear: () -> Unit, onB
     Column(
         Modifier
             .fillMaxSize()
-            .background(K.Bg)
+            .kaskadeBackground()
             .safeDrawingPadding()
             .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
@@ -52,7 +52,7 @@ fun LogScreen(lines: List<String>, onShare: () -> Unit, onClear: () -> Unit, onB
                 color = K.Faint,
             )
             Spacer(Modifier.weight(1f))
-            Text(stringResource(R.string.log), color = K.Entry, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.log).uppercase(), color = K.Entry, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
         }
         Text(
             stringResource(R.string.log_hint),
@@ -65,7 +65,9 @@ fun LogScreen(lines: List<String>, onShare: () -> Unit, onClear: () -> Unit, onB
                 .weight(1f)
                 .fillMaxWidth()
                 .padding(vertical = 6.dp)
-                .border(1.dp, K.Border, RoundedCornerShape(3.dp)),
+                .clip(RoundedCornerShape(8.dp))
+                .background(K.Card)
+                .border(1.dp, K.Border, RoundedCornerShape(8.dp)),
         ) {
             if (lines.isEmpty()) {
                 Text(stringResource(R.string.log_empty), Modifier.padding(10.dp), color = K.Dim)
@@ -84,7 +86,7 @@ fun LogScreen(lines: List<String>, onShare: () -> Unit, onClear: () -> Unit, onB
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TuiButton(stringResource(R.string.share), K.Entry, Modifier.weight(1f), enabled = lines.isNotEmpty(), onClick = onShare)
-            TuiButton(stringResource(R.string.clear), K.Faint, Modifier.weight(1f), enabled = lines.isNotEmpty(), onClick = onClear)
+            GhostButton(stringResource(R.string.clear), K.Faint, Modifier.weight(1f), enabled = lines.isNotEmpty(), onClick = onClear)
         }
     }
 }

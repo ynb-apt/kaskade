@@ -9,7 +9,6 @@
     <string name="connect">Verbinden</string>
     <string name="disconnect">Trennen</string>
     <string name="new_identity">Neue Identität</string>
-    <string name="traffic">↓ %1$s  ↑ %2$s</string>
     <string name="path">Pfad</string>
     <string name="path_waiting">Warte auf den ersten Pfad …</string>
     <string name="path_off">Verbinde dich, um deinen Pfad durch Tor zu sehen.</string>
@@ -65,4 +64,6 @@
     <string name="log_revoked">VPN von einer anderen App übernommen oder Berechtigung entzogen</string>
     <string name="log_error">Fehler: %1$s</string>
     <string name="log_crash">Die App ist beim letzten Mal abgestürzt:</string>
+    <string name="status_off_hint">Tippe auf Verbinden, um alle Apps durch Tor zu leiten.</string>
+    <string name="status_connected_hint">Alle Apps laufen durch Tor.</string>
 </resources>

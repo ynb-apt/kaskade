@@ -18,7 +18,20 @@ data class Status(
     val circuit: List<Hop> = emptyList(),
     val rx: Long = 0,
     val tx: Long = 0,
+    /** Bytes pro Sekunde der letzten [HISTORY] Sekunden, neueste zuletzt. */
+    val rxRates: List<Long> = emptyList(),
+    val txRates: List<Long> = emptyList(),
 )
+
+/** So viele Sekunden zeigt die Verkehrskurve. */
+const val HISTORY = 60
+
+/** Neuen Messwert anhängen und nur die letzten [max] behalten. */
+fun List<Long>.pushRate(v: Long, max: Int = HISTORY): List<Long> = (this + v.coerceAtLeast(0)).takeLast(max)
+
+/** Bytes pro Sekunde aus zwei Zählerständen; ein zurückgesetzter Zähler ergibt 0. */
+fun rate(before: Long, after: Long, nanos: Long): Long =
+    if (after < before || nanos <= 0) 0 else ((after - before) * 1_000_000_000.0 / nanos).toLong()
 
 /** Zustand für die Oberfläche; Dienst und Oberfläche laufen im selben Prozess. */
 object VpnState {

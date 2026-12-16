@@ -1,13 +1,18 @@
 package io.github.ynb_apt.kaskade.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,15 +29,21 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.ynb_apt.kaskade.Countries
@@ -43,6 +54,7 @@ import io.github.ynb_apt.kaskade.R
 import io.github.ynb_apt.kaskade.RelayStats
 import io.github.ynb_apt.kaskade.Role
 import io.github.ynb_apt.kaskade.Selection
+import kotlin.math.ln
 
 /**
  * Länderauswahl für eine Rolle oder die Sperrliste: oben die Karte zum Antippen, darunter die
@@ -58,44 +70,59 @@ fun CountryScreen(
     onChange: (Selection) -> Unit,
     onBack: () -> Unit,
 ) {
+    val haptics = LocalHapticFeedback.current
     val search = rememberTextFieldState()
     val query = search.text.toString()
+    val chosen = tab.list(selection)
     val toggle: (String) -> Unit = { cc ->
+        haptics.performHapticFeedback(if (cc in chosen) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
         onChange(tab.role?.let { selection.toggle(it, cc) } ?: selection.toggleExclude(cc))
     }
-    val chosen = tab.list(selection)
 
     Column(
         Modifier
             .fillMaxSize()
-            .background(K.Bg)
+            .kaskadeBackground()
             .safeDrawingPadding()
             .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "‹ " + stringResource(R.string.back),
-                Modifier.clip(RoundedCornerShape(3.dp)).clickable(onClick = onBack).padding(vertical = 10.dp, horizontal = 4.dp),
+                Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onBack).padding(vertical = 10.dp, horizontal = 4.dp),
                 color = K.Faint,
             )
             Spacer(Modifier.weight(1f))
-            Text(stringResource(R.string.countries), color = K.Entry, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.countries).uppercase(), color = tab.color(), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
         }
-        Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+
+        // Reiter als Segmente; die Zahl zeigt, wie viele Länder dort gewählt sind.
+        Row(
+            Modifier
+                .padding(vertical = 6.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(K.Card)
+                .border(1.dp, K.Border, RoundedCornerShape(8.dp))
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
             for (t in Tab.entries) {
                 val active = t == tab
+                val bg by animateColorAsState(if (active) t.color() else Color.Transparent, tween(250), label = "tab")
+                val n = t.list(selection).size
                 Text(
-                    t.label(),
+                    t.label() + if (n > 0) " $n" else "",
                     Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(if (active) t.color() else K.RowBg)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(bg)
                         .clickable { onTab(t) }
                         .padding(vertical = 10.dp),
                     color = if (active) Color.Black else t.color(),
                     fontWeight = FontWeight.Bold,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    textAlign = TextAlign.Center,
                     maxLines = 1,
+                    style = MaterialTheme.typography.labelLarge,
                 )
             }
         }
@@ -105,44 +132,49 @@ fun CountryScreen(
             markers = mapMarkers,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(230.dp)
-                .border(1.dp, K.Border, RoundedCornerShape(3.dp)),
+                .aspectRatio(2.2f)
+                .clip(RoundedCornerShape(8.dp))
+                .background(K.Card)
+                .border(1.dp, K.Border, RoundedCornerShape(8.dp)),
             onTap = toggle,
         )
 
         // Gewählte Länder; Antippen nimmt sie wieder heraus.
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (chosen.isEmpty()) {
                 Text(
                     stringResource(if (tab == Tab.Exclude) R.string.none else R.string.automatic),
-                    Modifier.padding(vertical = 8.dp),
+                    Modifier.padding(vertical = 8.dp, horizontal = 2.dp),
                     color = K.Dim,
                 )
             }
             for (cc in chosen) {
                 Text(
-                    "${cc.uppercase()} ✕",
+                    "${flag(cc)} ${cc.uppercase()}  ✕",
                     Modifier
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(tab.color())
+                        .clip(RoundedCornerShape(50))
+                        .background(tab.color().copy(alpha = 0.16f))
+                        .border(1.dp, tab.color(), RoundedCornerShape(50))
                         .clickable { toggle(cc) }
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    color = Color.Black,
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    color = tab.color(),
                     fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.labelLarge,
                 )
             }
             if (chosen.isNotEmpty()) {
                 Text(
                     stringResource(R.string.clear),
                     Modifier
-                        .clip(RoundedCornerShape(3.dp))
+                        .clip(RoundedCornerShape(50))
                         .clickable { onChange(chosen.fold(selection) { s, cc -> tab.role?.let { s.toggle(it, cc) } ?: s.toggleExclude(cc) }) }
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
                     color = K.Faint,
+                    style = MaterialTheme.typography.labelLarge,
                 )
             }
         }
@@ -155,13 +187,17 @@ fun CountryScreen(
 
         if (tab == Tab.Exclude) {
             Row(
-                Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 6.dp),
+                Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(stringResource(R.string.presets) + ":", color = K.Faint)
                 for ((name, ccs) in PRESETS) {
-                    TuiButton(name, if (selection.presetName() == name) K.Red else K.Faint) { onChange(selection.applyPreset(ccs)) }
+                    if (selection.presetName() == name) {
+                        TuiButton(name, K.Red) { onChange(selection.applyPreset(ccs)) }
+                    } else {
+                        GhostButton(name, K.Faint) { onChange(selection.applyPreset(ccs)) }
+                    }
                 }
             }
         }
@@ -170,21 +206,29 @@ fun CountryScreen(
             state = search,
             lineLimits = TextFieldLineLimits.SingleLine,
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = K.Text),
-            cursorBrush = SolidColor(K.Entry),
+            cursorBrush = SolidColor(tab.color()),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, K.Border, RoundedCornerShape(3.dp))
-                .padding(12.dp),
+                .clip(RoundedCornerShape(8.dp))
+                .background(K.Card)
+                .border(1.dp, if (query.isEmpty()) K.Border else tab.color(), RoundedCornerShape(8.dp))
+                .padding(horizontal = 12.dp, vertical = 12.dp),
             decorator = { inner ->
-                if (query.isEmpty()) Text("⌕ " + stringResource(R.string.search), color = K.Dim)
-                inner()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("⌕ ", color = if (query.isEmpty()) K.Dim else tab.color(), fontWeight = FontWeight.Bold)
+                    Box(Modifier.weight(1f)) {
+                        if (query.isEmpty()) Text(stringResource(R.string.search), color = K.Dim)
+                        inner()
+                    }
+                }
             },
         )
 
         val rows = remember(query, relays, tab) { sortedCountries(tab, relays).filter { Countries.matches(it, query) } }
-        LazyColumn(Modifier.weight(1f).padding(top = 4.dp)) {
+        val most = remember(relays, tab) { Countries.all.maxOfOrNull { count(tab, relays, it.code) } ?: 0 }
+        LazyColumn(Modifier.weight(1f).padding(top = 6.dp)) {
             items(rows, key = { it.code }) { c ->
-                CountryRow(c, tab, selection, relays, german) { toggle(c.code) }
+                CountryRow(c, tab, selection, relays, most, german) { toggle(c.code) }
             }
             item {
                 Text(
@@ -204,48 +248,62 @@ private fun Hint(text: String, color: Color) {
     Text(text, Modifier.padding(bottom = 6.dp), color = color, style = MaterialTheme.typography.bodySmall)
 }
 
+/**
+ * Eine Zeile der Liste: Kästchen wie im Terminal, Flagge, Code, Name, Relay-Zahl und darunter ein
+ * dünner Balken (logarithmisch, damit auch kleine Länder sichtbar bleiben).
+ */
 @Composable
-private fun CountryRow(c: Country, tab: Tab, sel: Selection, relays: RelayStats, german: Boolean, onClick: () -> Unit) {
+private fun CountryRow(c: Country, tab: Tab, sel: Selection, relays: RelayStats, most: Int, german: Boolean, onClick: () -> Unit) {
     val on = c.code in tab.list(sel)
     val n = count(tab, relays, c.code)
     val color = tab.color()
-    Row(
+    val empty = !relays.isEmpty && n == 0
+    Column(
         Modifier
+            .padding(vertical = 2.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(3.dp))
-            .background(if (on) K.RowBg else Color.Transparent)
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (on) color.copy(alpha = 0.12f) else Color.Transparent)
+            .border(1.dp, if (on) color.copy(alpha = 0.5f) else Color.Transparent, RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(start = 8.dp, end = 8.dp, top = 9.dp, bottom = 7.dp),
     ) {
-        Text(if (on) "[x] " else "[ ] ", color = if (on) color else K.Dim, fontWeight = FontWeight.Bold)
-        Text(c.code.uppercase(), Modifier.width(32.dp), color = if (on) color else K.Text, fontWeight = FontWeight.Bold)
-        Text(
-            if (german) c.nameDe else c.nameEn,
-            Modifier.weight(1f),
-            color = if (!relays.isEmpty && n == 0) K.Dim else K.Text,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        // In anderen Rollen gewählt oder gesperrt: kleine Markierung.
-        val others = sel.rolesOf(c.code).filter { it != tab.role }
-        for (r in others) Text("●", color = r.color(), style = MaterialTheme.typography.bodySmall)
-        if (tab != Tab.Exclude && sel.isExcluded(c.code)) Text("✕", color = K.Red)
-        if (!relays.isEmpty) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(if (on) "[x]" else "[ ]", color = if (on) color else K.Dim, fontWeight = FontWeight.Bold)
+            Text(" ${flag(c.code)} ", style = MaterialTheme.typography.bodyLarge)
+            Text(c.code.uppercase(), Modifier.width(30.dp), color = if (on) color else K.Text, fontWeight = FontWeight.Bold)
             Text(
-                pluralStringResource(countLabel(tab), n, n),
-                Modifier.padding(start = 8.dp),
-                color = K.Dim,
-                style = MaterialTheme.typography.bodySmall,
+                if (german) c.nameDe else c.nameEn,
+                Modifier.weight(1f),
+                color = if (empty) K.Dim else K.Text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
+            // In anderen Rollen gewählt oder gesperrt: kleine Markierung.
+            val others = sel.rolesOf(c.code).filter { it != tab.role }
+            for (r in others) Text("●", color = r.color(), style = MaterialTheme.typography.bodySmall)
+            if (tab != Tab.Exclude && sel.isExcluded(c.code)) Text("✕", color = K.Red, fontWeight = FontWeight.Bold)
+            if (!relays.isEmpty) {
+                Text(
+                    pluralStringResource(countLabel(tab), n, n),
+                    Modifier.padding(start = 8.dp),
+                    color = if (on) color else K.Dim,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+        }
+        if (!relays.isEmpty && most > 0) {
+            val share = if (n == 0) 0f else (ln(n + 1f) / ln(most + 1f)).coerceIn(0.03f, 1f)
+            Canvas(Modifier.padding(top = 6.dp, start = 36.dp).fillMaxWidth().height(3.dp)) {
+                drawRoundRect(K.Border.copy(alpha = 0.35f), cornerRadius = CornerRadius(2.dp.toPx()))
+                drawRoundRect(
+                    (if (on) color else color.copy(alpha = 0.45f)),
+                    size = Size(size.width * share, size.height),
+                    cornerRadius = CornerRadius(2.dp.toPx()),
+                )
+            }
         }
     }
-}
-
-private fun countLabel(tab: Tab): Int = when (tab.role) {
-    Role.Entry -> R.plurals.count_guards
-    Role.Exit -> R.plurals.count_exits
-    else -> R.plurals.count_relays
 }
 
 /** Die Zahl, auf die es für den Reiter ankommt: Guards für Entry, Exits für Exit, sonst alle Relays. */
@@ -266,16 +324,18 @@ private fun sortedCountries(tab: Tab, relays: RelayStats): List<Country> =
         Countries.all.sortedWith(compareByDescending<Country> { count(tab, relays, it.code) }.thenBy { it.code })
     }
 
-/** Punkte für die Karte: gewählte Länder in der Farbe der Rolle, andere gedämpft. */
+/** Punkte für die Karte: gewählte Länder in der Farbe der Rolle, gesperrte als Kreuz, andere gedämpft. */
 private fun markers(tab: Tab, sel: Selection, relays: RelayStats): List<MapMarker> =
     Countries.all.mapNotNull { c ->
         val n = count(tab, relays, c.code)
         val on = c.code in tab.list(sel)
-        if (!on && !relays.isEmpty && n == 0) return@mapNotNull null
+        val excluded = sel.isExcluded(c.code)
+        if (!on && !excluded && !relays.isEmpty && n == 0) return@mapNotNull null
         val color = when {
             on -> tab.color()
-            sel.isExcluded(c.code) -> K.Red.copy(alpha = 0.6f)
-            else -> sel.rolesOf(c.code).firstOrNull()?.color()?.copy(alpha = 0.6f) ?: K.Faint.copy(alpha = 0.55f)
+            excluded -> K.Red.copy(alpha = 0.75f)
+            else -> sel.rolesOf(c.code).firstOrNull()?.color()?.copy(alpha = 0.6f) ?: K.Faint.copy(alpha = 0.5f)
         }
-        MapMarker(c.code, c.lon.toFloat(), c.lat.toFloat(), color, if (on) 6.dp else markerRadius(n), label = on)
+        val radius = if (on) 6.dp else if (excluded) 5.dp else markerRadius(n)
+        MapMarker(c.code, c.lon.toFloat(), c.lat.toFloat(), color, radius, label = on, excluded = excluded)
     }.sortedBy { it.label }

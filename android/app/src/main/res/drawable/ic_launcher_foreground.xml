@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Drei Relays in den Farben der Rollen (Entry, Middle, Exit), wie in der Terminal-Oberfläche. -->
+<!-- Die Kaskade: drei Relays (Entry, Middle, Exit) als Treppe, wie das Logo in der App. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
@@ -7,15 +7,31 @@
     android:viewportHeight="108">
     <path
         android:strokeColor="#FF969FB4"
-        android:strokeWidth="3"
-        android:pathData="M36,72 L54,54 L72,36" />
+        android:strokeWidth="3.5"
+        android:strokeLineJoin="round"
+        android:pathData="M38,38 V54 H54 V70 H70" />
     <path
         android:fillColor="#FF5AC8FF"
-        android:pathData="M36,72m-8,0a8,8 0,1 1,16 0a8,8 0,1 1,-16 0" />
+        android:fillAlpha="0.25"
+        android:pathData="M38,38m-12,0a12,12 0,1 1,24 0a12,12 0,1 1,-24 0" />
     <path
         android:fillColor="#FFFFC850"
-        android:pathData="M54,54m-8,0a8,8 0,1 1,16 0a8,8 0,1 1,-16 0" />
+        android:fillAlpha="0.25"
+        android:pathData="M54,54m-12,0a12,12 0,1 1,24 0a12,12 0,1 1,-24 0" />
     <path
         android:fillColor="#FFE66EFF"
-        android:pathData="M72,36m-8,0a8,8 0,1 1,16 0a8,8 0,1 1,-16 0" />
+        android:fillAlpha="0.25"
+        android:pathData="M70,70m-12,0a12,12 0,1 1,24 0a12,12 0,1 1,-24 0" />
+    <path
+        android:fillColor="#FF5AC8FF"
+        android:pathData="M38,38m-7.5,0a7.5,7.5 0,1 1,15 0a7.5,7.5 0,1 1,-15 0" />
+    <path
+        android:fillColor="#FFFFC850"
+        android:pathData="M54,54m-7.5,0a7.5,7.5 0,1 1,15 0a7.5,7.5 0,1 1,-15 0" />
+    <path
+        android:fillColor="#FFE66EFF"
+        android:pathData="M70,70m-7.5,0a7.5,7.5 0,1 1,15 0a7.5,7.5 0,1 1,-15 0" />
+    <path
+        android:fillColor="#FF12141C"
+        android:pathData="M38,38m-2.8,0a2.8,2.8 0,1 1,5.6 0a2.8,2.8 0,1 1,-5.6 0 M54,54m-2.8,0a2.8,2.8 0,1 1,5.6 0a2.8,2.8 0,1 1,-5.6 0 M70,70m-2.8,0a2.8,2.8 0,1 1,5.6 0a2.8,2.8 0,1 1,-5.6 0" />
 </vector>

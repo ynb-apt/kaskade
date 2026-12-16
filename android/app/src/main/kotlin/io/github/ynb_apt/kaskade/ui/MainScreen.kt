@@ -1,8 +1,19 @@
 package io.github.ynb_apt.kaskade.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,28 +22,50 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.ynb_apt.kaskade.Countries
+import io.github.ynb_apt.kaskade.HISTORY
+import io.github.ynb_apt.kaskade.Hop
+import io.github.ynb_apt.kaskade.MIN_RELAYS
 import io.github.ynb_apt.kaskade.Phase
 import io.github.ynb_apt.kaskade.R
 import io.github.ynb_apt.kaskade.RelayStats
 import io.github.ynb_apt.kaskade.Role
 import io.github.ynb_apt.kaskade.Selection
 import io.github.ynb_apt.kaskade.Status
+import kotlin.math.max
 
 /** Was die Hauptansicht an die Activity meldet. */
 class MainActions(
@@ -56,144 +89,483 @@ fun MainScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(K.Bg)
+            .kaskadeBackground()
             .safeDrawingPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("kaskade", color = K.Entry, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.weight(1f))
-            Text(version, color = K.Dim, style = MaterialTheme.typography.labelSmall)
-        }
+        Header(version)
         StatusPanel(status, german, actions)
-        PathPanel(status, german)
+        PathPanel(status, selection, german)
         CountriesPanel(selection, relays, actions)
-        Text(
-            stringResource(R.string.lockdown_hint),
-            Modifier.padding(top = 14.dp),
-            color = K.Dim,
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TuiButton(stringResource(R.string.vpn_settings), K.Extras, onClick = actions.openVpnSettings)
-            TuiButton(stringResource(R.string.log), K.Faint, onClick = actions.openLog)
+        Row(
+            Modifier
+                .padding(top = 14.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(K.Extras.copy(alpha = 0.07f))
+                .border(1.dp, K.Extras.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
+                .padding(12.dp),
+        ) {
+            Text("ⓘ ", color = K.Extras, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.lockdown_hint), color = K.Faint, style = MaterialTheme.typography.bodySmall)
+        }
+        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            GhostButton(stringResource(R.string.vpn_settings), K.Extras, Modifier.weight(1.4f), onClick = actions.openVpnSettings)
+            GhostButton(stringResource(R.string.log), K.Faint, Modifier.weight(1f), onClick = actions.openLog)
         }
         Spacer(Modifier.height(16.dp))
     }
 }
 
+/** Kopfzeile: kleine Kaskade als Logo, Name im Farbverlauf der Rollen, Versionen. */
+@Composable
+private fun Header(version: String) {
+    Row(Modifier.padding(top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.size(26.dp)) {
+            val pts = listOf(Offset(0.18f, 0.2f), Offset(0.5f, 0.5f), Offset(0.82f, 0.8f)).map { Offset(it.x * size.width, it.y * size.height) }
+            val stairs = Path().apply {
+                moveTo(pts[0].x, pts[0].y)
+                lineTo(pts[0].x, pts[1].y)
+                lineTo(pts[1].x, pts[1].y)
+                lineTo(pts[1].x, pts[2].y)
+                lineTo(pts[2].x, pts[2].y)
+            }
+            drawPath(stairs, K.Faint.copy(alpha = 0.7f), style = Stroke(1.6.dp.toPx(), join = StrokeJoin.Round))
+            for ((i, p) in pts.withIndex()) drawCircle(K.Cascade[i], 3.6.dp.toPx(), p)
+        }
+        Text(
+            "kaskade",
+            Modifier.padding(start = 8.dp),
+            style = MaterialTheme.typography.titleLarge.copy(
+                brush = Brush.linearGradient(K.Cascade),
+                fontWeight = FontWeight.Bold,
+            ),
+        )
+        Spacer(Modifier.weight(1f))
+        Text(version, color = K.Dim, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
 @Composable
 private fun StatusPanel(status: Status, german: Boolean, actions: MainActions) {
-    Panel(stringResource(R.string.status)) {
-        val (text, color) = when (status.phase) {
-            Phase.Off -> stringResource(R.string.status_off) to K.Faint
-            Phase.Starting -> stringResource(R.string.status_starting, status.bootstrap) to K.Warn
-            Phase.Connected -> stringResource(R.string.status_connected) to K.Vpn
-            Phase.Stopping -> stringResource(R.string.status_stopping) to K.Warn
-        }
+    val haptics = LocalHapticFeedback.current
+    val target = when (status.phase) {
+        Phase.Off -> K.Faint
+        Phase.Starting, Phase.Stopping -> K.Warn
+        Phase.Connected -> K.Vpn
+    }
+    val color by animateColorAsState(target, tween(500), label = "status")
+    Panel(stringResource(R.string.status), accent = color) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (status.phase == Phase.Off) "○ " else "● ", color = color, style = MaterialTheme.typography.titleMedium)
-            Text(text, color = color, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+            StatusRing(status, Modifier.size(88.dp))
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                val text = when (status.phase) {
+                    Phase.Off -> stringResource(R.string.status_off)
+                    Phase.Starting -> stringResource(R.string.status_starting, status.bootstrap)
+                    Phase.Connected -> stringResource(R.string.status_connected)
+                    Phase.Stopping -> stringResource(R.string.status_stopping)
+                }
+                Text(text, color = color, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                val hint = when (status.phase) {
+                    Phase.Off -> stringResource(R.string.status_off_hint)
+                    Phase.Starting -> status.summary
+                    Phase.Connected -> stringResource(R.string.status_connected_hint)
+                    Phase.Stopping -> ""
+                }
+                if (hint.isNotEmpty()) {
+                    Text(hint, Modifier.padding(top = 4.dp), color = K.Faint, style = MaterialTheme.typography.bodySmall)
+                }
+                val exit = status.circuit.getOrNull(2)?.cc
+                if (status.phase == Phase.Connected && exit != null) {
+                    Text(
+                        "${flag(exit)} ${Countries.name(exit, german)}",
+                        Modifier.padding(top = 6.dp),
+                        color = K.Exit,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
         }
-        if (status.phase == Phase.Starting && status.summary.isNotEmpty()) {
-            Text(status.summary, color = K.Dim, style = MaterialTheme.typography.bodySmall)
+        if (status.phase == Phase.Starting) {
+            SegmentBar(status.bootstrap, Modifier.padding(top = 12.dp))
         }
         if (status.phase == Phase.Connected) {
-            Text(
-                stringResource(R.string.traffic, formatBytes(status.rx, german), formatBytes(status.tx, german)),
-                color = K.Faint,
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            Traffic(status, german, Modifier.padding(top = 12.dp))
         }
-        status.warning?.let { Text("⚠ $it", color = K.Warn, style = MaterialTheme.typography.bodySmall) }
-        status.error?.let { Text("✕ $it", color = K.Red, style = MaterialTheme.typography.bodySmall) }
-        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        status.warning?.let { Text("⚠ $it", Modifier.padding(top = 8.dp), color = K.Warn, style = MaterialTheme.typography.bodySmall) }
+        status.error?.let { Text("✕ $it", Modifier.padding(top = 8.dp), color = K.Red, style = MaterialTheme.typography.bodySmall) }
+        Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             when (status.phase) {
-                Phase.Off -> TuiButton(stringResource(R.string.connect), K.Vpn, onClick = actions.connect)
-                Phase.Stopping -> TuiButton(stringResource(R.string.status_stopping), K.Faint, enabled = false) {}
+                Phase.Off -> TuiButton(stringResource(R.string.connect), K.Vpn, Modifier.weight(1f), glow = 10.dp) {
+                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                    actions.connect()
+                }
+                Phase.Stopping -> TuiButton(stringResource(R.string.status_stopping), K.Faint, Modifier.weight(1f), enabled = false) {}
                 else -> {
-                    TuiButton(stringResource(R.string.disconnect), K.Red, onClick = actions.disconnect)
-                    TuiButton(
+                    TuiButton(stringResource(R.string.disconnect), K.Red, Modifier.weight(1f)) {
+                        haptics.performHapticFeedback(HapticFeedbackType.Reject)
+                        actions.disconnect()
+                    }
+                    GhostButton(
                         stringResource(R.string.new_identity),
                         K.Extras,
+                        Modifier.weight(1.2f),
                         enabled = status.phase == Phase.Connected,
-                        onClick = actions.newIdentity,
-                    )
+                    ) {
+                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                        actions.newIdentity()
+                    }
                 }
             }
         }
     }
 }
 
+/**
+ * Ring in den Farben der Rollen: aus = grau mit Ein-Symbol, beim Verbinden wächst er mit Tors
+ * Fortschritt und ein Bogen kreist, verbunden ist er geschlossen, leuchtet und trägt einen Haken.
+ */
 @Composable
-private fun PathPanel(status: Status, german: Boolean) {
-    Panel(stringResource(R.string.path)) {
-        val hops = status.circuit
-        val roles = Role.entries
-        val known = hops.zip(roles).mapNotNull { (h, r) -> h.cc?.let(Countries::byCode)?.let { Triple(it, r, h) } }
-        WorldMapView(
-            markers = known.map { (c, r, _) -> MapMarker(c.code, c.lon.toFloat(), c.lat.toFloat(), r.color(), 5.dp, label = true) },
-            path = known.map { (c, r, _) -> Offset(c.lon.toFloat(), c.lat.toFloat()) to r.color() },
-            focus = known.map { (c, _, _) -> Offset(c.lon.toFloat(), c.lat.toFloat()) },
-            modifier = Modifier.fillMaxWidth().height(170.dp),
-        )
-        when {
-            status.phase == Phase.Off -> Text(stringResource(R.string.path_off), color = K.Dim, style = MaterialTheme.typography.bodySmall)
-            hops.isEmpty() -> Text(stringResource(R.string.path_waiting), color = K.Dim, style = MaterialTheme.typography.bodySmall)
-            else -> {
-                Text(stringResource(R.string.you), color = K.Faint, style = MaterialTheme.typography.bodySmall)
-                for ((h, r) in hops.zip(roles)) {
-                    Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("│ ", color = K.Dim)
-                        Text(roleLabel(r), Modifier.width(64.dp), color = r.color(), fontWeight = FontWeight.Bold)
-                        Text((h.cc ?: "??").uppercase(), Modifier.width(30.dp), color = K.Text, fontWeight = FontWeight.Bold)
-                        Text(
-                            h.cc?.let { Countries.name(it, german) } ?: "?",
-                            Modifier.weight(1f),
-                            color = K.Text,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+private fun StatusRing(status: Status, modifier: Modifier) {
+    val motion = rememberInfiniteTransition(label = "ring")
+    val spin by motion.animateFloat(0f, 360f, infiniteRepeatable(tween(1500, easing = LinearEasing)), label = "spin")
+    val breathe by motion.animateFloat(0.4f, 1f, infiniteRepeatable(tween(1700), RepeatMode.Reverse), label = "breathe")
+    val progress by animateFloatAsState(
+        when (status.phase) {
+            Phase.Connected -> 1f
+            Phase.Starting -> status.bootstrap / 100f
+            else -> 0f
+        },
+        tween(700),
+        label = "progress",
+    )
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(88.dp)) {
+            val stroke = 7.dp.toPx()
+            val inset = stroke / 2 + 7.dp.toPx()
+            val arc = Size(size.width - 2 * inset, size.height - 2 * inset)
+            val tl = Offset(inset, inset)
+            val sweep = Brush.sweepGradient(K.Cascade + K.Cascade.first(), center)
+            if (status.phase == Phase.Connected) {
+                drawCircle(
+                    Brush.radialGradient(listOf(K.Vpn.copy(alpha = 0.28f * breathe), Color.Transparent), center, size.minDimension / 2),
+                    size.minDimension / 2,
+                )
+            }
+            drawArc(K.RowBg, 0f, 360f, false, tl, arc, style = Stroke(stroke))
+            // Der Verlauf beginnt oben: Zeichnung um −90° drehen und bei 0° anfangen.
+            rotate(-90f) {
+                if (progress > 0f) {
+                    drawArc(sweep, 0f, 360f * progress, false, tl, arc, style = Stroke(stroke, cap = if (progress >= 1f) StrokeCap.Butt else StrokeCap.Round))
+                }
+                if (status.phase == Phase.Starting || status.phase == Phase.Stopping) {
+                    val inner = 5.dp.toPx() + stroke
+                    rotate(spin) {
+                        drawArc(
+                            Color.White.copy(alpha = 0.55f), 0f, 70f, false,
+                            Offset(inset + inner, inset + inner), Size(arc.width - 2 * inner, arc.height - 2 * inner),
+                            style = Stroke(2.dp.toPx(), cap = StrokeCap.Round),
                         )
-                        Text(h.nick, Modifier.widthIn(max = 110.dp), color = K.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                Text(stringResource(R.string.internet), color = K.Faint, style = MaterialTheme.typography.bodySmall)
+            }
+            when (status.phase) {
+                Phase.Off -> powerGlyph(K.Dim)
+                Phase.Connected -> checkGlyph(K.Vpn)
+                else -> {}
             }
         }
+        if (status.phase == Phase.Starting) {
+            Text("${status.bootstrap}%", color = K.Text, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+private fun DrawScope.powerGlyph(color: Color) {
+    val r = size.minDimension * 0.16f
+    val w = 3.dp.toPx()
+    drawArc(color, -60f, 300f, false, center - Offset(r, r), Size(2 * r, 2 * r), style = Stroke(w, cap = StrokeCap.Round))
+    drawLine(color, center - Offset(0f, r * 1.3f), center - Offset(0f, r * 0.25f), w, StrokeCap.Round)
+}
+
+private fun DrawScope.checkGlyph(color: Color) {
+    val s = size.minDimension
+    val p = Path().apply {
+        moveTo(center.x - s * 0.15f, center.y)
+        lineTo(center.x - s * 0.04f, center.y + s * 0.11f)
+        lineTo(center.x + s * 0.16f, center.y - s * 0.11f)
+    }
+    drawPath(p, color, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+}
+
+/** Tors Bootstrap als Balken aus Segmenten im Farbverlauf, wie eine Fortschrittsanzeige im Terminal. */
+@Composable
+private fun SegmentBar(progress: Int, modifier: Modifier = Modifier) {
+    val motion = rememberInfiniteTransition(label = "bar")
+    val blink by motion.animateFloat(0.25f, 1f, infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "blink")
+    Canvas(modifier.fillMaxWidth().height(10.dp)) {
+        val n = 30
+        val gap = 2.5.dp.toPx()
+        val w = (size.width - gap * (n - 1)) / n
+        val filled = (progress.coerceIn(0, 100) * n + 50) / 100
+        for (i in 0 until n) {
+            val color = when {
+                i < filled -> cascadeColor(i / (n - 1f))
+                i == filled -> cascadeColor(i / (n - 1f)).copy(alpha = 0.6f * blink)
+                else -> K.RowBg
+            }
+            drawRoundRect(color, Offset(i * (w + gap), 0f), Size(w, size.height), CornerRadius(2.dp.toPx()))
+        }
+    }
+}
+
+/** Aktuelle Datenraten und die Kurve der letzten Minute (↓ Empfangen, ↑ Gesendet). */
+@Composable
+private fun Traffic(status: Status, german: Boolean, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Rate("↓", status.rxRates.lastOrNull() ?: 0, status.rx, K.Entry, german, Modifier.weight(1f))
+            Rate("↑", status.txRates.lastOrNull() ?: 0, status.tx, K.Exit, german, Modifier.weight(1f))
+        }
+        TrafficGraph(status.rxRates, status.txRates, Modifier.padding(top = 8.dp).fillMaxWidth().height(52.dp))
+    }
+}
+
+@Composable
+private fun Rate(arrow: String, rate: Long, total: Long, color: Color, german: Boolean, modifier: Modifier) {
+    Column(modifier) {
+        Text("$arrow ${formatRate(rate, german)}", color = color, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+        Text(formatBytes(total, german), color = K.Dim, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+private fun TrafficGraph(rx: List<Long>, tx: List<Long>, modifier: Modifier) {
+    Canvas(modifier.clip(RoundedCornerShape(4.dp)).background(K.Bg.copy(alpha = 0.6f))) {
+        // Hilfslinien
+        for (i in 1..3) {
+            val y = size.height * i / 4f
+            drawLine(K.Border.copy(alpha = 0.35f), Offset(0f, y), Offset(size.width, y), 0.7.dp.toPx())
+        }
+        val top = max(1L, max(rx.maxOrNull() ?: 0, tx.maxOrNull() ?: 0)) * 1.15f
+        val step = size.width / (HISTORY - 1)
+        fun line(values: List<Long>, color: Color, fillAlpha: Float) {
+            if (values.size < 2) return
+            val pts = values.mapIndexed { i, v ->
+                Offset(size.width - (values.size - 1 - i) * step, size.height - v / top * size.height)
+            }
+            val stroke = Path().apply {
+                moveTo(pts[0].x, pts[0].y)
+                for (p in pts.drop(1)) lineTo(p.x, p.y)
+            }
+            val area = Path().apply {
+                addPath(stroke)
+                lineTo(pts.last().x, size.height)
+                lineTo(pts.first().x, size.height)
+                close()
+            }
+            drawPath(area, Brush.verticalGradient(listOf(color.copy(alpha = fillAlpha), Color.Transparent)))
+            drawPath(stroke, color, style = Stroke(1.6.dp.toPx(), join = StrokeJoin.Round))
+        }
+        line(tx, K.Exit, 0.18f)
+        line(rx, K.Entry, 0.35f)
+    }
+}
+
+/**
+ * Der Pfad als Kaskade: Du → Entry → Middle → Exit → Internet, jede Stufe ein Stück weiter rechts,
+ * dazwischen Treppen, über die kleine Pakete nach unten fließen. Darüber die Karte mit dem Weg.
+ */
+@Composable
+private fun PathPanel(status: Status, selection: Selection, german: Boolean) {
+    Panel(stringResource(R.string.path), accent = K.Exit) {
+        val hops = status.circuit
+        val roles = Role.entries
+        val known = hops.zip(roles).mapNotNull { (h, r) -> h.cc?.let(Countries::byCode)?.let { it to r } }
+        // Noch kein Pfad: die gewählten Länder zeigen, durch die er gehen wird.
+        val planned = if (known.isNotEmpty()) emptyList() else roles.flatMap { r -> selection.get(r).mapNotNull { cc -> Countries.byCode(cc)?.let { it to r } } }
+        val shown = known.ifEmpty { planned }
+        WorldMapView(
+            markers = shown.map { (c, r) -> MapMarker(c.code, c.lon.toFloat(), c.lat.toFloat(), r.color(), 5.dp, label = true) },
+            path = known.map { (c, r) -> Offset(c.lon.toFloat(), c.lat.toFloat()) to r.color() },
+            focus = shown.map { (c, _) -> Offset(c.lon.toFloat(), c.lat.toFloat()) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(180.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(K.Bg.copy(alpha = 0.7f)),
+        )
+        Cascade(status, selection, german, Modifier.padding(top = 10.dp))
+        when {
+            status.phase == Phase.Off -> Text(stringResource(R.string.path_off), Modifier.padding(top = 6.dp), color = K.Dim, style = MaterialTheme.typography.bodySmall)
+            hops.isEmpty() -> Text(stringResource(R.string.path_waiting), Modifier.padding(top = 6.dp), color = K.Dim, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+private val EndRow = 30.dp
+private val HopRow = 52.dp
+private val Indent = 15.dp
+private val Rail = 14.dp
+
+@Composable
+private fun Cascade(status: Status, selection: Selection, german: Boolean, modifier: Modifier = Modifier) {
+    val hops = status.circuit
+    val live = status.phase == Phase.Connected && hops.isNotEmpty()
+    val motion = rememberInfiniteTransition(label = "cascade")
+    val flow by motion.animateFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "packets")
+    val colors = listOf(K.Faint) + K.Cascade + K.Vpn
+    val heights = listOf(EndRow, HopRow, HopRow, HopRow, EndRow)
+    Box(modifier.fillMaxWidth()) {
+        Canvas(Modifier.matchParentSize()) {
+            val ys = heights.runningFold(0f) { acc, h -> acc + h.toPx() }
+            val nodes = heights.indices.map { i -> Offset((Rail / 2 + Indent * i).toPx(), (ys[i] + ys[i + 1]) / 2f) }
+            for (i in 0 until nodes.size - 1) {
+                val a = nodes[i]
+                val b = nodes[i + 1]
+                val corner = Offset(a.x, b.y)
+                val stairs = Path().apply {
+                    moveTo(a.x, a.y)
+                    lineTo(corner.x, corner.y)
+                    lineTo(b.x, b.y)
+                }
+                val c = colors[i + 1]
+                drawPath(stairs, (if (live) c else K.Border).copy(alpha = if (live) 0.55f else 0.8f), style = Stroke(1.6.dp.toPx(), join = StrokeJoin.Round))
+                if (live) {
+                    // Zwei Pakete je Stufe, versetzt, damit es wie ein Strom aussieht.
+                    val down = corner.y - a.y
+                    val across = b.x - corner.x
+                    for (k in 0..1) {
+                        val t = (flow + k * 0.5f + i * 0.17f) % 1f
+                        val d = t * (down + across)
+                        val p = if (d <= down) Offset(a.x, a.y + d) else Offset(corner.x + (d - down), b.y)
+                        drawCircle(c.copy(alpha = 0.35f), 4.dp.toPx(), p)
+                        drawCircle(c, 2.dp.toPx(), p)
+                    }
+                }
+            }
+            for ((i, p) in nodes.withIndex()) {
+                val c = colors[i]
+                val on = live || i == 0
+                if (i in 1..3 && live) drawCircle(c.copy(alpha = 0.22f), 8.dp.toPx(), p)
+                drawCircle(K.Card, 5.5.dp.toPx(), p)
+                drawCircle(if (on) c else K.Border, 5.5.dp.toPx(), p, style = Stroke(2.dp.toPx()))
+                if (on && i in 1..3) drawCircle(c, 2.8.dp.toPx(), p)
+            }
+        }
+        Column {
+            EndLine(0, stringResource(R.string.you))
+            for ((i, r) in Role.entries.withIndex()) {
+                HopLine(i + 1, r, hops.getOrNull(i), selection.get(r), german)
+            }
+            EndLine(4, stringResource(R.string.internet))
+        }
+    }
+}
+
+private fun textStart(level: Int): Dp = Rail + Indent * level + 8.dp
+
+@Composable
+private fun EndLine(level: Int, text: String) {
+    Box(Modifier.height(EndRow).padding(start = textStart(level)), contentAlignment = Alignment.CenterStart) {
+        Text(text, color = K.Faint, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun HopLine(level: Int, role: Role, hop: Hop?, planned: List<String>, german: Boolean) {
+    Column(
+        Modifier.height(HopRow).fillMaxWidth().padding(start = textStart(level)),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                roleLabel(role).uppercase(),
+                color = role.color(),
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
+            )
+            if (hop != null) {
+                Text(
+                    "  ${hop.nick}" + (hop.ip?.let { " · $it" } ?: ""),
+                    Modifier.widthIn(max = 230.dp),
+                    color = K.Dim,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+        }
+        val cc = hop?.cc
+        Text(
+            when {
+                // Noch kein Pfad: die gewählten Länder dieser Rolle, gedämpft.
+                hop == null && planned.isEmpty() -> stringResource(R.string.automatic)
+                hop == null -> planned.joinToString("  ") { "${flag(it)} ${it.uppercase()}" }
+                cc == null -> "?"
+                else -> "${flag(cc)} ${cc.uppercase()}  ${Countries.name(cc, german)}"
+            },
+            color = if (hop == null) K.Dim else K.Text,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }
 
 @Composable
 private fun CountriesPanel(selection: Selection, relays: RelayStats, actions: MainActions) {
-    Panel(stringResource(R.string.countries)) {
-        for (tab in Tab.entries) {
+    Panel(stringResource(R.string.countries), accent = K.Middle) {
+        for ((i, tab) in Tab.entries.withIndex()) {
+            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(K.Border.copy(alpha = 0.45f)))
             val list = tab.list(selection)
             val color = tab.color()
             Row(
                 Modifier
                     .fillMaxWidth()
+                    .clip(RoundedCornerShape(4.dp))
                     .clickable { actions.openCountries(tab) }
                     .padding(vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(tab.label(), Modifier.width(72.dp), color = color, fontWeight = FontWeight.Bold)
-                val summary = when {
-                    tab == Tab.Exclude && selection.presetName() != null -> selection.presetName()!!
-                    list.isEmpty() -> stringResource(if (tab == Tab.Exclude) R.string.none else R.string.automatic)
-                    else -> list.joinToString(", ") { it.uppercase() }
+                Box(Modifier.width(3.dp).height(32.dp).clip(RoundedCornerShape(2.dp)).background(color))
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    Text(
+                        tab.label().uppercase(),
+                        color = color,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
+                    )
+                    val preset = if (tab == Tab.Exclude) selection.presetName() else null
+                    val summary = when {
+                        preset != null -> preset
+                        list.isEmpty() -> stringResource(if (tab == Tab.Exclude) R.string.none else R.string.automatic)
+                        else -> list.joinToString("  ") { "${flag(it)} ${it.uppercase()}" }
+                    }
+                    Text(
+                        summary,
+                        color = if (list.isEmpty()) K.Dim else K.Text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                 }
-                Text(
-                    summary,
-                    Modifier.weight(1f),
-                    color = if (list.isEmpty()) K.Dim else K.Text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val few = tab.role?.let { selection.available(it, relays) }?.takeIf { !relays.isEmpty && it < io.github.ynb_apt.kaskade.MIN_RELAYS }
-                if (few != null) Text(" ⚠", color = K.Warn)
-                Text(" ›", color = K.Dim)
+                val available = tab.role?.takeIf { !relays.isEmpty }?.let { selection.available(it, relays) }
+                if (available != null) {
+                    val few = available < MIN_RELAYS
+                    Text(
+                        (if (few) "⚠ " else "") + pluralStringResource(countLabel(tab), available, available),
+                        Modifier.padding(start = 8.dp),
+                        color = if (few) K.Warn else K.Dim,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+                Text("  ›", color = K.Dim, style = MaterialTheme.typography.titleMedium)
             }
         }
     }
@@ -223,3 +595,10 @@ fun roleLabel(r: Role): String = stringResource(
         Role.Exit -> R.string.role_exit
     },
 )
+
+/** Welche Zahl zählt: Guards für Entry, Exits für Exit, sonst alle Relays. */
+fun countLabel(tab: Tab): Int = when (tab.role) {
+    Role.Entry -> R.plurals.count_guards
+    Role.Exit -> R.plurals.count_exits
+    else -> R.plurals.count_relays
+}

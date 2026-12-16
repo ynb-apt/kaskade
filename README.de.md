@@ -328,6 +328,13 @@ kaskade läuft auch auf Android-Handys, als VPN-App ohne Root, zum Beispiel unte
 den Verkehr aller Apps durch Tor und bietet dieselbe Wahl von Entry-, Middle-, Exit- und gesperrten
 Ländern, auf einer Weltkarte zum Antippen und Zoomen. Änderungen gelten sofort.
 
+<p align="center">
+  <img src="docs/screenshots/android/de/connected.png" width="24%" alt="Verbunden: Status-Ring, Live-Verkehr, Pfad auf der Karte und als Kaskade">
+  <img src="docs/screenshots/android/de/connecting.png" width="24%" alt="Verbinden: Tors Fortschritt">
+  <img src="docs/screenshots/android/de/countries.png" width="24%" alt="Exit-Länder wählen, auf der Karte und in der Liste mit Relay-Zahlen">
+  <img src="docs/screenshots/android/de/log.png" width="24%" alt="Protokoll mit Teilen-Knopf">
+</p>
+
 ```
 Android:  Apps ➜ VPN-Schnittstelle ➜ hev-socks5-tunnel ➜ Tor (in der App) ➜ Entry ➜ Middle ➜ Exit
 ```
@@ -620,6 +627,7 @@ tools/screenshots.sh                # Bilder und GIFs für beide READMEs neu erz
 cargo clippy --all-targets -- -W clippy::incompatible_msrv   # braucht: sudo apt install rust-clippy
 git submodule update --init --recursive && cd android
 ./gradlew testDebugUnitTest assembleDebug  # Android-App: Unit-Tests und APK (braucht JDK 17+, Android-SDK, NDK 28.2)
+./gradlew testDebugUnitTest -Pscreenshots --tests '*ScreenshotTest*'  # Android-Bilder für beide READMEs, ohne Handy
 ```
 
 Die Layout-Tests legen Text-Snapshots unter `target/snapshots/` ab. Neue Texte in der Oberfläche brauchen
@@ -631,6 +639,11 @@ Binärdateien, Debian-Pakete und die signierte APK und bescheinigt ihre Herkunft
 ## Lizenz
 
 GPL-3.0-or-later, siehe [`LICENSE`](LICENSE). Die eingebauten Kartendaten sind Public Domain (siehe unten).
+
+Die Android-App enthält außerdem [Tor](https://www.torproject.org/) über tor-android (BSD-3-Clause),
+[hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel) (MIT, mit lwIP unter BSD-3-Clause) und die
+Schrift [Hack](https://sourcefoundry.org/hack/) (MIT und Bitstream Vera License); die Texte für Tunnel und
+Schrift liegen in der APK unter `assets/licenses/`.
 
 ## Kartendaten
 

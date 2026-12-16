@@ -131,6 +131,26 @@ android {
         abortOnError = true
         checkReleaseBuilds = false
     }
+
+    testOptions {
+        // Für die Screenshot-Tests mit Robolectric: Ressourcen, Schrift und Weltkarte.
+        unitTests.isIncludeAndroidResources = true
+    }
+}
+
+// Screenshots für das README (docs/screenshots/android) nur auf Wunsch:
+//   ./gradlew testDebugUnitTest -Pscreenshots --tests '*ScreenshotTest*'
+// Robolectric lädt dafür beim ersten Mal ein Android-Abbild (~150 MB) von Maven Central.
+val screenshots = providers.gradleProperty("screenshots").isPresent
+val screenshotDir = rootProject.layout.projectDirectory.dir("../docs/screenshots/android").asFile.absolutePath
+tasks.withType<Test>().configureEach {
+    if (screenshots) {
+        systemProperty("kaskade.screenshots", screenshotDir)
+        systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+        outputs.upToDateWhen { false }
+    } else {
+        exclude("**/ScreenshotTest*")
+    }
 }
 
 androidComponents {
@@ -149,4 +169,8 @@ dependencies {
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)
     testImplementation(libs.junit)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.robolectric)
+    debugImplementation(libs.compose.ui.test.manifest)
 }

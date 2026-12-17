@@ -27,6 +27,10 @@ const CLIENT_BUF: usize = 256 * 1024;
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 /// TCP-Verbindungsaufbau durch den Tunnel (Tor wartet selbst kürzer und versucht ein anderes Relay).
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+/// Eine Verbindung im Tunnel, von der so lange nichts kommt (nicht einmal die Antwort auf ein
+/// Keepalive), ist tot: Sie wird abgebrochen, statt mit ihren Puffern ewig liegen zu bleiben.
+const TCP_TIMEOUT: smoltcp::time::Duration = smoltcp::time::Duration::from_secs(180);
+const TCP_KEEPALIVE: smoltcp::time::Duration = smoltcp::time::Duration::from_secs(60);
 /// So oft bekommt boringtun seine Timer (Handshake-Wiederholung alle 5 s, Keepalive, Rekey).
 /// Genauer muss es nicht sein, und seltener aufwachen schont den Akku.
 const TIMER_TICK: Duration = Duration::from_secs(1);
@@ -129,6 +133,8 @@ struct Client {
     /// Das Ziel hat seine Senderichtung geschlossen (oder die Verbindung ist weg).
     remote_eof: bool,
     shut_write: bool,
+    /// Tor hat aufgelegt (POLLHUP): nichts mehr schreiben, den Socket nicht mehr abfragen.
+    hup: bool,
 }
 
 impl Client {
@@ -144,6 +150,7 @@ impl Client {
             fin_sent: false,
             remote_eof: false,
             shut_write: false,
+            hup: false,
         }
     }
 
@@ -165,6 +172,10 @@ impl Client {
     }
 
     fn write(&mut self) {
+        if self.hup {
+            self.outbuf.clear();
+            return;
+        }
         while !self.outbuf.is_empty() {
             match self.stream.write(&self.outbuf) {
                 Ok(0) => return self.broken(),
@@ -446,6 +457,8 @@ pub fn run(conf: &Conf, listen: SocketAddr, login: Option<(String, String)>, wat
                 let mut s = tcp::Socket::new(tcp::SocketBuffer::new(vec![0; TCP_BUF]), tcp::SocketBuffer::new(vec![0; TCP_BUF]));
                 // Tor schickt Zellen von 514 Bytes: nicht auf mehr warten.
                 s.set_nagle_enabled(false);
+                s.set_timeout(Some(TCP_TIMEOUT));
+                s.set_keep_alive(Some(TCP_KEEPALIVE));
                 let port = ports.take();
                 match s.connect(iface.context(), (IpAddress::from(target.ip()), target.port()), port) {
                     Ok(()) => c.socket = Some((sockets.add(s), port)),
@@ -506,10 +519,24 @@ pub fn run(conf: &Conf, listen: SocketAddr, login: Option<(String, String)>, wat
             if !c.outbuf.is_empty() {
                 events |= libc::POLLOUT;
             }
-            fds.push(pollfd(c.stream.as_raw_fd(), events));
+            // Negative fds überspringt poll(2): Ein aufgelegter Socket meldet sonst ständig POLLHUP.
+            fds.push(pollfd(if c.hup { -1 } else { c.stream.as_raw_fd() }, events));
         }
+        // Aufrunden: Unter 1 ms würde sonst zu 0 und poll kehrte sofort zurück (Leerlauf).
+        let ms = wait.as_micros().div_ceil(1000).min(1000) as i32;
         // SAFETY: fds ist ein gültiges, zusammenhängendes Feld von pollfd mit passender Länge.
-        let ready = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, wait.as_millis().min(1000) as i32) };
+        let ready = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, ms) };
+        let first = if watch_stdin { 3 } else { 2 };
+        if ready > 0 {
+            for (c, f) in clients.iter_mut().zip(&fds[first..]) {
+                if f.revents & (libc::POLLERR | libc::POLLNVAL) != 0 {
+                    c.broken();
+                } else if f.revents & libc::POLLHUP != 0 {
+                    // Was noch zu lesen ist, holt read(); danach ist client_eof gesetzt.
+                    c.hup = true;
+                }
+            }
+        }
         if ready > 0 && watch_stdin && fds[2].revents != 0 {
             // Die App schreibt nie etwas; lesbar heißt: Sie ist weg (Pipe zu).
             let mut b = [0u8; 64];

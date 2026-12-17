@@ -50,6 +50,7 @@ jobs:
         # Mit einem Wegwerf-Schlüssel; der echte liegt nur im Secret für den Release.
         if: matrix.rust == '1.85'
         run: |
+          sudo apt-get install -y -q apt-utils
           export GNUPGHOME=$(mktemp -d)
           gpg --batch --passphrase '' --quick-gen-key 'kaskade CI' ed25519 sign never
           tools/apt-repo.sh /tmp/apt /tmp/kaskade.deb
@@ -163,11 +164,17 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
       - name: Ende zu Ende gegen WireGuard im Kernel
         # Im eigenen Netz-Namespace: WireGuard im Kernel als Server mit einem Echo-Dienst dahinter,
-        # wgsocks als Client, Daten per SOCKS5 hin und zurück. Ubuntu sperrt unprivilegierte
-        # Namespaces per AppArmor, deshalb erst freigeben.
+        # wgsocks als Client, Daten per SOCKS5 hin und zurück. Lokal startet sich der Test selbst in
+        # einem unprivilegierten User-Namespace; auf den Ubuntu-Runnern scheitert wg dort an fopen,
+        # deshalb läuft er hier als root, nur mit eigenem Netz-Namespace.
+        env:
+          WGSOCKS_TEST_IN_NAMESPACE: "1"
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: sudo -E unshare -n
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q wireguard-tools
           sudo modprobe wireguard
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           cargo test --locked --test kernel_wireguard -- --ignored --nocapture
+      - name: Kernel-Meldungen, falls der Test scheitert
+        if: failure()
+        run: sudo dmesg | tail -n 40

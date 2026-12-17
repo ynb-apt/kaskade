@@ -381,7 +381,13 @@ class MainActivity : ComponentActivity() {
             Toast.makeText(this, e.describe(this), Toast.LENGTH_LONG).show()
             return
         }
-        store.saveWireguard(text, WireGuard.displayName(fileName, conf))
+        try {
+            store.saveWireguard(text, WireGuard.displayName(fileName, conf))
+        } catch (e: Exception) {
+            // Speicher voll o. Ä.: melden statt abstürzen.
+            Toast.makeText(this, getString(R.string.wg_save_error, e.message ?: e.toString()), Toast.LENGTH_LONG).show()
+            return
+        }
         loadWireguard()
         Toast.makeText(this, R.string.wg_imported, Toast.LENGTH_SHORT).show()
         // Eine neue Config gilt beim Verlassen des Bildschirms, auch wenn WireGuard schon an war.

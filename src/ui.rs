@@ -1790,14 +1790,14 @@ fn draw_route_history(f: &mut Frame, app: &mut App, body: Rect, cursor: usize) {
     let rows = body.height.saturating_sub(2) as usize;
     let cursor = cursor.min(n - 1);
     let start = cursor.saturating_sub(rows.saturating_sub(1)).min(n.saturating_sub(rows));
-    let now = std::time::Instant::now();
+    let now = std::time::SystemTime::now();
     for (k, idx) in (start..n).take(rows).enumerate() {
-        // Neueste zuerst.
+        // Neueste zuerst. Springt die Uhr zurück, lieber 0 als ein Fehler.
         let e = app.routes[n - 1 - idx].clone();
-        let ago = short_duration(now.duration_since(e.since).as_secs());
+        let ago = short_duration(now.duration_since(e.since).unwrap_or_default().as_secs());
         let (dur, dur_style) = match e.until {
             None => (t!("aktuell", "current").to_string(), Style::new().fg(VPN_C)),
-            Some(u) => (short_duration(u.duration_since(e.since).as_secs()), dim),
+            Some(u) => (short_duration(u.duration_since(e.since).unwrap_or_default().as_secs()), dim),
         };
         let mut left = vec![Span::styled(format!("{:<15}", tf!("vor {ago}", "{ago} ago")), dim), Span::styled(format!("{dur:<13}"), dur_style)];
         let hops: Vec<(Option<&str>, &str)> = e.hops.iter().map(|h| (h.country.as_deref(), h.nick.as_str())).collect();
@@ -2017,8 +2017,9 @@ pub mod tests {
         let (s, _) = render(&mut app, 100, 30, "circuits_off");
         assert!(s.contains("Tor läuft nicht"), "{s}");
 
-        // Verlauf: neueste Route oben, die aktuelle ist markiert.
-        let now = std::time::Instant::now();
+        // Verlauf: neueste Route oben, die aktuelle ist markiert. Mit Instant ginge „vor 10 Min.“
+        // unter Windows auf einer frisch gestarteten Maschine nicht: Es kann nicht vor den Start.
+        let now = std::time::SystemTime::now();
         let hops = |exit: &str, cc: &str| {
             vec![
                 Hop { nick: "guardy".into(), country: Some("de".into()), ip: None },

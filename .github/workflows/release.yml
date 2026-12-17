@@ -136,6 +136,8 @@ jobs:
           TAG: ${{ github.event.release.tag_name }}
         run: |
           gh release download "$TAG" --pattern 'kaskade-*-linux.deb' --dir debs
+          sudo apt-get update -q
+          sudo apt-get install -y -q apt-utils
           export GNUPGHOME=$(mktemp -d)
           gpg --batch --import <<< "$APT_GPG_PRIVATE_KEY"
           tools/apt-repo.sh site/apt debs/*.deb

@@ -418,10 +418,14 @@ class KaskadeVpnService : VpnService() {
         return TorConfig.Proxy(w.port, w.user, w.password, c.ipv4, c.ipv6)
     }
 
-    private fun stopTransports() {
+    /** Transporte beenden, außer denen in [keep]. */
+    private fun stopTransports(keep: Set<String> = emptySet()) {
         val c = pt ?: return
-        for (t in ptStarted.toList()) quietly { c.stop(t) }
-        ptStarted.clear()
+        for (t in ptStarted.toList()) {
+            if (t in keep) continue
+            quietly { c.stop(t) }
+            ptStarted -= t
+        }
     }
 
     private fun bindTor() {
@@ -607,6 +611,7 @@ class KaskadeVpnService : VpnService() {
             writeTorrc(sel, ports)
             ctl.setConf(sel.setconf(bridges = lines.isNotEmpty()) + if (bridgesChanged) Bridges.setconf(lines, ports) else emptyList())
             if (bridgesChanged && lines.isEmpty()) ctl.resetConf(Bridges.RESET)
+            if (bridgesChanged) stopTransports(keep = Bridges.transports(lines))
             if (wgChanged) {
                 // Erst den alten Proxy weg, dann wieder ins Netz.
                 val proxy = torProxy()
@@ -632,6 +637,12 @@ class KaskadeVpnService : VpnService() {
             VpnState.status.update { it.copy(error = e.message) }
         } catch (e: IOException) {
             val text = getString(R.string.error_tor, e.message ?: e.toString())
+            EventLog.add(text)
+            VpnState.status.update { it.copy(error = text) }
+        } catch (e: Exception) {
+            // Z. B. IPtProxy (wirft java.lang.Exception): Der Executor würde sie sonst verschlucken.
+            Log.e(TAG, "Übernehmen fehlgeschlagen", e)
+            val text = getString(R.string.log_error, e.message ?: e.toString())
             EventLog.add(text)
             VpnState.status.update { it.copy(error = text) }
         }

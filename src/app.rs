@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 use std::sync::mpsc::Sender;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
@@ -268,9 +268,10 @@ pub enum Dialog {
 #[derive(Clone, Debug, PartialEq)]
 pub struct RouteEntry {
     pub hops: Vec<Hop>,
-    pub since: Instant,
+    /// Wanduhr statt Instant: „vor 10 Min.“ soll auch die Zeit im Standby mitzählen.
+    pub since: SystemTime,
     /// None: die aktuelle Route.
-    pub until: Option<Instant>,
+    pub until: Option<SystemTime>,
 }
 
 /// So viele Routen merkt sich der Verlauf (nur im Speicher).
@@ -1425,7 +1426,7 @@ impl App {
     /// Neue Route im Verlauf vermerken, wenn sich der neueste Circuit geändert hat.
     fn note_route(&mut self, hops: &[Hop]) {
         let same = |a: &[Hop]| a.len() == hops.len() && a.iter().zip(hops).all(|(x, y)| x.nick == y.nick && x.ip == y.ip);
-        let now = Instant::now();
+        let now = SystemTime::now();
         if let Some(last) = self.routes.last_mut().filter(|r| r.until.is_none()) {
             if same(&last.hops) {
                 return;

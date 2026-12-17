@@ -110,6 +110,7 @@
     <string name="wg_bridges_off">Bridges turned off: they cannot be combined with WireGuard.</string>
     <string name="wg_turned_off">WireGuard turned off: it cannot be combined with bridges.</string>
     <string name="wg_read_error">Could not read the file (or it is larger than 64 KB).</string>
+    <string name="wg_save_error">Could not save the config: %1$s</string>
     <string name="wg_err_missing">Not a usable WireGuard config: %1$s is missing.</string>
     <string name="wg_err_key">%1$s in the config is not a valid WireGuard key.</string>
     <string name="wg_err_value">Invalid value for %1$s in the config.</string>

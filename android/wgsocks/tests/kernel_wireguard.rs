@@ -3,7 +3,9 @@
 //!
 //!   cargo test --test kernel_wireguard -- --ignored --nocapture
 //!
-//! Braucht das Kernel-Modul wireguard, `ip`, `wg` (wireguard-tools) und `unshare`.
+//! Braucht das Kernel-Modul wireguard, `ip`, `wg` (wireguard-tools) und `unshare`. Ist
+//! WGSOCKS_TEST_IN_NAMESPACE schon gesetzt, läuft er gleich hier (die CI startet ihn so als root
+//! mit `sudo -E unshare -n`, weil `wg` im User-Namespace der Ubuntu-Runner scheitert).
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
@@ -57,13 +59,12 @@ fn through_kernel_wireguard() {
     let (server_key, client_key) = (sh("wg genkey"), sh("wg genkey"));
     let server_pub = sh(&format!("echo {server_key} | wg pubkey"));
     let client_pub = sh(&format!("echo {client_key} | wg pubkey"));
-    std::fs::write(dir.join("server.key"), &server_key).unwrap();
 
     // Der „Server“: WireGuard im Kernel, dahinter ein Echo-Dienst auf 10.77.0.1:7777.
     sh("ip link set lo up && ip link add wg0 type wireguard");
+    // Den Schlüssel über stdin statt als Datei: So liegt er nirgends auf der Platte.
     sh(&format!(
-        "wg set wg0 listen-port 51820 private-key {} peer {client_pub} allowed-ips 10.77.0.2/32",
-        dir.join("server.key").display()
+        "echo {server_key} | wg set wg0 listen-port 51820 private-key /dev/stdin peer {client_pub} allowed-ips 10.77.0.2/32"
     ));
     sh("ip addr add 10.77.0.1/24 dev wg0 && ip link set wg0 up");
     let echo = TcpListener::bind("10.77.0.1:7777").unwrap();

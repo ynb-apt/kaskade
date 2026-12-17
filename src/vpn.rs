@@ -225,13 +225,16 @@ pub struct OvpnInfo {
 }
 
 /// Optionen, die kaskade aus der Kopie für OpenVPN entfernt: Befehle und Plugins (laufen sonst
-/// als root), Einstellungen, die kaskade selbst setzt, und alles, was am System etwas ändern würde.
-const OVPN_DROP: [&str; 36] = [
+/// als root), weitere Config-Dateien (`config` brächte all das durch die Hintertür zurück),
+/// Bibliotheken (`engine`, `providers`, `pkcs11-providers`), Dateien, die OpenVPN als root
+/// schreiben würde, Einstellungen, die kaskade selbst setzt, und alles, was am System etwas ändern würde.
+const OVPN_DROP: [&str; 43] = [
     "up", "down", "route-up", "route-pre-down", "ipchange", "tls-verify", "auth-user-pass-verify", "client-connect",
     "client-disconnect", "learn-address", "plugin", "iproute", "script-security", "up-restart", "down-pre", "user",
     "group", "daemon", "log", "log-append", "writepid", "cd", "chroot", "dev", "dev-type", "dev-node", "status",
     "status-version", "management", "auth-user-pass", "syslog", "persist-tun", "disable-dco", "block-outside-dns",
-    "register-dns", "verb",
+    "register-dns", "verb", "config", "engine", "providers", "pkcs11-providers", "replay-persist", "tmp-dir",
+    "setenv",
 ];
 const OVPN_SCRIPTS: [&str; 11] = [
     "up", "down", "route-up", "route-pre-down", "ipchange", "tls-verify", "auth-user-pass-verify", "client-connect",
@@ -1234,6 +1237,15 @@ key-direction 1
         assert!(c.contains("<ca>\n-----BEGIN CERTIFICATE-----\nMIIFozCCA4ugAwIBAgIBATANBgkqhkiG9w0BAQ0FADBAMQswCQYDVQQGEwJDSDEV\n-----END CERTIFICATE-----\n</ca>\n"));
         let odd = ovpn_sanitized("client\n<tls-auth>\nup /bin/false\n</tls-auth>\n--up /bin/true\n");
         assert!(odd.contains("<tls-auth>\nup /bin/false\n</tls-auth>") && !odd.contains("/bin/true"), "{odd}");
+        // Was Befehle durch die Hintertür brächte: weitere Configs, Bibliotheken, Dateien als root.
+        let sneaky = ovpn_sanitized(
+            "client\nconfig /tmp/x.conf\n--engine dynamic\nproviders legacy default\npkcs11-providers /tmp/p.so\n\
+             replay-persist /etc/x\ntmp-dir /etc\nsetenv PATH /tmp\nCONFIG /tmp/y\nremote 192.0.2.1 1194\n",
+        );
+        for gone in ["/tmp/x.conf", "dynamic", "legacy", "/tmp/p.so", "/etc/x", "tmp-dir", "setenv", "/tmp/y"] {
+            assert!(!sneaky.contains(gone), "{gone} in\n{sneaky}");
+        }
+        assert!(sneaky.contains("remote 192.0.2.1 1194\n"), "{sneaky}");
     }
 
     #[test]

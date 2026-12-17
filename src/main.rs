@@ -844,6 +844,46 @@ mod tests {
         }
     }
 
+    /// Wird eine Vorabversion zur regulären, meldet GitHub nur „released“. Dann darf kein Job neu bauen
+    /// und hochladen (die Dateien hätten andere Prüfsummen als die schon geladenen), nur die
+    /// apt-Paketquelle entsteht aus den angehängten Paketen.
+    #[test]
+    fn release_workflow_keeps_files_when_prerelease_becomes_regular() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        // Im crates.io-Paket fehlt .github/, dort entfällt diese Prüfung.
+        let Ok(release) = fs::read_to_string(root.join(".github/workflows/release.yml")) else {
+            return;
+        };
+        assert!(release.contains("types: [published, released]"), "Release-Workflow hört nicht auf „released“");
+        // Jobs beginnen unter „jobs:“ mit zwei Leerzeichen und ihrem Namen.
+        let mut jobs: Vec<(&str, String)> = Vec::new();
+        // lines() statt Suche nach „\njobs:\n“: geht auch mit CRLF (Windows mit core.autocrlf).
+        for line in release.lines().skip_while(|l| *l != "jobs:").skip(1) {
+            let name = line.strip_prefix("  ").and_then(|l| l.strip_suffix(':'));
+            match name {
+                Some(n) if n.starts_with(|c: char| c.is_ascii_alphanumeric()) && !n.contains(' ') => {
+                    jobs.push((n, String::new()))
+                }
+                _ => {
+                    if let Some((_, body)) = jobs.last_mut() {
+                        body.push_str(line);
+                        body.push('\n');
+                    }
+                }
+            }
+        }
+        let uploading: Vec<_> = jobs.iter().filter(|(_, body)| body.contains("gh release upload")).collect();
+        assert!(uploading.len() >= 4, "{:?}", jobs.iter().map(|(n, _)| n).collect::<Vec<_>>());
+        for (name, body) in uploading {
+            assert!(
+                body.contains("if: github.event.action != 'released' && !inputs.apt_tag"),
+                "Job {name} baut auch bei „released“ neu"
+            );
+        }
+        let apt = &jobs.iter().find(|(n, _)| *n == "apt-repo").expect("Job apt-repo").1;
+        assert!(apt.contains("github.event.action == 'released' && needs.build.result == 'skipped'"), "{apt}");
+    }
+
     #[test]
     fn runtime_dirs() {
         let linux = cfg!(target_os = "linux");

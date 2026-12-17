@@ -934,8 +934,10 @@ beide Sprachen; ein Test rendert alle Ansichten auf Englisch und schlägt bei de
 baut und testet jeden Push mit Rust 1.85 und dem aktuellen stabilen Rust, samt crates.io-Paket, einer
 Probe-Installation des Debian-Pakets, macOS, Windows, der Android-App und `wgsocks` gegen Kernel-WireGuard
 (`.github/workflows/ci.yml`). Ein neuer
-Release auf GitHub baut die statischen Linux-Binärdateien, Debian-Pakete, die Dateien für macOS und Windows und
-die signierte APK und bescheinigt ihre Herkunft (`.github/workflows/release.yml`). Code-Kommentare sind deutsch; Issues und Pull Requests auf Deutsch oder
+Release auf GitHub baut die statischen Linux-Binärdateien, Debian- und RPM-Pakete, die Dateien für macOS und
+Windows und die signierten APKs und bescheinigt ihre Herkunft; ein regulärer Release, auch einer, der zuerst
+Vorabversion war, erneuert außerdem die signierte apt-Paketquelle auf GitHub Pages
+(`.github/workflows/release.yml`). Code-Kommentare sind deutsch; Issues und Pull Requests auf Deutsch oder
 Englisch sind willkommen.
 
 ## Lizenz

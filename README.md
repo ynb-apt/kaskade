@@ -870,9 +870,11 @@ cd wgsocks && cargo test -- --include-ignored                       # wgsocks, e
 GitHub Actions builds and tests every push with Rust 1.85 and current stable, including the crates.io
 package, an install of the Debian package, macOS, Windows, the Android app and `wgsocks` against kernel
 WireGuard (`.github/workflows/ci.yml`).
-Publishing a GitHub release builds the static Linux binaries, Debian packages, the macOS and Windows binaries
-and the signed APK and attests them (`.github/workflows/release.yml`). Code comments are in German, the interface is English and German (new
-texts need both); issues and pull requests in English or German are welcome.
+Publishing a GitHub release builds the static Linux binaries, Debian and RPM packages, the macOS and Windows
+binaries and the signed APKs and attests them; a regular release, including one that started as a pre-release,
+also updates the signed apt repository on GitHub Pages (`.github/workflows/release.yml`). Code comments are in
+German, the interface is English and German (new texts need both); issues and pull requests in English or
+German are welcome.
 
 ## License
 

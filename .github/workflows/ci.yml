@@ -165,11 +165,11 @@ jobs:
       - name: Ende zu Ende gegen WireGuard im Kernel
         # Im eigenen Netz-Namespace: WireGuard im Kernel als Server mit einem Echo-Dienst dahinter,
         # wgsocks als Client, Daten per SOCKS5 hin und zurück. Lokal startet sich der Test selbst in
-        # einem unprivilegierten User-Namespace; auf den Ubuntu-Runnern scheitert wg dort an fopen,
-        # deshalb läuft er hier als root, nur mit eigenem Netz-Namespace.
+        # einem unprivilegierten User-Namespace; auf den Ubuntu-Runnern fehlen ihm dort die Rechte
+        # für /home/runner (750), deshalb läuft er hier als root, nur mit eigenem Netz-Namespace.
+        # Die Variable geht über env mit, weil sudo hier kein -E erlaubt.
         env:
-          WGSOCKS_TEST_IN_NAMESPACE: "1"
-          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: sudo -E unshare -n
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: sudo env WGSOCKS_TEST_IN_NAMESPACE=1 unshare -n
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q wireguard-tools

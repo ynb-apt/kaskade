@@ -4,8 +4,9 @@
 //!   cargo test --test kernel_wireguard -- --ignored --nocapture
 //!
 //! Braucht das Kernel-Modul wireguard, `ip`, `wg` (wireguard-tools) und `unshare`. Ist
-//! WGSOCKS_TEST_IN_NAMESPACE schon gesetzt, läuft er gleich hier (die CI startet ihn so als root
-//! mit `sudo -E unshare -n`, weil `wg` im User-Namespace der Ubuntu-Runner scheitert).
+//! WGSOCKS_TEST_IN_NAMESPACE schon gesetzt, läuft er gleich hier: Die CI startet ihn so als root
+//! mit `sudo env WGSOCKS_TEST_IN_NAMESPACE=1 unshare -n`, weil ihm im User-Namespace der
+//! Ubuntu-Runner die Rechte für /home/runner fehlen.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};

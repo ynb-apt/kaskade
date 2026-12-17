@@ -4,14 +4,14 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
-use std::os::unix::fs::PermissionsExt;
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::countries;
 use crate::fwd::{Forward, Upstream};
+use crate::insight::{self, Insight, RelayInfo, StreamNames};
 use crate::relays::{self, NsParser, Relay};
 use crate::selection::Selection;
 
@@ -23,6 +23,8 @@ pub struct TorSettings {
     pub run_as: Option<(u32, u32)>,
     /// Kennt diese Tor-Version `MiddleNodes`?
     pub middle_supported: bool,
+    /// Ordner mit geoip und geoip6, wenn Tor sie nicht selbst findet (Tor Expert Bundle).
+    pub geoip: Option<PathBuf>,
 }
 
 /// Was zusätzlich zur Länderwahl in die Tor-Config kommt.
@@ -44,6 +46,12 @@ pub struct TorInstance {
     _fwd: Vec<Forward>,
     /// Der HTTP-Proxy ließ sich nicht starten (Tor läuft trotzdem).
     pub http_error: Option<String>,
+    /// Relay-Details für den Dialog „Verbindungen“, je Fingerprint einmal abgefragt.
+    details: HashMap<String, RelayInfo>,
+    /// Ziele offener Verbindungen mit Namen, aus Tors STREAM-Ereignissen.
+    stream_names: Arc<Mutex<StreamNames>>,
+    /// Familiengrößen je Familienschlüssel, erst beim ersten Blick in die Verbindungen gezählt.
+    families: Option<(Instant, HashMap<String, usize>)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -55,6 +63,40 @@ pub struct Hop {
 
 /// Fingerprint → (IP, Land).
 pub type RelayIndex = HashMap<String, (String, Option<&'static str>)>;
+
+/// Wie man Tor bekommt, je nach System.
+pub fn install_hint() -> &'static str {
+    if cfg!(target_os = "macos") {
+        t!("tor nicht gefunden – brew install tor", "tor not found – brew install tor")
+    } else if cfg!(windows) {
+        t!(
+            "tor.exe nicht gefunden – das Tor Expert Bundle entpacken und kaskade.exe in dessen Ordner tor legen (oder den Ordner in PATH aufnehmen).",
+            "tor.exe not found – unpack the Tor Expert Bundle and put kaskade.exe into its tor folder (or add that folder to PATH)."
+        )
+    } else {
+        t!("tor nicht gefunden – sudo apt install tor", "tor not found – sudo apt install tor")
+    }
+}
+
+/// Ordner, aus dem `Command::new("tor")` Tor startet: unter Windows zuerst der von kaskade.exe
+/// (so sucht Windows), sonst und danach PATH.
+fn tor_dir() -> Option<PathBuf> {
+    let exe = format!("tor{}", std::env::consts::EXE_SUFFIX);
+    let own = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).filter(|_| cfg!(windows));
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    own.into_iter().chain(std::env::split_paths(&path)).find(|d| d.join(&exe).is_file())
+}
+
+/// GeoIP-Dateien des Tor Expert Bundles (`tor/tor` und `data/geoip`). Ein Tor aus dem
+/// Paketmanager kennt ihren Ort, das Bundle (Windows, macOS) nicht – ohne sie keine Länderwahl.
+pub fn bundle_geoip() -> Option<PathBuf> {
+    bundle_geoip_in(&tor_dir()?)
+}
+
+fn bundle_geoip_in(tor_dir: &Path) -> Option<PathBuf> {
+    let data = tor_dir.parent()?.join("data");
+    (data.join("geoip").is_file() && data.join("geoip6").is_file()).then_some(data)
+}
 
 /// Prüft per `tor --list-torrc-options`, ob die installierte Tor-Version eine Option kennt.
 /// None = tor nicht ausführbar.
@@ -92,18 +134,17 @@ impl TorInstance {
     /// Unix-Sockets; kaskade reicht sie an die gewohnten Ports auf 127.0.0.1 weiter.
     pub fn start(s: &TorSettings, sel: &Selection, netns: Option<&str>, opts: &StartOpts) -> Result<Self, String> {
         fs::create_dir_all(&s.data_dir).map_err(|e| format!("DataDirectory: {e}"))?;
-        fs::set_permissions(&s.data_dir, fs::Permissions::from_mode(0o700)).ok();
+        crate::sys::set_mode(&s.data_dir, 0o700).ok();
         let torrc_path = s.data_dir.with_extension("torrc");
         fs::write(&torrc_path, torrc(s, sel, netns.is_some(), opts)).map_err(|e| format!("torrc: {e}"))?;
-        fs::set_permissions(&torrc_path, fs::Permissions::from_mode(0o600)).ok();
-        if let Some((uid, gid)) = s.run_as {
-            let own = |p: &Path| std::os::unix::fs::chown(p, Some(uid), Some(gid));
-            own(&s.data_dir).map_err(|e| format!("chown DataDirectory: {e}"))?;
-            own(&torrc_path).map_err(|e| format!("chown torrc: {e}"))?;
+        crate::sys::set_mode(&torrc_path, 0o600).ok();
+        if let Some(ids) = s.run_as {
+            crate::sys::chown(&s.data_dir, ids).map_err(|e| format!("chown DataDirectory: {e}"))?;
+            crate::sys::chown(&torrc_path, ids).map_err(|e| format!("chown torrc: {e}"))?;
             // Tor läuft als dein User und muss durch den root-Ordner (/run/kaskade) zu seinen
             // Dateien kommen. Bei umask 077 wäre der Ordner sonst nur für root offen.
             if let Some(parent) = s.data_dir.parent() {
-                fs::set_permissions(parent, fs::Permissions::from_mode(0o711)).ok();
+                crate::sys::set_mode(parent, 0o711).ok();
             }
         }
 
@@ -126,8 +167,8 @@ impl TorInstance {
             }
             None => {
                 let mut c = Command::new("tor");
-                if let Some((uid, gid)) = s.run_as {
-                    c.uid(uid).gid(gid);
+                if let Some(ids) = s.run_as {
+                    crate::sys::run_as(&mut c, ids);
                 }
                 c
             }
@@ -176,7 +217,20 @@ impl TorInstance {
                 Err(e) => http_error = Some(tf!("HTTP-Proxy 127.0.0.1:{port}: {e} (Port belegt?)", "HTTP proxy 127.0.0.1:{port}: {e} (port in use?)")),
             }
         }
-        Ok(Self { child, ctl, middle_supported: s.middle_supported, bridges: opts.bridges.is_some(), _fwd: fwd, http_error })
+        let stream_names = Arc::new(Mutex::new(StreamNames::new()));
+        let (port, names) = (s.control_port, Arc::clone(&stream_names));
+        std::thread::spawn(move || watch_streams(port, &cookie_path, &names));
+        Ok(Self {
+            child,
+            ctl,
+            middle_supported: s.middle_supported,
+            bridges: opts.bridges.is_some(),
+            _fwd: fwd,
+            http_error,
+            details: HashMap::new(),
+            stream_names,
+            families: None,
+        })
     }
 
     /// Transparent-Ports für „Programm über Tor“: `Some(ip)` öffnet TransPort/DNSPort auf dieser
@@ -285,6 +339,63 @@ impl TorInstance {
         Ok(hops)
     }
 
+    /// Alle fertigen Circuits mit ihren Verbindungen und den Details ihrer Relays.
+    pub fn insight(&mut self, index: &RelayIndex) -> Result<Insight, String> {
+        let mut circuits = insight::parse_circuits(&self.ctl.getinfo("circuit-status")?);
+        let streams = self.ctl.getinfo("stream-status")?;
+        let waiting = {
+            let names = self.stream_names.lock().unwrap_or_else(|e| e.into_inner());
+            insight::attach_streams(&mut circuits, &streams, &names)
+        };
+        // Ein paar Hundert Relays über Stunden; Flags und Gewicht ändern sich ohnehin stündlich.
+        if self.details.len() > 500 {
+            self.details.clear();
+        }
+        let mut relays = HashMap::new();
+        for fp in circuits.iter().flat_map(|c| c.hops.iter().map(|h| h.fp.clone())) {
+            if !self.details.contains_key(&fp) {
+                let info = self.relay_info(&fp, index);
+                self.details.insert(fp.clone(), info);
+            }
+            relays.insert(fp.clone(), self.details[&fp].clone());
+        }
+        // Familien zählen kostet einen Durchgang durch alle Microdescriptors: höchstens stündlich.
+        if self.families.as_ref().is_none_or(|(at, _)| at.elapsed() > Duration::from_secs(3600)) {
+            let mut fc = insight::FamilyCounter::default();
+            if self.ctl.command_with("GETINFO md/all", |l| fc.feed(l)).is_ok() {
+                self.families = Some((Instant::now(), fc.counts));
+            }
+        }
+        if let Some((_, counts)) = &self.families {
+            insight::family_counts(&mut relays, counts);
+        }
+        Ok(Insight { circuits, relays, waiting, at: insight::now_unix() })
+    }
+
+    /// Konsens-Eintrag und Microdescriptor eines Relays, Land aus dem Index oder per GeoIP.
+    /// Bridges stehen nicht im Konsens: dann bleibt es beim Fingerprint.
+    fn relay_info(&mut self, fp: &str, index: &RelayIndex) -> RelayInfo {
+        let ns = self.ctl.getinfo(&format!("ns/id/{fp}")).unwrap_or_default();
+        let md = self.ctl.getinfo(&format!("md/id/{fp}")).unwrap_or_default();
+        let mut info = insight::parse_relay(&ns, &md);
+        match index.get(fp) {
+            Some((ip, cc)) => {
+                info.ip = Some(ip.clone());
+                info.cc = *cc;
+            }
+            None => {
+                if let Some(ip) = info.ip.clone() {
+                    info.cc = self
+                        .ctl
+                        .getinfo(&format!("ip-to-country/{ip}"))
+                        .ok()
+                        .and_then(|l| l.iter().find_map(|l| relays::parse_ip_country(l).and_then(|(_, cc)| countries::normalize(cc))));
+                }
+            }
+        }
+        info
+    }
+
     /// Fallback, falls der Relay noch nicht im Index ist.
     fn relay_lookup(&mut self, fp: &str) -> Result<(Option<String>, Option<String>), String> {
         let ns = self.ctl.getinfo(&format!("ns/id/{fp}"))?;
@@ -318,6 +429,24 @@ impl TorInstance {
 
 /// Grund für einen gescheiterten Tor-Start aus dessen Ausgaben, ohne Zeitstempel. Die letzte
 /// Warnung zählt: Die `[err]`-Zeile danach sagt meist nur „see warnings above“.
+/// Eigene Control-Verbindung nur für STREAM-Ereignisse; endet, wenn Tor sie schließt.
+fn watch_streams(port: u16, cookie: &Path, names: &Mutex<StreamNames>) {
+    let Ok(mut c) = Control::connect(port, cookie) else { return };
+    if c.command("SETEVENTS STREAM").is_err() {
+        return;
+    }
+    // Ereignisse kommen, wann sie wollen: ohne Timeout warten.
+    let _ = c.reader.get_ref().set_read_timeout(None);
+    let mut line = String::new();
+    loop {
+        line.clear();
+        match c.reader.read_line(&mut line) {
+            Ok(0) | Err(_) => return,
+            Ok(_) => insight::note_stream_event(&mut names.lock().unwrap_or_else(|e| e.into_inner()), &line),
+        }
+    }
+}
+
 fn last_problem(files: &[&Path]) -> Option<String> {
     let lines: Vec<String> = files
         .iter()
@@ -357,6 +486,9 @@ fn torrc(s: &TorSettings, sel: &Selection, unix_sockets: bool, opts: &StartOpts)
         std::process::id(),
         s.data_dir.join("notice.log").display(),
     );
+    if let Some(d) = &s.geoip {
+        t.push_str(&format!("GeoIPFile {}\nGeoIPv6File {}\n", d.join("geoip").display(), d.join("geoip6").display()));
+    }
     t.push_str(&sel.torrc(s.middle_supported, opts.bridges.is_none()));
     if let Some(b) = &opts.bridges {
         t.push_str(b);
@@ -639,6 +771,7 @@ mod tests {
             data_dir: "/tmp/x".into(),
             run_as: None,
             middle_supported: true,
+            geoip: None,
         };
         let sel = Selection { exit: vec!["de"], ..Default::default() };
         let none = StartOpts::default();
@@ -651,9 +784,41 @@ mod tests {
         let br = StartOpts { bridges: Some("UseBridges 1\nBridge 1.2.3.4:1 AA\n".into()), http_port: None };
         let t = torrc(&s, &sel2, false, &br);
         assert!(!t.contains("EntryNodes") && t.ends_with("StrictNodes 1\nUseBridges 1\nBridge 1.2.3.4:1 AA\n"), "{t}");
-        // Im VPN-Namespace: Unix-Sockets im DataDirectory.
-        let t = torrc(&s, &sel, true, &none);
-        assert!(t.contains("SocksPort unix:/tmp/x/socks.sock\nControlPort unix:/tmp/x/control.sock\n"), "{t}");
+        // Im VPN-Namespace (nur Linux): Unix-Sockets im DataDirectory.
+        #[cfg(unix)]
+        {
+            let t = torrc(&s, &sel, true, &none);
+            assert!(t.contains("SocksPort unix:/tmp/x/socks.sock\nControlPort unix:/tmp/x/control.sock\n"), "{t}");
+        }
+        assert!(!t.contains("GeoIP"), "Paket-Tor kennt seine GeoIP-Dateien");
+    }
+
+    #[test]
+    fn geoip_of_the_expert_bundle() {
+        let base = std::env::temp_dir().join(format!("kaskade-geoip-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let (bin, data) = (base.join("tor"), base.join("data"));
+        fs::create_dir_all(&bin).unwrap();
+        assert_eq!(bundle_geoip_in(&bin), None);
+        fs::create_dir_all(&data).unwrap();
+        fs::write(data.join("geoip"), "").unwrap();
+        assert_eq!(bundle_geoip_in(&bin), None, "geoip6 fehlt");
+        fs::write(data.join("geoip6"), "").unwrap();
+        assert_eq!(bundle_geoip_in(&bin), Some(data.clone()));
+        assert_eq!(bundle_geoip_in(Path::new("/usr/bin")), None, "Tor aus dem Paket");
+
+        let s = TorSettings {
+            socks_port: 1,
+            control_port: 2,
+            data_dir: base.join("run"),
+            run_as: None,
+            middle_supported: true,
+            geoip: bundle_geoip_in(&bin),
+        };
+        let t = torrc(&s, &Selection { exit: vec!["de"], ..Default::default() }, false, &StartOpts::default());
+        let lines = format!("GeoIPFile {}\nGeoIPv6File {}\n", data.join("geoip").display(), data.join("geoip6").display());
+        assert!(t.contains(&lines) && t.find("GeoIP") < t.find("ExitNodes"), "{t}");
+        fs::remove_dir_all(&base).unwrap();
     }
 }
 
@@ -716,6 +881,7 @@ mod live {
                 data_dir: std::env::temp_dir().join(format!("kaskade-test-bridges-{}", mode.key())),
                 run_as: None,
                 middle_supported: true,
+                geoip: bundle_geoip(),
             };
             let started = Instant::now();
             let mut t = TorInstance::start(&s, &Selection::default(), None, &opts).expect("start");
@@ -741,6 +907,7 @@ mod live {
             data_dir: std::env::temp_dir().join("kaskade-test-tor"),
             run_as: None,
             middle_supported: middle,
+            geoip: bundle_geoip(),
         };
         let start_sel = Selection { exit: vec!["de"], ..Default::default() };
         let mut t = TorInstance::start(&s, &start_sel, None, &StartOpts::default()).expect("start");
@@ -785,6 +952,46 @@ mod live {
             let c = wait_circuit(&mut t, &idx, &sel);
             println!("Circuit Exit {exit}: {c:?}");
         }
+
+        // Verbindungen: eine offene SOCKS-Verbindung muss mit Ziel an einem Circuit hängen,
+        // die Relays darin haben Flags, Gewicht und Land.
+        let mut sock = TcpStream::connect(("127.0.0.1", 19250)).expect("SOCKS");
+        sock.set_read_timeout(Some(Duration::from_secs(60))).ok();
+        let host = b"check.torproject.org";
+        let mut req = vec![5u8, 1, 0];
+        sock.write_all(&req).expect("SOCKS-Gruß");
+        let mut buf = [0u8; 10];
+        std::io::Read::read_exact(&mut sock, &mut buf[..2]).expect("SOCKS-Antwort");
+        req = vec![5, 1, 0, 3, host.len() as u8];
+        req.extend_from_slice(host);
+        req.extend_from_slice(&443u16.to_be_bytes());
+        sock.write_all(&req).expect("CONNECT");
+        std::io::Read::read_exact(&mut sock, &mut buf).expect("CONNECT-Antwort");
+        assert_eq!(buf[1], 0, "SOCKS CONNECT fehlgeschlagen: {buf:?}");
+        let ins = t.insight(&idx).expect("insight");
+        let used = ins.circuits.iter().find(|c| c.streams.iter().any(|(t, _)| t == "check.torproject.org:443"));
+        println!("{} Circuits, Ziel auf {:?}", ins.circuits.len(), used.map(|c| c.id));
+        if used.is_none() {
+            println!("stream-status: {:?}", t.ctl.getinfo("stream-status"));
+            println!("circuit-status: {:?}", t.ctl.getinfo("circuit-status"));
+        }
+        let used = used.expect("Verbindung keinem Circuit zugeordnet");
+        assert!(used.created.is_some_and(|c| c <= ins.at && ins.at - c < 3600), "{used:?}");
+        for h in &used.hops {
+            let r = &ins.relays[&h.fp];
+            println!("{} {:?} {:?} bw={} family={} ports={:?}", r.nick, r.cc, r.flags, r.bw, r.family, r.ports);
+            assert!(!r.nick.is_empty() && r.ip.is_some() && r.cc.is_some() && r.bw > 0, "{r:?}");
+            assert!(r.flags.iter().any(|f| f == "Fast"), "{r:?}");
+        }
+        assert!(ins.relays[&used.hops[0].fp].flags.iter().any(|f| f == "Guard"));
+        let exit = &ins.relays[&used.hops.last().unwrap().fp];
+        let started = Instant::now();
+        let again = t.insight(&idx).expect("insight 2");
+        println!("zweite Abfrage: {} ms, Familien gezählt: {}", started.elapsed().as_millis(), t.families.as_ref().map_or(0, |f| f.1.len()));
+        assert!(t.families.as_ref().is_some_and(|f| f.1.len() > 100), "keine Familien gezählt");
+        assert!(again.relays.values().any(|r| r.family > 1) || again.relays.values().all(|r| r.family_ids.is_empty()), "{:?}", again.relays);
+        assert!(exit.flags.iter().any(|f| f == "Exit") && exit.ports.as_deref().is_some_and(|p| p.starts_with("accept")), "{exit:?}");
+        drop(sock);
 
         // Alles zurück auf automatisch.
         t.set_nodes(&Selection::default()).expect("reset");

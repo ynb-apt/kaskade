@@ -1,15 +1,19 @@
-//! WireGuard-Configs finden, prüfen und als VPN nur für Tor schalten.
+//! VPN-Configs finden, prüfen und als VPN nur für Tor schalten: WireGuard, AmneziaWG und OpenVPN.
 //!
 //! Das VPN gilt nicht systemweit: `kas0` liegt in einem eigenen Netz-Namespace (`kaskade`), in
 //! dem nur Tor läuft. Dort ist `kas0` die einzige Route nach draußen. Fällt das VPN weg, hat Tor
 //! gar keinen Weg mehr ins Netz (harter Kill Switch). Alle anderen Programme gehen direkt raus.
+//!
+//! WireGuard und AmneziaWG: das Interface entsteht im normalen Netz (dort bleibt sein UDP-Socket)
+//! und wandert dann in den Namespace. OpenVPN läuft im normalen Netz; ein kleines Skript schiebt
+//! sein tun-Gerät in den Namespace, sobald es steht.
 
 use std::fs;
 use std::io::Write;
 use std::net::Ipv4Addr;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::countries;
@@ -27,12 +31,63 @@ const GEOIP_PATH: &str = "/usr/share/tor/geoip";
 /// So lange darf der erste Handshake mit dem VPN-Server dauern.
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// OpenVPN braucht für TLS und Anmeldung länger als ein WireGuard-Handshake.
+const OPENVPN_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Zugangsdaten für OpenVPN im Anbieter-Ordner: Benutzername und Passwort, je eine Zeile.
+pub const AUTH_FILE: &str = "auth.txt";
+
+/// Der laufende OpenVPN-Prozess (kaskade startet ihn selbst, im normalen Netz) und wann zuletzt
+/// etwas vom Server kam – das Gegenstück zum WireGuard-Handshake.
+struct OpenVpn {
+    child: Child,
+    status: PathBuf,
+    rx: u64,
+    rx_at: Instant,
+}
+static OPENVPN: Mutex<Option<OpenVpn>> = Mutex::new(None);
+
+fn openvpn_lock() -> std::sync::MutexGuard<'static, Option<OpenVpn>> {
+    OPENVPN.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Art des VPN, erkannt am Inhalt der Config.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum VpnKind {
+    #[default]
+    WireGuard,
+    /// WireGuard mit Verschleierung (Jc, S1, H1 …): amneziawg-tools und das Kernel-Modul amneziawg.
+    AmneziaWg,
+    OpenVpn,
+}
+
+impl VpnKind {
+    /// Kurzname für die Liste; WireGuard ist der Normalfall und bleibt ohne.
+    pub fn label(self) -> Option<&'static str> {
+        match self {
+            VpnKind::WireGuard => None,
+            VpnKind::AmneziaWg => Some("AmneziaWG"),
+            VpnKind::OpenVpn => Some("OpenVPN"),
+        }
+    }
+
+    /// Werkzeug für setconf und show.
+    fn tool(self) -> &'static str {
+        if self == VpnKind::AmneziaWg {
+            "awg"
+        } else {
+            "wg"
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct VpnConfig {
     pub provider: String,
     pub name: String,
     pub country: Option<&'static str>,
     pub path: PathBuf,
+    pub kind: VpnKind,
 }
 
 /// Was kaskade aus einer WireGuard-Config wissen muss.
@@ -52,7 +107,15 @@ pub struct ConfInfo {
     pub full_tunnel: bool,
     /// PreUp/PostUp/PreDown/PostDown: wg-quick-Befehle, die kaskade nicht ausführt.
     pub scripts: bool,
+    /// AmneziaWG-Optionen (Jc, Jmin, Jmax, S1–S4, H1–H4, I1–I5) im `[Interface]`-Abschnitt.
+    pub amnezia: bool,
 }
+
+/// Optionen, an denen AmneziaWG zu erkennen ist.
+const AWG_KEYS: [&str; 16] = ["jc", "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5"];
+
+/// Optionen nur für wg-quick; `wg setconf` bzw. `awg setconf` kennen sie nicht.
+const WG_QUICK_ONLY: [&str; 9] = ["address", "dns", "mtu", "table", "preup", "postup", "predown", "postdown", "saveconfig"];
 
 pub fn inspect(text: &str) -> ConfInfo {
     let mut info = ConfInfo::default();
@@ -86,6 +149,7 @@ pub fn inspect(text: &str) -> ConfInfo {
             }
             ("[interface]", "mtu") => info.mtu = Some(val.to_string()),
             ("[interface]", "preup" | "postup" | "predown" | "postdown") => info.scripts = true,
+            ("[interface]", k) if AWG_KEYS.contains(&k) => info.amnezia = true,
             ("[peer]", "endpoint") => info.endpoint = Some(val.to_string()),
             ("[peer]", "allowedips") => {
                 for net in val.split(',').map(str::trim) {
@@ -140,7 +204,231 @@ impl GeoDb {
     }
 }
 
-/// Erwartet `<dir>/<provider>/*.conf`, z. B. `mullvad/de-fra-wg-001.conf`, `proton/DE-FREE-12.conf`.
+/// Was kaskade aus einer OpenVPN-Config wissen muss.
+#[derive(Debug, Default, PartialEq)]
+pub struct OvpnInfo {
+    /// Server aus `remote` (Name oder IP), in der Reihenfolge der Config.
+    pub remotes: Vec<String>,
+    /// `client` oder `tls-client`: eine Config für die Gegenseite taugt nicht.
+    pub client: bool,
+    /// `dev tap`: Ethernet statt IP, das kann kaskade nicht in den Namespace legen.
+    pub tap: bool,
+    /// `auth-user-pass`: None = keine Anmeldung, Some(None) = ohne Datei (kaskade nimmt auth.txt),
+    /// Some(Some(f)) = Datei aus der Config.
+    pub auth: Option<Option<String>>,
+    /// Zugangsdaten direkt in der Config (`<auth-user-pass>`).
+    pub inline_auth: bool,
+    /// Privater Schlüssel direkt in der Config (`<key>`).
+    pub inline_key: bool,
+    /// Befehle, die OpenVPN ausführen würde (up, down, …); kaskade lässt sie weg.
+    pub scripts: bool,
+}
+
+/// Optionen, die kaskade aus der Kopie für OpenVPN entfernt: Befehle und Plugins (laufen sonst
+/// als root), Einstellungen, die kaskade selbst setzt, und alles, was am System etwas ändern würde.
+const OVPN_DROP: [&str; 36] = [
+    "up", "down", "route-up", "route-pre-down", "ipchange", "tls-verify", "auth-user-pass-verify", "client-connect",
+    "client-disconnect", "learn-address", "plugin", "iproute", "script-security", "up-restart", "down-pre", "user",
+    "group", "daemon", "log", "log-append", "writepid", "cd", "chroot", "dev", "dev-type", "dev-node", "status",
+    "status-version", "management", "auth-user-pass", "syslog", "persist-tun", "disable-dco", "block-outside-dns",
+    "register-dns", "verb",
+];
+const OVPN_SCRIPTS: [&str; 11] = [
+    "up", "down", "route-up", "route-pre-down", "ipchange", "tls-verify", "auth-user-pass-verify", "client-connect",
+    "client-disconnect", "learn-address", "plugin",
+];
+
+/// Geht eine Zeile in einen eingebetteten Block (`<ca>` … `</ca>`)? Liefert dessen Namen.
+fn block_start(line: &str) -> Option<&str> {
+    let name = line.strip_prefix('<')?.strip_suffix('>')?;
+    (!name.starts_with('/') && !name.is_empty()).then_some(name)
+}
+
+/// Option einer Zeile (ohne „--“, klein) und der Rest.
+fn ovpn_option(line: &str) -> Option<(String, &str)> {
+    let line = line.trim();
+    if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
+        return None;
+    }
+    let (word, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
+    Some((word.trim_start_matches("--").to_ascii_lowercase(), rest.trim()))
+}
+
+pub fn inspect_ovpn(text: &str) -> OvpnInfo {
+    let mut info = OvpnInfo::default();
+    let mut block: Option<String> = None;
+    for line in text.lines().map(str::trim) {
+        if let Some(b) = &block {
+            if line.eq_ignore_ascii_case(&format!("</{b}>")) {
+                block = None;
+            } else if b == "connection" {
+                // Ein <connection>-Block ist ein Server samt Protokoll und Port.
+                if let Some(("remote", rest)) = ovpn_option(line).as_ref().map(|(o, r)| (o.as_str(), *r)) {
+                    info.remotes.extend(rest.split_whitespace().next().map(String::from));
+                }
+            }
+            continue;
+        }
+        if let Some(b) = block_start(line) {
+            let b = b.to_ascii_lowercase();
+            info.inline_auth |= b == "auth-user-pass";
+            info.inline_key |= b == "key";
+            block = Some(b);
+            continue;
+        }
+        let Some((opt, rest)) = ovpn_option(line) else { continue };
+        let first = rest.split_whitespace().next();
+        match opt.as_str() {
+            "remote" => info.remotes.extend(first.map(String::from)),
+            "client" | "tls-client" => info.client = true,
+            "dev" => info.tap |= first.is_some_and(|d| d.starts_with("tap")),
+            "dev-type" => info.tap |= first == Some("tap"),
+            "auth-user-pass" => info.auth = Some(first.map(String::from)),
+            o if OVPN_SCRIPTS.contains(&o) => info.scripts = true,
+            _ => {}
+        }
+    }
+    info
+}
+
+/// Kopie der Config für OpenVPN ohne Befehle und ohne das, was kaskade selbst setzt.
+/// Eingebettete Blöcke (Zertifikate, Schlüssel) bleiben, wie sie sind.
+fn ovpn_sanitized(text: &str) -> String {
+    // Ohne Kernel-Beschleunigung (DCO, ab OpenVPN 2.6) ist kas0 ein gewöhnliches tun-Gerät, das
+    // sich in den Namespace verschieben lässt. Ältere Versionen kennen die Option nicht.
+    let mut out = String::from("# kaskade: bereinigte Kopie\nignore-unknown-option disable-dco\ndisable-dco\n");
+    let mut block: Option<String> = None;
+    for line in text.lines() {
+        let t = line.trim();
+        if let Some(b) = &block {
+            out.push_str(line);
+            out.push('\n');
+            if t.eq_ignore_ascii_case(&format!("</{b}>")) {
+                block = None;
+            }
+            continue;
+        }
+        if let Some(b) = block_start(t) {
+            block = Some(b.to_ascii_lowercase());
+            out.push_str(line);
+            out.push('\n');
+            continue;
+        }
+        let Some((opt, _)) = ovpn_option(t) else { continue };
+        if !OVPN_DROP.contains(&opt.as_str()) {
+            out.push_str(t);
+            out.push('\n');
+        }
+    }
+    out
+}
+
+/// Skript, das OpenVPN aufruft, sobald das tun-Gerät steht (auch nach einem Neustart der
+/// Verbindung): Gerät in den Namespace, dort Adressen, MTU und die einzige Route setzen.
+/// OpenVPN übergibt alles in Umgebungsvariablen (siehe „Environmental Variables“ in man openvpn).
+fn up_script(run_dir: &Path) -> String {
+    let run = run_dir.to_string_lossy().replace('\'', "");
+    format!(
+        r#"#!/bin/sh
+# Von kaskade geschrieben: schiebt OpenVPNs tun-Gerät in den Namespace {NETNS}, in dem nur Tor läuft.
+PATH=/usr/local/sbin:/usr/sbin:/sbin:/usr/local/bin:/usr/bin:/bin
+ns={NETNS}
+run='{run}'
+ip -n "$ns" link show "$dev" >/dev/null 2>&1 || ip link set dev "$dev" netns "$ns" || exit 1
+ip -n "$ns" link set lo up
+ip -n "$ns" addr flush dev "$dev"
+if [ -n "$ifconfig_netmask" ]; then
+    ip -n "$ns" addr add "$ifconfig_local/$ifconfig_netmask" dev "$dev" || exit 1
+else
+    ip -n "$ns" addr add "$ifconfig_local" peer "$ifconfig_remote" dev "$dev" || exit 1
+fi
+if [ -n "$ifconfig_ipv6_local" ]; then
+    ip -n "$ns" -6 addr add "$ifconfig_ipv6_local/$ifconfig_ipv6_netbits" dev "$dev" nodad
+fi
+ip -n "$ns" link set dev "$dev" mtu "${{tun_mtu:-1500}}" up || exit 1
+ip -n "$ns" -4 route replace default dev "$dev" || exit 1
+if [ -n "$ifconfig_ipv6_local" ]; then
+    ip -n "$ns" -6 route replace default dev "$dev"
+fi
+env | sed -n 's/^foreign_option_[0-9]*=dhcp-option DNS \([0-9.]*\)$/\1/p' > "$run/openvpn.dns"
+touch "$run/openvpn.up"
+"#
+    )
+}
+
+/// Aufruf von OpenVPN: die bereinigte Kopie, Pfade relativ zum Ordner der Config, kein eigenes
+/// ifconfig/route (das macht das Skript im Namespace), Protokoll und PID in `run_dir`.
+fn openvpn_args(conf: &Path, dir: &Path, script: &Path, run_dir: &Path, auth: Option<&Path>) -> Vec<String> {
+    let s = |p: &Path| p.to_string_lossy().into_owned();
+    // --cd zuerst: OpenVPN wechselt das Verzeichnis schon beim Lesen der Optionen.
+    let mut a: Vec<String> = vec![
+        "--cd".into(),
+        s(dir),
+        "--config".into(),
+        s(conf),
+        "--dev".into(),
+        IFACE.into(),
+        "--dev-type".into(),
+        "tun".into(),
+        "--ifconfig-noexec".into(),
+        "--route-noexec".into(),
+        "--script-security".into(),
+        "2".into(),
+        "--up".into(),
+        s(script),
+        "--up-restart".into(),
+        // Bei einem Neustart der Verbindung bleibt kas0 im Namespace: Tor bleibt dann ohne Weg
+        // nach draußen, statt kurz gar kein Gerät zu haben.
+        "--persist-tun".into(),
+        "--status".into(),
+        s(&run_dir.join("openvpn.status")),
+        "10".into(),
+        "--writepid".into(),
+        s(&run_dir.join("openvpn.pid")),
+        "--log".into(),
+        s(&run_dir.join("openvpn.log")),
+        "--verb".into(),
+        "3".into(),
+        "--auth-nocache".into(),
+    ];
+    if let Some(f) = auth {
+        a.extend(["--auth-user-pass".into(), s(f)]);
+    }
+    a
+}
+
+/// Zugangsdaten: die Datei aus der Config (relativ zum Ordner) oder auth.txt des Anbieters.
+fn ovpn_auth(cfg: &VpnConfig, info: &OvpnInfo) -> Result<Option<PathBuf>, String> {
+    let dir = cfg.path.parent().unwrap_or(Path::new("."));
+    match &info.auth {
+        None => Ok(None),
+        Some(_) if info.inline_auth => Ok(None),
+        Some(Some(f)) => Ok(Some(dir.join(f))),
+        Some(None) => {
+            let f = dir.join(AUTH_FILE);
+            if f.is_file() {
+                Ok(Some(f))
+            } else {
+                let p = f.display();
+                Err(tf!(
+                    "{}: braucht Benutzername und Passwort – in {p} schreiben (zwei Zeilen, chmod 600).",
+                    "{}: needs a user name and password – put them in {p} (two lines, chmod 600).",
+                    cfg.name
+                ))
+            }
+        }
+    }
+}
+
+/// Endung .ovpn, oder eine .conf ohne `[Interface]`, aber mit `remote`.
+fn is_openvpn(path: &Path, text: &str) -> bool {
+    path.extension().is_some_and(|e| e == "ovpn")
+        || (!text.to_ascii_lowercase().contains("[interface]")
+            && text.lines().filter_map(ovpn_option).any(|(o, _)| o == "remote"))
+}
+
+/// Erwartet `<dir>/<provider>/*.conf` (WireGuard, AmneziaWG) oder `*.ovpn` (OpenVPN), z. B.
+/// `mullvad/de-fra-wg-001.conf`, `proton/DE-FREE-12.conf`, `proton/de.protonvpn.udp.ovpn`.
 pub fn discover(dir: &Path) -> (Vec<String>, Vec<VpnConfig>, Vec<String>) {
     discover_with(dir, Path::new(GEOIP_PATH))
 }
@@ -164,10 +452,12 @@ fn discover_with(dir: &Path, geoip: &Path) -> (Vec<String>, Vec<VpnConfig>, Vec<
             .flatten()
             .flatten()
             .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|e| e == "conf"))
+            .filter(|p| p.extension().is_some_and(|e| e == "conf" || e == "ovpn"))
             .collect();
         files.sort();
         let before = configs.len();
+        // Hinweise zu OpenVPN nur einmal je Anbieter, nicht für jeden der oft hundert Server.
+        let (mut auth_missing, mut ovpn_scripts, mut ovpn_open) = (false, false, false);
         for f in files {
             let name = f.file_stem().unwrap().to_string_lossy().to_string();
             let text = match fs::read_to_string(&f) {
@@ -178,6 +468,43 @@ fn discover_with(dir: &Path, geoip: &Path) -> (Vec<String>, Vec<VpnConfig>, Vec<
                     continue;
                 }
             };
+            if is_openvpn(&f, &text) {
+                let info = inspect_ovpn(&text);
+                if info.remotes.is_empty() || !info.client {
+                    warnings.push(tf!(
+                        "{provider}/{name}: keine OpenVPN-Client-Config (client oder remote fehlt) – übersprungen",
+                        "{provider}/{name}: not an OpenVPN client config (client or remote missing) – skipped"
+                    ));
+                    continue;
+                }
+                if info.tap {
+                    warnings.push(tf!(
+                        "{provider}/{name}: „dev tap“ geht nicht, nur tun – übersprungen",
+                        "{provider}/{name}: “dev tap” is not supported, only tun – skipped"
+                    ));
+                    continue;
+                }
+                auth_missing |= info.auth == Some(None) && !info.inline_auth && !sub.join(AUTH_FILE).is_file();
+                ovpn_scripts |= info.scripts;
+                ovpn_open |= (info.inline_key || info.inline_auth)
+                    && fs::metadata(&f).is_ok_and(|m| crate::sys::others_can_access(&m));
+                // Dateiname > Standort der Server-IP > Ländercode im Servernamen (de.example.net).
+                let country = countries::from_filename(&name)
+                    .or_else(|| {
+                        let ip = info.remotes.iter().find_map(|r| r.parse::<Ipv4Addr>().ok())?;
+                        let db = geo.get_or_insert_with(|| fs::read_to_string(geoip).ok().map(|t| GeoDb::parse(&t)));
+                        db.as_ref()?.lookup(ip)
+                    })
+                    .or_else(|| info.remotes.iter().find_map(|r| countries::from_filename(r.split('.').next()?)));
+                if country.is_none() {
+                    warnings.push(tf!(
+                        "{provider}/{name}: Land nicht erkannt – Ländercode in den Dateinamen schreiben (z. B. DE-{name}.ovpn)",
+                        "{provider}/{name}: country not recognised – put the country code in the file name (e.g. DE-{name}.ovpn)"
+                    ));
+                }
+                configs.push(VpnConfig { provider: provider.clone(), name, country, path: f, kind: VpnKind::OpenVpn });
+                continue;
+            }
             let info = inspect(&text);
             if !info.has_key || info.endpoint.is_none() || info.addresses.is_empty() {
                 warnings.push(tf!(
@@ -194,7 +521,7 @@ fn discover_with(dir: &Path, geoip: &Path) -> (Vec<String>, Vec<VpnConfig>, Vec<
                 continue;
             }
             if let Ok(meta) = fs::metadata(&f) {
-                if meta.permissions().mode() & 0o077 != 0 {
+                if crate::sys::others_can_access(&meta) {
                     let p = f.display();
                     warnings.push(tf!(
                         "{p} ist für andere lesbar (enthält Private Key) → chmod 600",
@@ -225,7 +552,29 @@ fn discover_with(dir: &Path, geoip: &Path) -> (Vec<String>, Vec<VpnConfig>, Vec<
                     "{provider}/{name}: country not recognised – put the country code in the file name (e.g. DE-{name}.conf)"
                 ));
             }
-            configs.push(VpnConfig { provider: provider.clone(), name, country, path: f });
+            let kind = if info.amnezia { VpnKind::AmneziaWg } else { VpnKind::WireGuard };
+            configs.push(VpnConfig { provider: provider.clone(), name, country, path: f, kind });
+        }
+        if auth_missing {
+            warnings.push(tf!(
+                "{provider}: OpenVPN braucht Benutzername und Passwort – in {provider}/{AUTH_FILE} schreiben \
+                 (zwei Zeilen, chmod 600)",
+                "{provider}: OpenVPN needs a user name and password – put them in {provider}/{AUTH_FILE} \
+                 (two lines, chmod 600)"
+            ));
+        }
+        let auth = sub.join(AUTH_FILE);
+        if fs::metadata(&auth).is_ok_and(|m| crate::sys::others_can_access(&m)) || ovpn_open {
+            warnings.push(tf!(
+                "{provider}: Zugangsdaten bzw. Schlüssel sind für andere lesbar → chmod 600 {provider}/*",
+                "{provider}: credentials or keys are readable by others → chmod 600 {provider}/*"
+            ));
+        }
+        if ovpn_scripts {
+            warnings.push(tf!(
+                "{provider}: up/down-Befehle in den OpenVPN-Configs werden ignoriert (kaskade richtet das Netz selbst ein)",
+                "{provider}: up/down commands in the OpenVPN configs are ignored (kaskade sets up the network itself)"
+            ));
         }
         if configs.len() > before {
             providers.push(provider);
@@ -263,8 +612,9 @@ pub fn sys(program: &str) -> Command {
 
 /// Macht aus einer wg-quick-Config eine für `wg setconf`: ohne Address, DNS, MTU, Table und
 /// Befehle, dafür mit PersistentKeepalive. Der Keepalive stößt den Handshake sofort an und hält
-/// die Verbindung durch NAT-Router offen.
-fn wg_conf(text: &str) -> String {
+/// die Verbindung durch NAT-Router offen. Für AmneziaWG (`awg setconf`) bleiben alle übrigen
+/// Optionen stehen, auch die Verschleierung, deren Liste mit den Versionen wächst.
+fn wg_conf(text: &str, amnezia: bool) -> String {
     const KEEP: [&str; 8] =
         ["privatekey", "listenport", "fwmark", "publickey", "presharedkey", "allowedips", "endpoint", "persistentkeepalive"];
     let mut out = String::new();
@@ -292,7 +642,8 @@ fn wg_conf(text: &str) -> String {
         if key == "persistentkeepalive" && matches!(val.trim(), "0" | "off") {
             continue;
         }
-        if KEEP.contains(&key.as_str()) {
+        let keep = if amnezia { !WG_QUICK_ONLY.contains(&key.as_str()) } else { KEEP.contains(&key.as_str()) };
+        if keep {
             keepalive |= key == "persistentkeepalive";
             out.push_str(line);
             out.push('\n');
@@ -309,6 +660,9 @@ fn wg_conf(text: &str) -> String {
 /// keine Routing-Regeln, kein DNS, keine Firewall.
 pub fn up(cfg: &VpnConfig, run_dir: &Path) -> Result<Vec<String>, String> {
     down(run_dir);
+    if cfg.kind == VpnKind::OpenVpn {
+        return up_openvpn(cfg, run_dir);
+    }
     let text = fs::read_to_string(&cfg.path).map_err(|e| format!("{}: {e}", cfg.path.display()))?;
     let info = inspect(&text);
     if !info.full_tunnel {
@@ -322,14 +676,11 @@ pub fn up(cfg: &VpnConfig, run_dir: &Path) -> Result<Vec<String>, String> {
 
     let conf = run_dir.join(format!("{IFACE}.wg"));
     let _ = fs::remove_file(&conf);
-    fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
+    crate::sys::create_mode(fs::OpenOptions::new().write(true).create_new(true), 0o600)
         .open(&conf)
-        .and_then(|mut f| f.write_all(wg_conf(&text).as_bytes()))
+        .and_then(|mut f| f.write_all(wg_conf(&text, info.amnezia).as_bytes()))
         .map_err(|e| format!("{}: {e}", conf.display()))?;
-    let res = setup(&info, &conf);
+    let res = setup(&info, &conf, cfg.kind);
     // Der Schlüssel steckt jetzt im Kernel, die Datei wird nicht mehr gebraucht.
     let _ = fs::remove_file(&conf);
     if let Err(e) = res {
@@ -345,7 +696,7 @@ pub fn up(cfg: &VpnConfig, run_dir: &Path) -> Result<Vec<String>, String> {
         ));
     }
 
-    match wait_handshake(HANDSHAKE_TIMEOUT) {
+    match wait_handshake(cfg.kind.tool(), HANDSHAKE_TIMEOUT) {
         Some(t) => {
             let s = crate::i18n::decimal(t.as_secs_f64(), 1);
             notes.insert(0, tf!("Handshake mit dem VPN-Server nach {s} s", "Handshake with the VPN server after {s} s"));
@@ -365,7 +716,7 @@ pub fn up(cfg: &VpnConfig, run_dir: &Path) -> Result<Vec<String>, String> {
     }
 }
 
-fn setup(info: &ConfInfo, conf: &Path) -> Result<(), String> {
+fn setup(info: &ConfInfo, conf: &Path, kind: VpnKind) -> Result<(), String> {
     let conf = conf.to_string_lossy();
     let ns = |args: &[&str]| {
         let mut a = vec!["-n", NETNS];
@@ -373,8 +724,19 @@ fn setup(info: &ConfInfo, conf: &Path) -> Result<(), String> {
         run("ip", &a)
     };
     run("ip", &["netns", "add", NETNS])?;
-    run("ip", &["link", "add", IFACE, "type", "wireguard"])?;
-    run("wg", &["setconf", IFACE, &conf])?;
+    if kind == VpnKind::AmneziaWg {
+        // Wie awg-quick, aber nur mit dem Kernel-Modul: ob die Userspace-Variante amneziawg-go
+        // es verträgt, dass ihr Interface in einen anderen Namespace wandert, ist ungeprüft.
+        run("ip", &["link", "add", IFACE, "type", "amneziawg"]).map_err(|e| {
+            tf!(
+                "{e}\nAmneziaWG braucht das Kernel-Modul amneziawg (Paket amneziawg bzw. amneziawg-dkms) und amneziawg-tools.",
+                "{e}\nAmneziaWG needs the amneziawg kernel module (package amneziawg or amneziawg-dkms) and amneziawg-tools."
+            )
+        })?;
+    } else {
+        run("ip", &["link", "add", IFACE, "type", "wireguard"])?;
+    }
+    run(kind.tool(), &["setconf", IFACE, &conf])?;
     run("ip", &["link", "set", IFACE, "netns", NETNS])?;
     ns(&["link", "set", "lo", "up"])?;
     for a in &info.addresses {
@@ -388,12 +750,197 @@ fn setup(info: &ConfInfo, conf: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Datei mit festen Rechten schreiben (auch wenn es sie schon gibt).
+fn write_mode(path: &Path, content: &str, mode: u32) -> Result<(), String> {
+    crate::sys::create_mode(fs::OpenOptions::new().write(true).create(true).truncate(true), mode)
+        .open(path)
+        .and_then(|mut f| {
+            crate::sys::set_file_mode(&f, mode)?;
+            f.write_all(content.as_bytes())
+        })
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// OpenVPN starten: Namespace anlegen, bereinigte Config und Skript nach `run_dir`, OpenVPN im
+/// normalen Netz starten und warten, bis das Skript das tun-Gerät in den Namespace gelegt hat.
+fn up_openvpn(cfg: &VpnConfig, run_dir: &Path) -> Result<Vec<String>, String> {
+    let text = fs::read_to_string(&cfg.path).map_err(|e| format!("{}: {e}", cfg.path.display()))?;
+    let info = inspect_ovpn(&text);
+    if info.remotes.is_empty() || !info.client || info.tap {
+        let n = &cfg.name;
+        return Err(tf!(
+            "{n}: keine passende OpenVPN-Client-Config (remote, client, dev tun).",
+            "{n}: not a usable OpenVPN client config (remote, client, dev tun)."
+        ));
+    }
+    let auth = ovpn_auth(cfg, &info)?;
+    let dir = cfg.path.parent().unwrap_or(Path::new("/")).to_path_buf();
+    let conf = run_dir.join("openvpn.conf");
+    let script = run_dir.join("openvpn-up.sh");
+    for f in ["openvpn.up", "openvpn.dns", "openvpn.log", "openvpn.pid", "openvpn.status"] {
+        let _ = fs::remove_file(run_dir.join(f));
+    }
+    write_mode(&conf, &ovpn_sanitized(&text), 0o600)?;
+    write_mode(&script, &up_script(run_dir), 0o700)?;
+    run("ip", &["netns", "add", NETNS])?;
+    let child = sys("openvpn")
+        .args(openvpn_args(&conf, &dir, &script, run_dir, auth.as_deref()))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| {
+            down(run_dir);
+            tf!("openvpn: {e} (Paket openvpn installiert?)", "openvpn: {e} (is the openvpn package installed?)")
+        })?;
+    let status = run_dir.join("openvpn.status");
+    *openvpn_lock() = Some(OpenVpn { child, status, rx: 0, rx_at: Instant::now() });
+
+    let start = Instant::now();
+    let marker = run_dir.join("openvpn.up");
+    while !(marker.exists() && is_up()) {
+        let failed = if !openvpn_alive() {
+            Some(tf!("OpenVPN hat aufgegeben: {}", "OpenVPN gave up: {}", log_tail(run_dir)))
+        } else if start.elapsed() > OPENVPN_TIMEOUT {
+            Some(tf!(
+                "Keine Verbindung zum OpenVPN-Server nach {} s ({}). Anderen Server wählen.",
+                "No connection to the OpenVPN server after {} s ({}). Pick another server.",
+                OPENVPN_TIMEOUT.as_secs(),
+                log_tail(run_dir)
+            ))
+        } else {
+            None
+        };
+        if let Some(e) = failed {
+            down(run_dir);
+            return Err(e);
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    if let Some(p) = openvpn_lock().as_mut() {
+        p.rx_at = Instant::now();
+    }
+    let secs = crate::i18n::decimal(start.elapsed().as_secs_f64(), 1);
+    let mut notes = vec![tf!("OpenVPN verbunden nach {secs} s", "OpenVPN connected after {secs} s")];
+    let dns: Vec<String> = fs::read_to_string(run_dir.join("openvpn.dns"))
+        .unwrap_or_default()
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(String::from)
+        .collect();
+    if let Err(e) = write_netns_resolv(&dns) {
+        notes.push(tf!(
+            "DNS im VPN-Namespace nicht gesetzt ({e}) – Snowflake-Bridges gehen dann nicht.",
+            "DNS in the VPN namespace not set ({e}) – Snowflake bridges will not work."
+        ));
+    }
+    if info.scripts {
+        notes.push(t!("up/down-Befehle aus der Config ignoriert.", "Ignored up/down commands from the config.").into());
+    }
+    Ok(notes)
+}
+
+/// Läuft der von kaskade gestartete OpenVPN-Prozess noch?
+fn openvpn_alive() -> bool {
+    openvpn_lock().as_mut().is_some_and(|p| matches!(p.child.try_wait(), Ok(None)))
+}
+
+/// Sekunden, seit OpenVPN zuletzt etwas vom Server empfangen hat (laut Statusdatei, die es alle
+/// 10 s schreibt). Server schicken mindestens alle paar Sekunden einen Ping, Tor ohnehin Verkehr.
+fn openvpn_age() -> Option<u64> {
+    let mut g = openvpn_lock();
+    let p = g.as_mut()?;
+    if !matches!(p.child.try_wait(), Ok(None)) {
+        return None;
+    }
+    let rx = fs::read_to_string(&p.status).ok().and_then(|t| status_rx(&t));
+    if let Some(rx) = rx.filter(|&rx| rx != p.rx) {
+        p.rx = rx;
+        p.rx_at = Instant::now();
+    }
+    Some(p.rx_at.elapsed().as_secs())
+}
+
+/// „TCP/UDP read bytes“ aus der Statusdatei: alles, was bisher vom Server kam.
+fn status_rx(text: &str) -> Option<u64> {
+    text.lines().find_map(|l| l.trim().strip_prefix("TCP/UDP read bytes,"))?.trim().parse().ok()
+}
+
+/// Beendet OpenVPN: den eigenen Prozess oder, nach einem Absturz, den aus der PID-Datei.
+/// Erst höflich (OpenVPN meldet sich beim Server ab), nach 3 s hart.
+fn stop_openvpn(run_dir: &Path) {
+    let mut child = openvpn_lock().take().map(|p| p.child);
+    let pid = child.as_ref().map(Child::id).or_else(|| {
+        let p: u32 = fs::read_to_string(run_dir.join("openvpn.pid")).ok()?.trim().parse().ok()?;
+        // PIDs werden wiederverwendet: nur, wenn es wirklich OpenVPN ist.
+        let comm = fs::read_to_string(format!("/proc/{p}/comm")).ok()?;
+        (comm.trim() == "openvpn").then_some(p)
+    });
+    if let Some(pid) = pid {
+        let pid_s = pid.to_string();
+        let gone = |child: &mut Option<Child>| match child {
+            Some(c) => !matches!(c.try_wait(), Ok(None)),
+            None => !Path::new("/proc").join(&pid_s).exists(),
+        };
+        let _ = sys("kill").args(["-TERM", &pid.to_string()]).output();
+        let start = Instant::now();
+        while !gone(&mut child) && start.elapsed() < Duration::from_secs(3) {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        if !gone(&mut child) {
+            let _ = sys("kill").args(["-KILL", &pid.to_string()]).output();
+        }
+        if let Some(mut c) = child {
+            let _ = c.wait();
+        }
+    }
+    // Das Protokoll bleibt für die Fehlersuche; die Config enthält womöglich Schlüssel.
+    for f in ["openvpn.pid", "openvpn.up", "openvpn.dns", "openvpn.conf", "openvpn-up.sh", "openvpn.status"] {
+        let _ = fs::remove_file(run_dir.join(f));
+    }
+}
+
+/// Die aussagekräftigste Zeile aus OpenVPNs Protokoll, ohne Zeitstempel.
+fn log_tail(run_dir: &Path) -> String {
+    let text = fs::read_to_string(run_dir.join("openvpn.log")).unwrap_or_default();
+    last_ovpn_error(&text)
+}
+
+fn last_ovpn_error(log: &str) -> String {
+    // Nach Aussagekraft: die letzte Zeile mit dem wichtigsten Stichwort. Meldungen wie
+    // „SIGUSR1[soft,tls-error] received“ sagen nur, dass OpenVPN neu anfängt.
+    const KEYS: [&str; 7] = ["AUTH_FAILED", "TLS Error", "Cannot", "ERROR", "Error", "error", "failed"];
+    let lines: Vec<&str> = log.lines().map(str::trim).filter(|l| !l.is_empty() && !l.contains("SIGUSR1[")).collect();
+    let found = KEYS.iter().find_map(|k| lines.iter().rev().find(|l| l.contains(k)));
+    let Some(line) = found.or(lines.last()) else {
+        return t!("kein Protokoll", "no log").into();
+    };
+    if line.contains("AUTH_FAILED") {
+        return t!(
+            "Anmeldung abgelehnt (AUTH_FAILED) – Benutzername und Passwort in auth.txt prüfen",
+            "login refused (AUTH_FAILED) – check user name and password in auth.txt"
+        )
+        .into();
+    }
+    // „2026-12-16 18:40:01 TLS Error …“ bzw. „Wed Dec 16 18:40:01 2026 TLS Error …“
+    let words: Vec<&str> = line.split_whitespace().collect();
+    let skip = if words.first().is_some_and(|w| w.len() == 10 && w.as_bytes()[4] == b'-') {
+        2
+    } else if words.get(4).is_some_and(|w| w.len() == 4 && w.chars().all(|c| c.is_ascii_digit())) {
+        5
+    } else {
+        0
+    };
+    words[skip.min(words.len())..].join(" ").chars().filter(|c| !c.is_control()).take(200).collect()
+}
+
 /// WireGuard meldet beim Einrichten immer Erfolg, auch wenn der Server nie antwortet. Erst der
 /// Handshake (angestoßen vom Keepalive) zeigt, dass der Server uns kennt.
-fn wait_handshake(timeout: Duration) -> Option<Duration> {
+fn wait_handshake(tool: &str, timeout: Duration) -> Option<Duration> {
     let start = Instant::now();
     while start.elapsed() < timeout {
-        if latest_handshake().is_some_and(|t| t > 0) {
+        if latest_handshake(tool).is_some_and(|t| t > 0) {
             return Some(start.elapsed());
         }
         std::thread::sleep(Duration::from_millis(250));
@@ -402,9 +949,9 @@ fn wait_handshake(timeout: Duration) -> Option<Duration> {
 }
 
 /// Unix-Zeit des letzten Handshakes (0 = noch keiner).
-fn latest_handshake() -> Option<u64> {
+fn latest_handshake(tool: &str) -> Option<u64> {
     let out = sys("ip")
-        .args(["netns", "exec", NETNS, "wg", "show", IFACE, "latest-handshakes"])
+        .args(["netns", "exec", NETNS, tool, "show", IFACE, "latest-handshakes"])
         .output()
         .ok()?;
     if !out.status.success() {
@@ -417,9 +964,13 @@ fn latest_handshake() -> Option<u64> {
 }
 
 /// Sekunden seit dem letzten Handshake; None, wenn es keinen gab oder das VPN aus ist.
-/// Mit Keepalive erneuert WireGuard den Handshake alle zwei Minuten.
-pub fn handshake_age() -> Option<u64> {
-    let t = latest_handshake().filter(|&t| t > 0)?;
+/// Mit Keepalive erneuert WireGuard den Handshake alle zwei Minuten. Bei OpenVPN zählt, wann
+/// zuletzt etwas vom Server kam.
+pub fn handshake_age(cfg: &VpnConfig) -> Option<u64> {
+    if cfg.kind == VpnKind::OpenVpn {
+        return openvpn_age();
+    }
+    let t = latest_handshake(cfg.kind.tool()).filter(|&t| t > 0)?;
     let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
     Some(now.saturating_sub(t))
 }
@@ -439,6 +990,7 @@ pub fn down(run_dir: &Path) {
     }
     let _ = fs::remove_file(old);
     let _ = fs::remove_file(run_dir.join(format!("{IFACE}.wg")));
+    stop_openvpn(run_dir);
     quiet("ip", &["-n", NETNS, "link", "del", IFACE]);
     quiet("ip", &["netns", "del", NETNS]);
     let _ = fs::remove_dir_all(Path::new("/etc/netns").join(NETNS));
@@ -472,7 +1024,14 @@ fn run(cmd: &str, args: &[&str]) -> Result<(), String> {
     let out = sys(cmd)
         .args(args)
         .output()
-        .map_err(|e| tf!("{cmd}: {e} (wireguard-tools bzw. iproute2 installiert?)", "{cmd}: {e} (wireguard-tools and iproute2 installed?)"))?;
+        .map_err(|e| {
+            let pkg = match cmd {
+                "awg" => "amneziawg-tools",
+                "wg" => "wireguard-tools",
+                _ => "iproute2",
+            };
+            tf!("{cmd}: {e} (Paket {pkg} installiert?)", "{cmd}: {e} (is the {pkg} package installed?)")
+        })?;
     if out.status.success() {
         Ok(())
     } else {
@@ -482,7 +1041,8 @@ fn run(cmd: &str, args: &[&str]) -> Result<(), String> {
     }
 }
 
-#[cfg(test)]
+// Das VPN gibt es nur unter Linux; die Tests brauchen sh und Unix-Pfade (unter macOS laufen sie mit).
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 
@@ -543,7 +1103,7 @@ Endpoint = 185.213.154.68:51820
 
     #[test]
     fn wg_conf_for_setconf() {
-        let w = wg_conf(PROTON);
+        let w = wg_conf(PROTON, false);
         for gone in ["Address", "DNS", "#"] {
             assert!(!w.contains(gone), "{gone} in\n{w}");
         }
@@ -554,13 +1114,203 @@ Endpoint = 185.213.154.68:51820
 
         // Wie Proton sie ausliefert: Keepalive hinter einem Kommentar, auskommentierter IPv6-Endpoint.
         let real = format!("{PROTON}\n# Endpoint = [2a0d:5600:19:37::10]:51820\nPersistentKeepalive = 25\n");
-        let w = wg_conf(&real);
+        let w = wg_conf(&real, false);
         assert_eq!(w.matches("PersistentKeepalive").count(), 1);
         assert_eq!(w.matches("Endpoint").count(), 1);
 
-        let off = wg_conf(&format!("{MULLVAD}PersistentKeepalive = 0\n"));
+        let off = wg_conf(&format!("{MULLVAD}PersistentKeepalive = 0\n"), false);
         assert!(off.contains("PersistentKeepalive = 25") && !off.contains("PersistentKeepalive = 0"));
-        assert!(!wg_conf(MULLVAD).contains("Address"));
+        assert!(!wg_conf(MULLVAD, false).contains("Address"));
+    }
+
+    /// AmneziaWG: WireGuard plus Verschleierung im [Interface]-Abschnitt.
+    const AMNEZIA: &str = "[Interface]
+PrivateKey = aGVsbG8gd29ybGQgdGhpcyBpcyBub3QgYSBrZXkgISE=
+Address = 10.8.1.2/32
+DNS = 1.1.1.1
+MTU = 1280
+Jc = 4
+Jmin = 40
+Jmax = 70
+S1 = 0
+S2 = 0
+H1 = 1
+H2 = 2
+H3 = 3
+H4 = 4
+
+[Peer]
+PublicKey = c2VydmVyIGtleSBub3QgcmVhbCBhdCBhbGwgISEhISE=
+PresharedKey = cHJlc2hhcmVkIGtleSBub3QgcmVhbCBhdCBhbGwgISE=
+AllowedIPs = 0.0.0.0/0, ::/0
+Endpoint = 203.0.113.7:51820
+";
+
+    #[test]
+    fn amnezia_keeps_obfuscation() {
+        let info = inspect(AMNEZIA);
+        assert!(info.amnezia && info.full_tunnel && info.has_key);
+        assert_eq!(info.mtu.as_deref(), Some("1280"));
+        assert!(!inspect(PROTON).amnezia);
+        let w = wg_conf(AMNEZIA, true);
+        for keep in ["Jc = 4", "Jmin = 40", "Jmax = 70", "S1 = 0", "S2 = 0", "H1 = 1", "H4 = 4", "PresharedKey", "Endpoint"] {
+            assert!(w.contains(keep), "{keep} fehlt in\n{w}");
+        }
+        for gone in ["Address", "DNS", "MTU"] {
+            assert!(!w.contains(gone), "{gone} in\n{w}");
+        }
+        assert_eq!(w.matches("PersistentKeepalive = 25").count(), 1);
+        // Ohne AmneziaWG: unbekannte Optionen fliegen raus, sonst scheitert `wg setconf`.
+        assert!(!wg_conf(AMNEZIA, false).contains("Jc"));
+        assert_eq!(VpnKind::AmneziaWg.tool(), "awg");
+        assert_eq!(VpnKind::WireGuard.tool(), "wg");
+        assert_eq!(VpnKind::WireGuard.label(), None);
+    }
+
+    /// So sehen OpenVPN-Configs der Anbieter aus (gekürzt): Zertifikate eingebettet,
+    /// Anmeldung mit Benutzername und Passwort, Skripte für resolv.conf.
+    const OVPN: &str = "# Anbieter-Config
+client
+dev tun
+proto udp
+remote 185.159.157.10 1194
+remote 185.159.157.11 443
+remote-random
+resolv-retry infinite
+nobind
+cipher AES-256-GCM
+auth-user-pass
+script-security 2
+up /etc/openvpn/update-resolv-conf
+down /etc/openvpn/update-resolv-conf
+user nobody
+log /var/log/openvpn.log
+verb 4
+<ca>
+-----BEGIN CERTIFICATE-----
+MIIFozCCA4ugAwIBAgIBATANBgkqhkiG9w0BAQ0FADBAMQswCQYDVQQGEwJDSDEV
+-----END CERTIFICATE-----
+</ca>
+key-direction 1
+<tls-crypt>
+-----BEGIN OpenVPN Static key V1-----
+6acef03f62675b4b1bbd03e53b187727
+-----END OpenVPN Static key V1-----
+</tls-crypt>
+";
+
+    #[test]
+    fn openvpn_configs() {
+        let i = inspect_ovpn(OVPN);
+        assert_eq!(i.remotes, vec!["185.159.157.10", "185.159.157.11"]);
+        assert!(i.client && !i.tap && i.scripts && !i.inline_auth && !i.inline_key);
+        assert_eq!(i.auth, Some(None));
+
+        let tap = inspect_ovpn(&OVPN.replace("dev tun", "dev tap0"));
+        assert!(tap.tap);
+        let file = inspect_ovpn(&OVPN.replace("auth-user-pass\n", "auth-user-pass login.txt\n"));
+        assert_eq!(file.auth, Some(Some("login.txt".into())));
+        let inline = inspect_ovpn("client\n<connection>\nremote vpn.example.net 1194 udp\n</connection>\n<auth-user-pass>\nich\ngeheim\n</auth-user-pass>\n<key>\nx\n</key>\n");
+        assert_eq!(inline.remotes, vec!["vpn.example.net"], "remote aus <connection>");
+        assert!(inline.inline_auth && inline.inline_key && inline.auth.is_none() && !inline.scripts);
+        assert!(!inspect_ovpn("remote 1.2.3.4\n").client, "ohne client keine Client-Config");
+
+        assert!(is_openvpn(Path::new("x.ovpn"), ""));
+        assert!(is_openvpn(Path::new("x.conf"), OVPN), ".conf mit OpenVPN-Inhalt");
+        assert!(!is_openvpn(Path::new("x.conf"), PROTON));
+    }
+
+    #[test]
+    fn openvpn_copy_without_commands() {
+        let c = ovpn_sanitized(OVPN);
+        assert!(c.starts_with("# kaskade: bereinigte Kopie\nignore-unknown-option disable-dco\ndisable-dco\n"));
+        for gone in ["update-resolv-conf", "script-security", "user nobody", "log /var", "verb 4", "dev tun", "auth-user-pass", "# Anbieter"] {
+            assert!(!c.contains(gone), "{gone} in\n{c}");
+        }
+        for keep in ["client\n", "remote 185.159.157.11 443\n", "cipher AES-256-GCM\n", "key-direction 1\n"] {
+            assert!(c.contains(keep), "{keep} fehlt in\n{c}");
+        }
+        // Eingebettete Blöcke unverändert, auch Zeilen, die wie Optionen aussehen.
+        assert!(c.contains("<ca>\n-----BEGIN CERTIFICATE-----\nMIIFozCCA4ugAwIBAgIBATANBgkqhkiG9w0BAQ0FADBAMQswCQYDVQQGEwJDSDEV\n-----END CERTIFICATE-----\n</ca>\n"));
+        let odd = ovpn_sanitized("client\n<tls-auth>\nup /bin/false\n</tls-auth>\n--up /bin/true\n");
+        assert!(odd.contains("<tls-auth>\nup /bin/false\n</tls-auth>") && !odd.contains("/bin/true"), "{odd}");
+    }
+
+    #[test]
+    fn openvpn_command_and_script() {
+        let run = Path::new("/run/kaskade");
+        let script = run.join("openvpn-up.sh");
+        let a = openvpn_args(&run.join("openvpn.conf"), Path::new("/home/x/.config/kaskade/proton"), &script, run, None);
+        let pos = |o: &str| a.iter().position(|x| x == o).unwrap_or_else(|| panic!("{o} fehlt: {a:?}"));
+        assert!(pos("--cd") < pos("--config"), "--cd vor --config, sonst stimmen relative Pfade nicht");
+        assert_eq!(a[pos("--dev") + 1], IFACE);
+        assert_eq!(a[pos("--dev-type") + 1], "tun");
+        assert_eq!(a[pos("--up") + 1], "/run/kaskade/openvpn-up.sh");
+        assert_eq!(a[pos("--script-security") + 1], "2");
+        assert_eq!(a[pos("--status") + 2], "10");
+        for flag in ["--ifconfig-noexec", "--route-noexec", "--persist-tun", "--up-restart", "--auth-nocache"] {
+            pos(flag);
+        }
+        assert!(!a.contains(&"--auth-user-pass".to_string()));
+        let with = openvpn_args(&run.join("openvpn.conf"), Path::new("/p"), &script, run, Some(Path::new("/p/auth.txt")));
+        assert!(with.ends_with(&["--auth-user-pass".to_string(), "/p/auth.txt".to_string()]));
+
+        let sh = up_script(run);
+        for part in [
+            "ip link set dev \"$dev\" netns \"$ns\"",
+            "ns=kaskade",
+            "run='/run/kaskade'",
+            "route replace default dev \"$dev\"",
+            "touch \"$run/openvpn.up\"",
+        ] {
+            assert!(sh.contains(part), "{part} fehlt in\n{sh}");
+        }
+        // Syntax prüfen, ohne etwas auszuführen.
+        let dir = std::env::temp_dir().join(format!("kaskade-ovpn-test-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("up.sh");
+        fs::write(&f, &sh).unwrap();
+        let ok = Command::new("sh").arg("-n").arg(&f).status().unwrap();
+        assert!(ok.success(), "sh -n meldet Fehler in\n{sh}");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn openvpn_login_and_log() {
+        let dir = std::env::temp_dir().join(format!("kaskade-ovpn-auth-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let cfg = VpnConfig {
+            provider: "p".into(),
+            name: "de-1".into(),
+            country: Some("de"),
+            path: dir.join("de-1.ovpn"),
+            kind: VpnKind::OpenVpn,
+        };
+        let none = inspect_ovpn("client\nremote 1.2.3.4\n");
+        assert_eq!(ovpn_auth(&cfg, &none), Ok(None));
+        let need = inspect_ovpn(OVPN);
+        let e = ovpn_auth(&cfg, &need).unwrap_err();
+        assert!(e.contains("auth.txt") && e.contains("de-1"), "{e}");
+        fs::write(dir.join(AUTH_FILE), "ich\ngeheim\n").unwrap();
+        assert_eq!(ovpn_auth(&cfg, &need), Ok(Some(dir.join(AUTH_FILE))));
+        let own = inspect_ovpn(&OVPN.replace("auth-user-pass\n", "auth-user-pass login.txt\n"));
+        assert_eq!(ovpn_auth(&cfg, &own), Ok(Some(dir.join("login.txt"))));
+        fs::remove_dir_all(&dir).unwrap();
+
+        let status = "OpenVPN STATISTICS\nUpdated,2026-12-16 18:40:01\nTUN/TAP read bytes,1200\nTCP/UDP read bytes,98765\nEND\n";
+        assert_eq!(status_rx(status), Some(98765));
+        assert_eq!(status_rx("OpenVPN STATISTICS\nEND\n"), None);
+
+        let log = "2026-12-16 18:40:01 OpenVPN 2.6.14 x86_64-pc-linux-gnu\n\
+                   2026-12-16 18:40:02 TCP/UDP: Preserving recently used remote address\n\
+                   2026-12-16 18:40:12 TLS Error: TLS key negotiation failed to occur within 60 seconds\n\
+                   2026-12-16 18:40:12 SIGUSR1[soft,tls-error] received, process restarting\n";
+        assert_eq!(last_ovpn_error(log), "TLS Error: TLS key negotiation failed to occur within 60 seconds");
+        let old = "Wed Dec 16 18:40:01 2026 Cannot resolve host address: vpn.example.net:1194\n";
+        assert_eq!(last_ovpn_error(old), "Cannot resolve host address: vpn.example.net:1194");
+        assert!(last_ovpn_error("2026-12-16 18:40:01 AUTH: Received control message: AUTH_FAILED\n").contains("auth.txt"));
+        assert_eq!(last_ovpn_error(""), t!("kein Protokoll", "no log"));
     }
 
     #[test]
@@ -583,7 +1333,7 @@ Endpoint = 185.213.154.68:51820
         let write = |name: &str, text: &str| {
             let p = proton.join(name);
             fs::write(&p, text).unwrap();
-            fs::set_permissions(&p, fs::Permissions::from_mode(0o600)).unwrap();
+            crate::sys::set_mode(&p, 0o600).unwrap();
         };
         // Name ohne Land: Servername aus der Config.
         write("kaskade-1.conf", PROTON);
@@ -603,6 +1353,58 @@ Endpoint = 185.213.154.68:51820
         assert!(warnings.iter().any(|w| w.contains("split") && w.contains("nicht zu allen Relays")), "{warnings:?}");
         assert!(warnings.iter().any(|w| w.contains("kaputt") && w.contains("übersprungen")), "{warnings:?}");
         assert!(!warnings.iter().any(|w| w.contains("chmod")), "{warnings:?}");
+        assert!(configs.iter().all(|c| c.kind == VpnKind::WireGuard));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn discover_openvpn_and_amnezia() {
+        let dir = std::env::temp_dir().join(format!("kaskade-vpn-test2-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let write = |path: &str, text: &str| {
+            let p = dir.join(path);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(&p, text).unwrap();
+            crate::sys::set_mode(&p, 0o600).unwrap();
+        };
+        // Protons Dateinamen tragen das Land vorn.
+        write("proton/de.protonvpn.udp.ovpn", OVPN);
+        write("proton/ch.protonvpn.tcp.ovpn", OVPN);
+        write("proton/tap.ovpn", &OVPN.replace("dev tun", "dev tap"));
+        // Weder Dateiname noch IP: Land aus dem ersten Teil des Servernamens.
+        write("eigene/server.ovpn", "client\ndev tun\nremote se-sto-01.example.io 1194\n");
+        // Endung .conf, aber OpenVPN.
+        write("eigene/arbeit.conf", "client\ndev tun\nremote vpn.example.io 1194\n");
+        write("amnezia/nl-ams.conf", AMNEZIA);
+        let geo = dir.join("geoip");
+        fs::write(&geo, "").unwrap();
+
+        let (providers, configs, warnings) = discover_with(&dir, &geo);
+        assert_eq!(providers, vec!["amnezia", "eigene", "proton"]);
+        let found: Vec<(&str, Option<&str>, VpnKind)> = configs.iter().map(|c| (c.name.as_str(), c.country, c.kind)).collect();
+        assert_eq!(
+            found,
+            vec![
+                ("nl-ams", Some("nl"), VpnKind::AmneziaWg),
+                ("arbeit", None, VpnKind::OpenVpn),
+                ("server", Some("se"), VpnKind::OpenVpn),
+                ("ch.protonvpn.tcp", Some("ch"), VpnKind::OpenVpn),
+                ("de.protonvpn.udp", Some("de"), VpnKind::OpenVpn),
+            ]
+        );
+        let has = |a: &str, b: &str| warnings.iter().any(|w| w.contains(a) && w.contains(b));
+        assert!(has("tap", "übersprungen"), "{warnings:?}");
+        assert!(has("arbeit", "Land nicht erkannt"), ".io ist kein Land: {warnings:?}");
+        assert_eq!(warnings.iter().filter(|w| w.contains(AUTH_FILE)).count(), 1, "ein Hinweis je Anbieter: {warnings:?}");
+        assert!(has("proton", "up/down"), "{warnings:?}");
+        assert!(!has("proton", "chmod 600 proton/*"), "{warnings:?}");
+
+        // Mit auth.txt kein Hinweis mehr, aber offen lesbar ist sie ein Problem (Unix-Rechte).
+        fs::write(dir.join("proton").join(AUTH_FILE), "ich\ngeheim\n").unwrap();
+        crate::sys::set_mode(&dir.join("proton").join(AUTH_FILE), 0o644).unwrap();
+        let (_, _, warnings) = discover_with(&dir, &geo);
+        assert!(!warnings.iter().any(|w| w.contains("braucht Benutzername")), "{warnings:?}");
+        assert_eq!(warnings.iter().any(|w| w.contains("chmod 600 proton/*")), cfg!(unix), "{warnings:?}");
         fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -42,6 +42,11 @@ impl RelayStats {
         v.into_iter().map(|(cc, _)| cc).collect()
     }
 
+    /// Summe der Konsens-Gewichte aller Relays mit bekanntem Land.
+    pub fn bw_total(&self) -> u64 {
+        self.by_cc.values().map(|c| c.bw).sum()
+    }
+
     /// Summe der Exit-Bandbreite aller Länder.
     pub fn exit_bw_total(&self) -> u64 {
         self.by_cc.values().map(|c| c.exit_bw).sum()

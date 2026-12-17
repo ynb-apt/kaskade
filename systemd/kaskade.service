@@ -1,0 +1,25 @@
+# kaskade ohne Fenster als User-Dienst: nur Tor, ohne VPN und ohne root.
+#
+#   systemctl --user enable --now kaskade
+#   journalctl --user -u kaskade -f
+#
+# Ohne Anmeldung (Server, Raspberry Pi) läuft er nur mit „loginctl enable-linger $USER“.
+# Mit VPN-Configs braucht kaskade root: dann kaskade@.service, oder hier ExecStart mit
+# --allow-tor-without-vpn. Mit cargo installiert: Pfad auf ~/.cargo/bin/kaskade ändern
+# („systemctl --user edit kaskade“).
+
+[Unit]
+Description=kaskade: Tor with chosen countries
+Documentation=man:kaskade(1) https://github.com/ynb-apt/kaskade
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/kaskade --headless
+Restart=on-failure
+RestartSec=10s
+# Status 2: Optionen oder Einrichtung passen nicht, ein Neustart hilft da nicht.
+RestartPreventExitStatus=2
+TimeoutStopSec=30s
+
+[Install]
+WantedBy=default.target

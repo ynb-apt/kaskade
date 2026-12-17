@@ -17,16 +17,24 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.service.quicksettings.TileService
 import android.util.Log
 import androidx.core.content.ContextCompat
+import IPtProxy.Controller
+import IPtProxy.IPtProxy
+import IPtProxy.OnTransportEvents
 import kotlinx.coroutines.flow.update
 import net.freehaven.tor.control.TorControlConnection
 import org.torproject.jni.GeoipUtils
 import org.torproject.jni.TorService
 import java.io.File
 import java.io.IOException
+import java.net.HttpURLConnection
 import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Proxy
 import java.net.ServerSocket
+import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
@@ -35,7 +43,8 @@ import java.util.concurrent.TimeUnit
 /**
  * Das VPN: leitet den Verkehr aller Apps über hev-socks5-tunnel an Tor, das im selben Prozess
  * läuft (TorService aus tor-android). Die App selbst ist vom VPN ausgenommen, sonst würde Tor
- * seine eigenen Verbindungen in sich selbst schicken.
+ * seine eigenen Verbindungen in sich selbst schicken. Mit WireGuard gehen Tors Verbindungen über
+ * wgsocks ([WgSocks]), das als Kindprozess ebenfalls außerhalb des VPN läuft.
  *
  * Alles außer den Android-Aufrufen am Anfang und Ende läuft auf einem einzigen Arbeits-Thread.
  */
@@ -45,9 +54,15 @@ class KaskadeVpnService : VpnService() {
         const val ACTION_DISCONNECT = "io.github.ynb_apt.kaskade.DISCONNECT"
         const val ACTION_NEW_IDENTITY = "io.github.ynb_apt.kaskade.NEW_IDENTITY"
         const val ACTION_APPLY = "io.github.ynb_apt.kaskade.APPLY"
+
+        /** App-Regeln geändert: VPN-Schnittstelle neu aufbauen, Tor läuft weiter. */
+        const val ACTION_APPLY_APPS = "io.github.ynb_apt.kaskade.APPLY_APPS"
         private const val CHANNEL = "status"
         private const val NOTIFICATION_ID = 1
         private const val TAG = "kaskade"
+
+        /** So lange darf der erste WireGuard-Handshake dauern (boringtun versucht es alle 5 s). */
+        private const val WG_HANDSHAKE_MS = 15_000L
 
         fun intent(context: Context, action: String): Intent =
             Intent(context, KaskadeVpnService::class.java).setAction(action)
@@ -58,6 +73,27 @@ class KaskadeVpnService : VpnService() {
     private var poller: ScheduledFuture<*>? = null
     private var tun: ParcelFileDescriptor? = null
     private var socksPort = 0
+
+    /** Tors HTTP-Tunnel-Port: nur für die Exit-Prüfung, die App selbst läuft nicht durchs VPN. */
+    private var httpPort = 0
+
+    /** Bridge-Transporte (IPtProxy); gestartet werden nur die, die eine Bridge-Zeile braucht. */
+    private var pt: Controller? = null
+    private val ptStarted: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
+
+    /** Bridges, mit denen Tor gerade läuft (für das Protokoll und SETCONF). */
+    private var bridgeLines: List<String> = emptyList()
+
+    /** WireGuard vor Tor: wgsocks und die Config, mit der es läuft. */
+    @Volatile
+    private var wg: WgSocks? = null
+    private var wgText: String? = null
+    private var wgConf: WgConf? = null
+    private var wgRestartAt = 0L
+
+    /** Tor gerade ohne Netz (DisableNetwork), weil WireGuard gewechselt wird oder nicht startet. */
+    private var torNetworkOff = false
+    private var exitCheckPending: ScheduledFuture<*>? = null
     @Volatile
     private var running = false
     private var torConnection: ServiceConnection? = null
@@ -120,12 +156,18 @@ class KaskadeVpnService : VpnService() {
                 stop()
                 return START_NOT_STICKY
             }
-            ACTION_NEW_IDENTITY, ACTION_APPLY -> {
+            ACTION_NEW_IDENTITY, ACTION_APPLY, ACTION_APPLY_APPS -> {
                 if (!running) {
                     stopSelf(startId)
                     return START_NOT_STICKY
                 }
-                worker.execute { if (intent.action == ACTION_APPLY) applySelection() else newIdentity() }
+                worker.execute {
+                    when (intent.action) {
+                        ACTION_APPLY -> applySelection()
+                        ACTION_APPLY_APPS -> rebuildTunnel()
+                        else -> newIdentity()
+                    }
+                }
             }
             // CONNECT, „Durchgehend aktives VPN“ (android.net.VpnService) oder Neustart durch Android.
             else -> start()
@@ -155,6 +197,7 @@ class KaskadeVpnService : VpnService() {
         if (running) return
         running = true
         VpnState.status.value = Status(phase = Phase.Starting)
+        refreshTile()
         EventLog.add(
             getString(
                 R.string.log_start,
@@ -184,32 +227,21 @@ class KaskadeVpnService : VpnService() {
         val store = Store(this)
         installGeoip(store)
         socksPort = freePort()
+        httpPort = freePort()
         val sel = store.selection
-        writeTorrc(sel)
+        bridgeLines = bridgesFor(store)
+        val wgWanted = store.activeWireguard
+        if (wgWanted != null && bridgeLines.isNotEmpty()) throw IllegalStateException(getString(R.string.error_wg_bridges))
+        val ports = transportPorts(bridgeLines)
+        torNetworkOff = false
+        // Erst WireGuard: Ohne Handshake startet Tor gar nicht, damit es nie direkt ins Netz geht.
+        if (wgWanted != null) startWireguard(wgWanted)
+        writeTorrc(sel, ports)
         EventLog.add(getString(R.string.log_countries, describe(sel)))
+        if (bridgeLines.isNotEmpty()) EventLog.add(getString(R.string.log_bridges, describeBridges(store.bridgeMode)))
 
-        val configure = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
-        )
-        val fd = Builder()
-            .setSession(getString(R.string.app_name))
-            .setMtu(TorConfig.MTU)
-            .addAddress(TorConfig.TUN_IPV4, 32)
-            .addRoute("0.0.0.0", 0)
-            // Auch IPv6 in den Tunnel, sonst ginge es an Tor vorbei.
-            .addAddress(TorConfig.TUN_IPV6, 128)
-            .addRoute("::", 0)
-            .addDnsServer(TorConfig.MAPPED_DNS)
-            .addDisallowedApplication(packageName)
-            .setBlocking(false)
-            .setMetered(false)
-            .setConfigureIntent(configure)
-            .establish()
-            ?: throw IllegalStateException(getString(R.string.error_no_permission))
-        tun = fd
-
-        val conf = File(cacheDir, "tunnel.yml").apply { writeText(TorConfig.tunnel(socksPort)) }
-        check(Tunnel.TProxyStartService(conf.absolutePath, fd.fd)) { "hev-socks5-tunnel startet nicht" }
+        tun = establish(store.appRules)
+        startTunnel(tun!!)
         EventLog.add(getString(R.string.log_vpn_up, socksPort))
 
         main.post { bindTor() }
@@ -219,6 +251,177 @@ class KaskadeVpnService : VpnService() {
         wasReady = false
         lastPath = ""
         poller = worker.scheduleWithFixedDelay(::poll, 1, 1, TimeUnit.SECONDS)
+    }
+
+    /** Die VPN-Schnittstelle nach den App-Regeln; die App selbst bleibt immer draußen. */
+    private fun establish(rules: AppRules): ParcelFileDescriptor {
+        val configure = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+        )
+        val b = Builder()
+            .setSession(getString(R.string.app_name))
+            .setMtu(TorConfig.MTU)
+            .addAddress(TorConfig.TUN_IPV4, 32)
+            .addRoute("0.0.0.0", 0)
+            // Auch IPv6 in den Tunnel, sonst ginge es an Tor vorbei.
+            .addAddress(TorConfig.TUN_IPV6, 128)
+            .addRoute("::", 0)
+            .addDnsServer(TorConfig.MAPPED_DNS)
+            .setBlocking(false)
+            .setMetered(false)
+            .setConfigureIntent(configure)
+        // Erlaubte und ausgenommene Apps lassen sich nicht mischen. Bei „nur diese“ ist die App
+        // selbst ohnehin draußen, sonst wird sie ausdrücklich ausgenommen.
+        val installed = rules.packages.filter { installed(it) }
+        when (rules.copy(packages = installed.toSet()).effective) {
+            AppMode.Only -> installed.forEach { b.addAllowedApplication(it) }
+            AppMode.Exclude -> (installed + packageName).distinct().forEach { b.addDisallowedApplication(it) }
+            AppMode.All -> b.addDisallowedApplication(packageName)
+        }
+        if (rules.effective != AppMode.All) EventLog.add(getString(R.string.log_apps, describeApps(rules, installed.size)))
+        return b.establish() ?: throw IllegalStateException(getString(R.string.error_no_permission))
+    }
+
+    private fun installed(pkg: String): Boolean =
+        pkg != packageName && runCatching { packageManager.getPackageInfo(pkg, 0) }.isSuccess
+
+    private fun describeApps(rules: AppRules, n: Int): String = resources.getQuantityString(
+        if (rules.mode == AppMode.Only) R.plurals.apps_only else R.plurals.apps_excluded, n, n,
+    )
+
+    private fun startTunnel(fd: ParcelFileDescriptor) {
+        val conf = File(cacheDir, "tunnel.yml").apply { writeText(TorConfig.tunnel(socksPort)) }
+        check(Tunnel.TProxyStartService(conf.absolutePath, fd.fd)) { "hev-socks5-tunnel startet nicht" }
+    }
+
+    /**
+     * Neue App-Regeln: neue Schnittstelle aufbauen, den Tunnel darauf umsetzen, dann die alte
+     * schließen. Tor läuft dabei weiter. Läuft auf dem Arbeits-Thread.
+     */
+    private fun rebuildTunnel() {
+        val old = tun ?: return
+        try {
+            val fd = establish(Store(this).appRules)
+            if (Tunnel.TProxyIsRunning()) Tunnel.TProxyStopService()
+            startTunnel(fd)
+            tun = fd
+            quietly { old.close() }
+            lastAt = 0L
+        } catch (e: Exception) {
+            val text = getString(R.string.log_error, e.message ?: e.toString())
+            EventLog.add(text)
+            VpnState.status.update { it.copy(error = text) }
+        }
+    }
+
+    /** Bridge-Zeilen nach der Einstellung; unbekannte Transporte ergeben einen Fehler. */
+    private fun bridgesFor(store: Store): List<String> {
+        val lines = Bridges.lines(store.bridgeMode, store.customBridges)
+        if (store.bridgeMode == BridgeMode.Custom && lines.isEmpty()) {
+            throw IllegalStateException(getString(R.string.error_no_bridges))
+        }
+        val bad = Bridges.unsupported(lines)
+        if (bad.isNotEmpty()) throw IllegalStateException(getString(R.string.error_transport, bad.joinToString(", ")))
+        return lines
+    }
+
+    private fun describeBridges(mode: BridgeMode): String =
+        if (mode == BridgeMode.Custom) resources.getQuantityString(R.plurals.bridges_custom, bridgeLines.size, bridgeLines.size) else mode.key
+
+    /** Startet die nötigen Transporte in IPtProxy und liefert ihre lokalen Ports. */
+    private fun transportPorts(lines: List<String>): Map<String, Long> {
+        val needed = Bridges.transports(lines)
+        if (needed.isEmpty()) return emptyMap()
+        val c = pt ?: IPtProxy.newController(
+            File(filesDir, "pt").apply { mkdirs() }.absolutePath, false, false, "WARN", ptEvents,
+        ).also { pt = it }
+        // Snowflake liest seine Parameter auch aus der Bridge-Zeile; als Vorgabe trotzdem setzen.
+        lines.firstOrNull { Bridges.transportOf(it) == "snowflake" }?.let { line ->
+            val args = line.split(Regex("\\s+")).mapNotNull { it.split('=', limit = 2).takeIf { kv -> kv.size == 2 } }
+                .associate { (k, v) -> k to v }
+            args["url"]?.let { c.snowflakeBrokerUrl = it }
+            (args["fronts"] ?: args["front"])?.let { c.snowflakeFrontDomains = it }
+            args["ice"]?.let { c.snowflakeIceServers = it }
+        }
+        for (t in needed) {
+            if (t !in ptStarted) {
+                c.start(t, "")
+                ptStarted += t
+            }
+        }
+        return needed.associateWith { c.port(it) }
+    }
+
+    private val ptEvents = object : OnTransportEvents {
+        override fun connected(transport: String) {}
+
+        override fun error(transport: String, e: Exception) {
+            EventLog.add(getString(R.string.log_transport_error, transport, e.message ?: e.toString()))
+        }
+
+        override fun stopped(transport: String, e: Exception?) {
+            ptStarted -= transport
+            if (e != null) EventLog.add(getString(R.string.log_transport_error, transport, e.message ?: e.toString()))
+        }
+    }
+
+    /** wgsocks starten und auf den ersten Handshake warten; wirft mit einer Meldung für die Anzeige. */
+    private fun startWireguard(text: String) {
+        val conf = try {
+            WireGuard.parse(text)
+        } catch (e: WgConfException) {
+            throw IllegalStateException(e.describe(this))
+        }
+        val exe = File(applicationInfo.nativeLibraryDir, WireGuard.EXE)
+        if (!exe.exists()) throw IllegalStateException(getString(R.string.error_wg_missing))
+        EventLog.add(getString(R.string.log_wg_start, conf.endpoint))
+        VpnState.status.update { it.copy(summary = getString(R.string.wg_connecting)) }
+        val w = WgSocks(exe, File(filesDir, WireGuard.FILE), ::onWireguardEvent)
+        val ms = try {
+            w.start(WG_HANDSHAKE_MS)
+        } catch (e: WgSocks.NoHandshake) {
+            w.stop()
+            throw IllegalStateException(getString(R.string.error_wg_handshake, conf.endpoint))
+        } catch (e: IOException) {
+            w.stop()
+            throw IllegalStateException(getString(R.string.error_wg_start, e.message ?: e.toString()))
+        }
+        EventLog.add(getString(R.string.log_wg_up, conf.endpoint, ms, w.port))
+        wg = w
+        wgText = text
+        wgConf = conf
+    }
+
+    private fun stopWireguard() {
+        wg?.stop()
+        wg = null
+        wgText = null
+        wgConf = null
+    }
+
+    /** Meldungen von wgsocks nach dem Start; kommen auf dessen Lese-Thread. */
+    private fun onWireguardEvent(e: WgSocks.Event) {
+        when (e) {
+            WgSocks.Event.Handshake -> EventLog.add(getString(R.string.log_wg_back))
+            WgSocks.Event.Expired -> EventLog.add(getString(R.string.log_wg_expired))
+            is WgSocks.Event.Error -> EventLog.add("wgsocks: ${e.text}")
+            is WgSocks.Event.Output -> EventLog.add("wgsocks: ${e.line}")
+            is WgSocks.Event.Exited -> if (running) EventLog.add(getString(R.string.log_wg_exited, e.code))
+            is WgSocks.Event.Listen -> Unit
+        }
+    }
+
+    /** Proxy für Tor, solange WireGuard läuft. */
+    private fun torProxy(): TorConfig.Proxy? {
+        val w = wg ?: return null
+        val c = wgConf ?: return null
+        return TorConfig.Proxy(w.port, w.user, w.password, c.ipv4, c.ipv6)
+    }
+
+    private fun stopTransports() {
+        val c = pt ?: return
+        for (t in ptStarted.toList()) quietly { c.stop(t) }
+        ptStarted.clear()
     }
 
     private fun bindTor() {
@@ -244,25 +447,41 @@ class KaskadeVpnService : VpnService() {
         }
     }
 
-    private fun writeTorrc(sel: Selection) {
+    private fun writeTorrc(sel: Selection, ports: Map<String, Long>) {
         TorService.getTorrc(this).writeText(
             TorConfig.torrc(
                 socksPort,
+                httpPort,
                 GeoipUtils.getGeoIPFile(this).absolutePath,
                 GeoipUtils.getGeoIP6File(this).absolutePath,
                 sel,
+                Bridges.torrc(bridgeLines, ports),
+                torProxy(),
             ),
         )
     }
 
     /** Länderwahl fürs Protokoll, so wie sie in der torrc steht. */
     private fun describe(sel: Selection): String =
-        sel.torrc().trim().replace("\n", "; ").ifEmpty { getString(R.string.automatic) }
+        sel.torrc(bridges = bridgeLines.isNotEmpty()).trim().replace("\n", "; ").ifEmpty { getString(R.string.automatic) }
 
     private fun freePort(): Int = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
 
     /** Jede Sekunde: Bootstrap, Pfad und Verkehr. Läuft auf dem Arbeits-Thread. */
     private fun poll() {
+        // wgsocks abgestürzt: wieder starten (Tor kommt so lange nicht ins Netz, nie direkt).
+        wg?.let { w ->
+            val now = System.currentTimeMillis()
+            if (running && !w.alive && now >= wgRestartAt) {
+                wgRestartAt = now + 5_000
+                EventLog.add(getString(R.string.log_wg_restart))
+                try {
+                    w.restart()
+                } catch (e: IOException) {
+                    EventLog.add(getString(R.string.error_wg_start, e.message ?: e.toString()))
+                }
+            }
+        }
         val ctl = tor?.torControlConnection ?: return
         try {
             val boot = parseBootstrap(ctl.getInfo("status/bootstrap-phase"))
@@ -271,6 +490,8 @@ class KaskadeVpnService : VpnService() {
             if (ready && !wasReady) {
                 wasReady = true
                 EventLog.add(getString(R.string.status_connected))
+                scheduleExitCheck(0)
+                main.post { refreshTile() }
             }
             if (ready && !relaysFetched) {
                 relaysFetched = true
@@ -359,22 +580,56 @@ class KaskadeVpnService : VpnService() {
     }
 
     /**
-     * Neue Länderauswahl sofort übernehmen: ein SETCONF, dann alle Circuits für normalen Verkehr
-     * schließen, damit neue Verbindungen die neue Auswahl nutzen (wie in der Desktop-Version).
+     * Neue Länderauswahl und Bridges sofort übernehmen: ein SETCONF, dann alle Circuits für
+     * normalen Verkehr schließen, damit neue Verbindungen die neue Auswahl nutzen (wie in der
+     * Desktop-Version).
      */
     private fun applySelection() {
         val ctl = tor?.torControlConnection ?: return
-        val sel = Store(this).selection
+        val store = Store(this)
+        val sel = store.selection
         try {
-            writeTorrc(sel)
-            ctl.setConf(sel.setconf())
+            val lines = bridgesFor(store)
+            val wgWanted = store.activeWireguard
+            if (wgWanted != null && lines.isNotEmpty()) throw IllegalStateException(getString(R.string.error_wg_bridges))
+            val wgChanged = wgWanted != wgText || torNetworkOff
+            if (wgChanged) {
+                // Erst alle Verbindungen trennen: Keine bleibt am neuen Weg vorbei offen, und
+                // startet WireGuard nicht, bleibt Tor ohne Netz statt direkt zu verbinden.
+                ctl.setConf(listOf("DisableNetwork 1"))
+                torNetworkOff = true
+                stopWireguard()
+                if (wgWanted != null) startWireguard(wgWanted) else EventLog.add(getString(R.string.log_wg_off))
+            }
+            val bridgesChanged = lines != bridgeLines
+            val ports = transportPorts(lines)
+            bridgeLines = lines
+            writeTorrc(sel, ports)
+            ctl.setConf(sel.setconf(bridges = lines.isNotEmpty()) + if (bridgesChanged) Bridges.setconf(lines, ports) else emptyList())
+            if (bridgesChanged && lines.isEmpty()) ctl.resetConf(Bridges.RESET)
+            if (wgChanged) {
+                // Erst den alten Proxy weg, dann wieder ins Netz.
+                val proxy = torProxy()
+                if (proxy == null) ctl.resetConf(TorConfig.PROXY_KEYS)
+                ctl.setConf(TorConfig.proxySetconf(proxy) + "DisableNetwork 0")
+                torNetworkOff = false
+            }
             for (id in generalCircuitIds(ctl.getInfo("circuit-status").orEmpty())) {
                 // Kann schon zu sein, dann ist es auch gut.
                 quietly { ctl.closeCircuit(id, false) }
             }
             ctl.signal("NEWNYM")
             EventLog.add(getString(R.string.log_countries, describe(sel)))
-            VpnState.status.update { it.copy(circuit = emptyList(), error = null) }
+            if (bridgesChanged) {
+                EventLog.add(
+                    if (lines.isEmpty()) getString(R.string.log_bridges_off) else getString(R.string.log_bridges, describeBridges(store.bridgeMode)),
+                )
+            }
+            VpnState.status.update { it.copy(circuit = emptyList(), error = null, exitCheck = null) }
+            scheduleExitCheck(4)
+        } catch (e: IllegalStateException) {
+            EventLog.add(e.message.orEmpty())
+            VpnState.status.update { it.copy(error = e.message) }
         } catch (e: IOException) {
             val text = getString(R.string.error_tor, e.message ?: e.toString())
             EventLog.add(text)
@@ -387,7 +642,56 @@ class KaskadeVpnService : VpnService() {
         quietly {
             ctl.signal("NEWNYM")
             EventLog.add(getString(R.string.new_identity))
-            VpnState.status.update { it.copy(circuit = emptyList()) }
+            VpnState.status.update { it.copy(circuit = emptyList(), exitCheck = null) }
+            scheduleExitCheck(4)
+        }
+    }
+
+    /** Exit prüfen, nach [delay] Sekunden, damit neue Circuits stehen. Ersetzt eine geplante Prüfung. */
+    private fun scheduleExitCheck(delay: Long) {
+        exitCheckPending?.cancel(false)
+        exitCheckPending = worker.schedule(::checkExit, delay, TimeUnit.SECONDS)
+    }
+
+    /**
+     * Wie in der Desktop-Version: check.torproject.org fragen (über Tors HTTP-Tunnel-Port, also
+     * auch der Name wird erst am Exit aufgelöst), dann das Land der Exit-IP aus Tors GeoIP.
+     * Läuft auf dem Arbeits-Thread.
+     */
+    private fun checkExit() {
+        if (!running || httpPort == 0) return
+        val result = try {
+            val conn = URL(ExitChecks.URL).openConnection(
+                Proxy(Proxy.Type.HTTP, InetSocketAddress(InetAddress.getByName("127.0.0.1"), httpPort)),
+            ) as HttpURLConnection
+            conn.connectTimeout = 30_000
+            conn.readTimeout = 30_000
+            conn.useCaches = false
+            val body = try {
+                conn.inputStream.bufferedReader().use { it.readText().take(4096) }
+            } finally {
+                conn.disconnect()
+            }
+            val (isTor, ip) = ExitChecks.parse(body) ?: throw IOException("?")
+            val cc = ip?.let { runCatching { tor?.torControlConnection?.getInfo("ip-to-country/$it") }.getOrNull() }
+                ?.let(Countries::normalize)
+            ExitCheck(ExitChecks.judge(Store(this).selection, isTor, cc), ip, cc)
+        } catch (e: IOException) {
+            ExitCheck(Verdict.Failed)
+        }
+        if (!running) return
+        EventLog.add(describeCheck(result))
+        VpnState.status.update { it.copy(exitCheck = result) }
+    }
+
+    private fun describeCheck(c: ExitCheck): String {
+        val where = c.cc?.let { Countries.name(it, german = resources.configuration.locales[0].language == "de") } ?: "??"
+        return when (c.verdict) {
+            Verdict.Match -> getString(R.string.check_match, c.ip ?: "?", where)
+            Verdict.Mismatch -> getString(R.string.check_mismatch, c.ip ?: "?", where)
+            Verdict.Excluded -> getString(R.string.check_excluded, c.ip ?: "?", where)
+            Verdict.NotTor -> getString(R.string.check_not_tor)
+            Verdict.Failed -> getString(R.string.check_failed)
         }
     }
 
@@ -407,6 +711,11 @@ class KaskadeVpnService : VpnService() {
     private fun teardown() {
         poller?.cancel(false)
         poller = null
+        exitCheckPending?.cancel(false)
+        exitCheckPending = null
+        stopTransports()
+        stopWireguard()
+        torNetworkOff = false
         if (Tunnel.TProxyIsRunning()) Tunnel.TProxyStopService()
         quietly { tun?.close() }
         tun = null
@@ -423,6 +732,12 @@ class KaskadeVpnService : VpnService() {
         VpnState.status.value = Status(error = if (keepError) error else null)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
+        refreshTile()
+    }
+
+    /** Die Schnellkachel neu zeichnen lassen. */
+    private fun refreshTile() {
+        quietly { TileService.requestListeningState(this, ComponentName(this, KaskadeTileService::class.java)) }
     }
 
     private fun createChannel() {

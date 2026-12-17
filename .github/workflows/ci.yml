@@ -46,6 +46,73 @@ jobs:
           test "$(command -v kaskade)" = /usr/bin/kaskade
           kaskade --version
           sudo apt-get remove -y -q kaskade
+      - name: apt-Repository bauen und daraus installieren
+        # Mit einem Wegwerf-Schlüssel; der echte liegt nur im Secret für den Release.
+        if: matrix.rust == '1.85'
+        run: |
+          export GNUPGHOME=$(mktemp -d)
+          gpg --batch --passphrase '' --quick-gen-key 'kaskade CI' ed25519 sign never
+          tools/apt-repo.sh /tmp/apt /tmp/kaskade.deb
+          chmod -R a+rX /tmp/apt
+          echo "deb [signed-by=/tmp/apt/kaskade.gpg] file:///tmp/apt stable main" | sudo tee /etc/apt/sources.list.d/kaskade.list
+          sudo apt-get update -q -o Dir::Etc::SourceList=sources.list.d/kaskade.list -o Dir::Etc::SourceParts=- -o APT::Get::List-Cleanup=0
+          apt-cache policy kaskade
+          sudo apt-get install -y -q kaskade
+          kaskade --version
+          sudo apt-get remove -y -q kaskade
+          sudo rm /etc/apt/sources.list.d/kaskade.list
+      - name: RPM-Paket bauen und in Fedora installieren
+        if: matrix.rust == '1.85'
+        run: |
+          sudo apt-get install -y -q rpm
+          tools/rpm.sh target/debug/kaskade x86_64 /tmp/kaskade.rpm
+          rpm -qip /tmp/kaskade.rpm
+          rpm -qlp /tmp/kaskade.rpm
+          docker run --rm -v /tmp/kaskade.rpm:/tmp/kaskade.rpm:ro fedora:latest sh -euc \
+            'dnf install -y -q /tmp/kaskade.rpm && kaskade --version && rpm -q --requires kaskade && dnf remove -y -q kaskade'
+
+  other-os:
+    # macOS und Windows: nur Tor (kein VPN, kein „Programm über Tor“, keine Benachrichtigungen).
+    name: ${{ matrix.name }} (nur Tor)
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-latest
+            hint: brew install tor
+          - name: Windows
+            os: windows-latest
+            hint: Tor Expert Bundle
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Zeilenenden wie im Repo
+        # Windows-Runner checken sonst mit CRLF aus; die Tests lesen README, man-Seiten und Units.
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v5
+      - name: Rust 1.85 installieren
+        run: |
+          rustup toolchain install 1.85 --profile minimal
+          rustup default 1.85
+      - name: Bauen
+        run: cargo build --locked --all-targets
+      - name: Tests
+        run: cargo test --locked
+      - name: Start ohne Tor
+        # Ohne Fenster bis zur Prüfung, ob Tor da ist: Exit-Code 2 und der Hinweis fürs System.
+        # PATH ohne Tor, falls das Runner-Image eins mitbringt.
+        run: |
+          bin=target/debug/kaskade
+          "$bin" --version
+          "$bin" --help | grep -q -- --headless
+          rc=0
+          out=$(PATH=/usr/bin:/bin "$bin" --headless --socks-port 19350 --control-port 19351 2>&1) || rc=$?
+          echo "$out"
+          test "$rc" = 2
+          grep -q "${{ matrix.hint }}" <<< "$out"
 
   android:
     name: Android-App
@@ -59,13 +126,48 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
+          # Gradle-Abhängigkeiten zwischenspeichern: schneller und weniger anfällig, wenn Maven
+          # Central oder das Plugin-Portal kurz nicht antworten. Nur in der CI, nicht beim Release.
+          cache: gradle
       - name: Android-NDK installieren
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358" > /dev/null
+      - name: Rust-Ziele für wgsocks (WireGuard)
+        run: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
       - name: Unit-Tests und Debug-APK
         working-directory: android
         run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
-      - name: APK prüfen
+      - name: APKs prüfen
         run: |
-          apk=android/app/build/outputs/apk/debug/app-debug.apk
-          ls -l "$apk"
-          unzip -l "$apk" | grep -E 'lib/arm64-v8a/lib(tor|hev-socks5-tunnel)\.so'
+          # Eine APK je Prozessor, jede mit Tor, Tunnel, Bridge-Bibliothek und wgsocks.
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            apk=android/app/build/outputs/apk/debug/app-$abi-debug.apk
+            ls -l "$apk"
+            test "$(unzip -l "$apk" | grep -cE "lib/$abi/lib(tor|hev-socks5-tunnel|gojni|wgsocks)\.so")" = 4
+          done
+
+  wgsocks:
+    name: wgsocks (WireGuard der Android-App)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android/wgsocks
+    steps:
+      - uses: actions/checkout@v5
+      - name: Rust 1.85 installieren
+        run: |
+          rustup toolchain install 1.85 --profile minimal --component clippy
+          rustup default 1.85
+      - name: Tests und Clippy
+        run: |
+          cargo test --locked
+          cargo clippy --locked --all-targets -- -D warnings
+      - name: Ende zu Ende gegen WireGuard im Kernel
+        # Im eigenen Netz-Namespace: WireGuard im Kernel als Server mit einem Echo-Dienst dahinter,
+        # wgsocks als Client, Daten per SOCKS5 hin und zurück. Ubuntu sperrt unprivilegierte
+        # Namespaces per AppArmor, deshalb erst freigeben.
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q wireguard-tools
+          sudo modprobe wireguard
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          cargo test --locked --test kernel_wireguard -- --ignored --nocapture

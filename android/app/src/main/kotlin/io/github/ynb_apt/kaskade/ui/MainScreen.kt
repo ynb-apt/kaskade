@@ -57,7 +57,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.ynb_apt.kaskade.Countries
 import io.github.ynb_apt.kaskade.HISTORY
+import io.github.ynb_apt.kaskade.AppMode
+import io.github.ynb_apt.kaskade.AppRules
+import io.github.ynb_apt.kaskade.ExitCheck
 import io.github.ynb_apt.kaskade.Hop
+import io.github.ynb_apt.kaskade.Verdict
 import io.github.ynb_apt.kaskade.MIN_RELAYS
 import io.github.ynb_apt.kaskade.Phase
 import io.github.ynb_apt.kaskade.R
@@ -85,6 +89,8 @@ fun MainScreen(
     version: String,
     german: Boolean,
     actions: MainActions,
+    extras: ExtrasState = ExtrasState(),
+    extrasActions: ExtrasActions = ExtrasActions({}, {}, {}),
 ) {
     Column(
         Modifier
@@ -95,9 +101,10 @@ fun MainScreen(
             .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
         Header(version)
-        StatusPanel(status, german, actions)
-        PathPanel(status, selection, german)
+        StatusPanel(status, german, extras.apps, actions)
+        PathPanel(status, selection, german, extras.wireguard)
         CountriesPanel(selection, relays, actions)
+        ExtrasPanel(extras.profiles, extras.bridges, extras.apps, extrasActions, extras.wireguard)
         Row(
             Modifier
                 .padding(top = 14.dp)
@@ -114,7 +121,18 @@ fun MainScreen(
             GhostButton(stringResource(R.string.vpn_settings), K.Extras, Modifier.weight(1.4f), onClick = actions.openVpnSettings)
             GhostButton(stringResource(R.string.log), K.Faint, Modifier.weight(1f), onClick = actions.openLog)
         }
-        Spacer(Modifier.height(16.dp))
+        Text(
+            stringResource(R.string.licenses_link),
+            Modifier
+                .align(Alignment.CenterHorizontally)
+                .padding(top = 10.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .clickable(onClick = extrasActions.openLicenses)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            color = K.Dim,
+            style = MaterialTheme.typography.labelSmall,
+        )
+        Spacer(Modifier.height(8.dp))
     }
 }
 
@@ -148,7 +166,7 @@ private fun Header(version: String) {
 }
 
 @Composable
-private fun StatusPanel(status: Status, german: Boolean, actions: MainActions) {
+private fun StatusPanel(status: Status, german: Boolean, apps: AppRules, actions: MainActions) {
     val haptics = LocalHapticFeedback.current
     val target = when (status.phase) {
         Phase.Off -> K.Faint
@@ -170,7 +188,8 @@ private fun StatusPanel(status: Status, german: Boolean, actions: MainActions) {
                 val hint = when (status.phase) {
                     Phase.Off -> stringResource(R.string.status_off_hint)
                     Phase.Starting -> status.summary
-                    Phase.Connected -> stringResource(R.string.status_connected_hint)
+                    Phase.Connected ->
+                        if (apps.effective == AppMode.All) stringResource(R.string.status_connected_hint) else appsSummary(apps)
                     Phase.Stopping -> ""
                 }
                 if (hint.isNotEmpty()) {
@@ -196,6 +215,7 @@ private fun StatusPanel(status: Status, german: Boolean, actions: MainActions) {
         if (status.phase == Phase.Connected) {
             Traffic(status, german, Modifier.padding(top = 12.dp))
         }
+        if (status.phase == Phase.Connected) ExitCheckLine(status.exitCheck, german)
         status.warning?.let { Text("⚠ $it", Modifier.padding(top = 8.dp), color = K.Warn, style = MaterialTheme.typography.bodySmall) }
         status.error?.let { Text("✕ $it", Modifier.padding(top = 8.dp), color = K.Red, style = MaterialTheme.typography.bodySmall) }
         Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -223,6 +243,22 @@ private fun StatusPanel(status: Status, german: Boolean, actions: MainActions) {
             }
         }
     }
+}
+
+/** Ergebnis von check.torproject.org: grün bei Treffer, rot bei falschem Land oder ohne Tor. */
+@Composable
+private fun ExitCheckLine(check: ExitCheck?, german: Boolean) {
+    val where = check?.cc?.let { "${flag(it)} ${Countries.name(it, german)}" } ?: "??"
+    val ip = check?.ip ?: "?"
+    val (text, color) = when (check?.verdict) {
+        null -> stringResource(R.string.check_running) to K.Dim
+        Verdict.Match -> stringResource(R.string.check_match, ip, where) to K.Vpn
+        Verdict.Mismatch -> stringResource(R.string.check_mismatch, ip, where) to K.Red
+        Verdict.Excluded -> stringResource(R.string.check_excluded, ip, where) to K.Red
+        Verdict.NotTor -> stringResource(R.string.check_not_tor) to K.Red
+        Verdict.Failed -> stringResource(R.string.check_failed) to K.Warn
+    }
+    Text(text, Modifier.padding(top = 8.dp), color = color, style = MaterialTheme.typography.bodySmall)
 }
 
 /**
@@ -379,9 +415,10 @@ private fun TrafficGraph(rx: List<Long>, tx: List<Long>, modifier: Modifier) {
 /**
  * Der Pfad als Kaskade: Du → Entry → Middle → Exit → Internet, jede Stufe ein Stück weiter rechts,
  * dazwischen Treppen, über die kleine Pakete nach unten fließen. Darüber die Karte mit dem Weg.
+ * Mit WireGuard steht dessen Config hinter „Du“.
  */
 @Composable
-private fun PathPanel(status: Status, selection: Selection, german: Boolean) {
+private fun PathPanel(status: Status, selection: Selection, german: Boolean, wireguard: String? = null) {
     Panel(stringResource(R.string.path), accent = K.Exit) {
         val hops = status.circuit
         val roles = Role.entries
@@ -399,7 +436,7 @@ private fun PathPanel(status: Status, selection: Selection, german: Boolean) {
                 .clip(RoundedCornerShape(6.dp))
                 .background(K.Bg.copy(alpha = 0.7f)),
         )
-        Cascade(status, selection, german, Modifier.padding(top = 10.dp))
+        Cascade(status, selection, german, wireguard, Modifier.padding(top = 10.dp))
         when {
             status.phase == Phase.Off -> Text(stringResource(R.string.path_off), Modifier.padding(top = 6.dp), color = K.Dim, style = MaterialTheme.typography.bodySmall)
             hops.isEmpty() -> Text(stringResource(R.string.path_waiting), Modifier.padding(top = 6.dp), color = K.Dim, style = MaterialTheme.typography.bodySmall)
@@ -413,7 +450,7 @@ private val Indent = 15.dp
 private val Rail = 14.dp
 
 @Composable
-private fun Cascade(status: Status, selection: Selection, german: Boolean, modifier: Modifier = Modifier) {
+private fun Cascade(status: Status, selection: Selection, german: Boolean, wireguard: String?, modifier: Modifier = Modifier) {
     val hops = status.circuit
     val live = status.phase == Phase.Connected && hops.isNotEmpty()
     val motion = rememberInfiniteTransition(label = "cascade")
@@ -458,7 +495,7 @@ private fun Cascade(status: Status, selection: Selection, german: Boolean, modif
             }
         }
         Column {
-            EndLine(0, stringResource(R.string.you))
+            EndLine(0, stringResource(R.string.you), wireguard?.let { stringResource(R.string.via_wireguard, it) })
             for ((i, r) in Role.entries.withIndex()) {
                 HopLine(i + 1, r, hops.getOrNull(i), selection.get(r), german)
             }
@@ -470,9 +507,12 @@ private fun Cascade(status: Status, selection: Selection, german: Boolean, modif
 private fun textStart(level: Int): Dp = Rail + Indent * level + 8.dp
 
 @Composable
-private fun EndLine(level: Int, text: String) {
-    Box(Modifier.height(EndRow).padding(start = textStart(level)), contentAlignment = Alignment.CenterStart) {
+private fun EndLine(level: Int, text: String, via: String? = null) {
+    Row(Modifier.height(EndRow).padding(start = textStart(level)), verticalAlignment = Alignment.CenterVertically) {
         Text(text, color = K.Faint, style = MaterialTheme.typography.bodySmall)
+        if (via != null) {
+            Text("  ·  $via", color = K.Vpn, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 

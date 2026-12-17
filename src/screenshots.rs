@@ -26,7 +26,7 @@ use crate::selection::{Selection, PRESETS};
 use crate::store::{Profile, VpnChoice};
 use crate::theme::Theme;
 use crate::tor::Hop;
-use crate::vpn::VpnConfig;
+use crate::vpn::{VpnConfig, VpnKind};
 use crate::worker::{ExitCheck, Level, Speed};
 
 const W: u16 = 140;
@@ -177,7 +177,7 @@ fn key(app: &mut App, code: KeyCode) {
 fn base() -> App {
     let (tx, rx) = std::sync::mpsc::channel();
     std::mem::forget(rx);
-    let vpn = VpnConfig { provider: "proton".into(), name: "NL-FREE-12".into(), country: Some("nl"), path: "/x/nl.conf".into() };
+    let vpn = VpnConfig { provider: "proton".into(), name: "NL-FREE-12".into(), country: Some("nl"), path: "/x/nl.conf".into(), kind: VpnKind::WireGuard };
     let mut app = App::new(tx, vec!["proton".into()], vec![vpn.clone()]);
     app.is_root = true;
     let mut stats = RelayStats::from_tsv(include_str!("../tools/demo-relays.tsv")).expect("demo-relays.tsv");

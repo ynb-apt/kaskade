@@ -46,6 +46,15 @@ class SelectionTest {
         )
     }
 
+    /** Mit Bridges ist die Bridge der Einstieg (wie options() in src/selection.rs). */
+    @Test
+    fun bridgesDropEntryNodes() {
+        val s = Selection(entry = listOf("de"), exit = listOf("ch"))
+        assertEquals("ExitNodes {ch}\nStrictNodes 1\n", s.torrc(bridges = true))
+        assertEquals("EntryNodes ", s.setconf(bridges = true).first())
+        assertEquals("EntryNodes {de}", s.setconf().first())
+    }
+
     @Test
     fun encodeDecode() {
         val s = Selection(entry = listOf("de"), middle = listOf("nl", "ch"), exclude = listOf("us"))

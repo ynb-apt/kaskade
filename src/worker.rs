@@ -7,6 +7,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
 use crate::bridges::{self, BridgeMode};
+use crate::insight::Insight;
 use crate::relays::{self, RelayStats};
 use crate::selection::{Role, Selection};
 use crate::store::Settings;
@@ -29,6 +30,8 @@ pub enum Cmd {
     TorBrowser,
     /// Programm im eigenen Namespace starten, nur über Tor.
     LaunchApp(String),
+    /// Circuits, Verbindungen und Relay-Details für den Dialog „Verbindungen“ holen.
+    Insight,
     Quit,
 }
 
@@ -61,6 +64,8 @@ pub enum Event {
     Apps(Vec<String>),
     /// Desktop-Benachrichtigung (die TUI sendet sie, wenn eingeschaltet).
     Notify(Kind, String),
+    /// Antwort auf [`Cmd::Insight`]; None: Tor läuft nicht.
+    Insight(Option<Insight>),
 }
 
 /// Ergebnis des Geschwindigkeitstests.
@@ -206,6 +211,11 @@ impl Worker {
                     }
                     return;
                 }
+                // Läuft alle paar Sekunden, solange der Dialog offen ist: ohne Busy-Anzeige.
+                Ok(Cmd::Insight) => {
+                    let data = st.tor.as_mut().and_then(|t| t.insight(&st.index).ok());
+                    let _ = tx.send(Event::Insight(data));
+                }
                 Ok(cmd) => {
                     let _ = tx.send(Event::Busy(true));
                     self.handle(cmd, &mut st, &tx);
@@ -240,7 +250,7 @@ impl Worker {
             // Antwortet der Server noch? Mit Keepalive erneuert WireGuard den Handshake alle 2 min.
             if st.vpn.is_some() && st.vpn_checked.elapsed() > VPN_CHECK {
                 st.vpn_checked = Instant::now();
-                let stale = vpn::handshake_age().is_none_or(|age| age > VPN_STALE.as_secs());
+                let stale = st.vpn.as_ref().and_then(vpn::handshake_age).is_none_or(|age| age > VPN_STALE.as_secs());
                 if stale && !st.vpn_stale {
                     log(
                         Level::Warn,
@@ -564,15 +574,16 @@ impl Worker {
                     st.verify_at = Some(Instant::now());
                 }
             }
-            Cmd::Quit => {}
+            Cmd::Quit | Cmd::Insight => {}
         }
     }
 
     /// Was zur Länderwahl in die Tor-Config kommt: Bridges und HTTP-Proxy.
     fn start_opts(&self, set: &Settings) -> Result<StartOpts, String> {
         let custom = std::fs::read_to_string(&self.bridges_file).ok();
-        // Transport-Programme: erst die Systemordner, dann der Tor Browser (bringt lyrebird mit).
+        // Transport-Programme: erst die Systemordner und PATH, dann der Tor Browser (bringt lyrebird mit).
         let mut dirs: Vec<String> = bridges::BIN_DIRS.iter().map(|d| d.to_string()).collect();
+        dirs.extend(bridges::path_dirs());
         if set.bridges != BridgeMode::Off {
             let tb = browser::find(&self.home, self.tor_browser.as_deref()).and_then(|s| bridges::tor_browser_dir(&s));
             dirs.extend(tb.map(|d| d.display().to_string()));
@@ -761,12 +772,19 @@ impl Worker {
         let Some(script) = browser::find(&self.home, self.tor_browser.as_deref()) else {
             log(
                 Level::Warn,
-                t!(
-                    "Tor Browser nicht gefunden. Einrichten: sudo apt install torbrowser-launcher, einmal \
-                     torbrowser-launcher starten – oder den Ordner mit --tor-browser angeben.",
-                    "Tor Browser not found. Set it up: sudo apt install torbrowser-launcher, run \
-                     torbrowser-launcher once – or give the folder with --tor-browser."
-                )
+                if cfg!(target_os = "linux") {
+                    t!(
+                        "Tor Browser nicht gefunden. Einrichten: sudo apt install torbrowser-launcher, einmal \
+                         torbrowser-launcher starten – oder den Ordner mit --tor-browser angeben.",
+                        "Tor Browser not found. Set it up: sudo apt install torbrowser-launcher, run \
+                         torbrowser-launcher once – or give the folder with --tor-browser."
+                    )
+                } else {
+                    t!(
+                        "Tor Browser nicht gefunden – den Ordner (oder Tor Browser.app) mit --tor-browser angeben.",
+                        "Tor Browser not found – give its folder (or Tor Browser.app) with --tor-browser."
+                    )
+                }
                 .into(),
             );
             return;

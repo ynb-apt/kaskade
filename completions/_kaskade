@@ -19,7 +19,13 @@ _kaskade() {
     _arguments -s \
       '(-c --connect)'{-c,--connect}'[gleich nach dem Start verbinden]' \
       '--profile[mit diesem gespeicherten Profil starten und verbinden]:Profil:_kaskade_profiles' \
-      '--configs[Ordner mit den WireGuard-Configs]:Ordner:_files -/' \
+      '--entry[mit diesen Entry-Ländern starten (de,nl,…)]:Länder' \
+      '--middle[mit diesen Middle-Ländern starten]:Länder' \
+      '--exit[mit diesen Exit-Ländern starten]:Länder' \
+      '--exclude[diese Länder nie benutzen]:Länder' \
+      '--headless[ohne Fenster: sofort verbinden, Log nach stdout]' \
+      '--user[als root: Tor und Dateien gehören diesem User (Dienst)]:User:_users' \
+      '--configs[Ordner mit den VPN-Configs]:Ordner:_files -/' \
       '--socks-port[Tor-SOCKS-Port (Standard 9250)]:Port' \
       '--control-port[Tor-Control-Port (Standard 9251)]:Port' \
       '--http-port[HTTP-Proxy-Port (Standard SOCKS-Port + 2)]:Port' \
@@ -27,13 +33,22 @@ _kaskade() {
       '--marker[Kartenstil]:Stil:(braille halfblock dot)' \
       '--lang[Sprache der Oberfläche]:Sprache:(de en)' \
       '--allow-tor-without-vpn[Tor ohne VPN starten, obwohl VPN-Configs da sind]' \
+      '--setup-mullvad[Mullvad einrichten: Schlüssel anmelden, Configs schreiben]' \
+      '--countries[mit --setup-mullvad: nur diese Länder (de,ch,…)]:Länder' \
+      '--per-country[mit --setup-mullvad: Server je Land (0 = alle)]:Anzahl' \
       '(- *)'{-V,--version}'[Version anzeigen]' \
       '(- *)'{-h,--help}'[Hilfe anzeigen]'
   else
     _arguments -s \
       '(-c --connect)'{-c,--connect}'[connect right after starting]' \
       '--profile[start and connect with this saved profile]:profile:_kaskade_profiles' \
-      '--configs[folder with the WireGuard configs]:directory:_files -/' \
+      '--entry[start with these entry countries (de,nl,…)]:countries' \
+      '--middle[start with these middle countries]:countries' \
+      '--exit[start with these exit countries]:countries' \
+      '--exclude[never use these countries]:countries' \
+      '--headless[no window: connect at once, log to stdout]' \
+      '--user[as root: Tor and files belong to this user (service)]:user:_users' \
+      '--configs[folder with the VPN configs]:directory:_files -/' \
       '--socks-port[Tor SOCKS port (default 9250)]:port' \
       '--control-port[Tor control port (default 9251)]:port' \
       '--http-port[HTTP proxy port (default SOCKS port + 2)]:port' \
@@ -41,6 +56,9 @@ _kaskade() {
       '--marker[map style]:style:(braille halfblock dot)' \
       '--lang[interface language]:language:(de en)' \
       '--allow-tor-without-vpn[start Tor without a VPN even though VPN configs exist]' \
+      '--setup-mullvad[set up Mullvad: register a key, write configs]' \
+      '--countries[with --setup-mullvad: only these countries (de,ch,…)]:countries' \
+      '--per-country[with --setup-mullvad: servers per country (0 = all)]:number' \
       '(- *)'{-V,--version}'[show the version]' \
       '(- *)'{-h,--help}'[show the help]'
   fi

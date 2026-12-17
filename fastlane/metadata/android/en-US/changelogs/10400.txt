@@ -1,0 +1,8 @@
+• WireGuard before Tor, inside the app: import a config from Proton VPN, Mullvad or others
+• Bridges: obfs4, Snowflake, meek or your own (e.g. WebTunnel)
+• Exclude single apps from Tor, or send only chosen apps through it
+• Exit check with a warning for the wrong country
+• Profiles, shareable with the desktop version
+• Quick settings tile
+• APKs for 32-bit ARM and x86_64
+• Licenses of all bundled libraries in the app

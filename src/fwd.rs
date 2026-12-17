@@ -9,6 +9,7 @@
 
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
+#[cfg(unix)]
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -35,6 +36,40 @@ impl Sock for TcpStream {
     }
     fn close_write(&self) {
         let _ = self.shutdown(Shutdown::Write);
+    }
+}
+
+/// Ohne Unix-Sockets (Windows) gibt es weder VPN noch Tor im Namespace: Verbinden scheitert.
+#[cfg(not(unix))]
+struct UnixStream;
+
+#[cfg(not(unix))]
+impl UnixStream {
+    fn connect<P: AsRef<std::path::Path>>(_: P) -> io::Result<Self> {
+        Err(io::Error::new(io::ErrorKind::Unsupported, "Unix sockets need Linux or macOS"))
+    }
+    fn try_clone(&self) -> io::Result<Self> {
+        Ok(UnixStream)
+    }
+    fn shutdown(&self, _: Shutdown) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[cfg(not(unix))]
+impl Read for UnixStream {
+    fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+        Ok(0)
+    }
+}
+
+#[cfg(not(unix))]
+impl Write for UnixStream {
+    fn write(&mut self, b: &[u8]) -> io::Result<usize> {
+        Ok(b.len())
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
     }
 }
 
@@ -303,7 +338,8 @@ fn http_client(tcp: TcpStream, up: &Upstream) -> io::Result<()> {
     }
 }
 
-#[cfg(test)]
+// Die Tests brauchen Unix-Sockets.
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::os::unix::net::UnixListener;

@@ -5,6 +5,8 @@ composeBom = "2026.12.00"
 activityCompose = "1.13.0"
 # Tor als Bibliothek vom Guardian Project (dieselbe wie in Orbot), mit GeoIP-Dateien.
 torAndroid = "0.4.9.18.1"
+# Bridges (obfs4, meek, WebTunnel über lyrebird; Snowflake) als Go-Bibliothek, wie in Orbot.
+iptproxy = "5.10.0"
 junit = "4.13.2"
 # Nur für die Screenshot-Tests: rendert die Oberfläche ohne Handy.
 robolectric = "4.18.1"
@@ -16,6 +18,7 @@ compose-ui = { module = "androidx.compose.ui:ui" }
 compose-foundation = { module = "androidx.compose.foundation:foundation" }
 compose-material3 = { module = "androidx.compose.material3:material3" }
 tor-android = { module = "info.guardianproject:tor-android", version.ref = "torAndroid" }
+iptproxy = { module = "com.netzarchitekten:IPtProxy", version.ref = "iptproxy" }
 junit = { module = "junit:junit", version.ref = "junit" }
 compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
 compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }

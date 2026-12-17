@@ -1,0 +1,27 @@
+# kaskade ohne Fenster als Systemdienst, mit VPN (das braucht root). Hinter dem @ steht dein
+# Username: Tor, ~/.config/kaskade und der Relay-Cache gehören ihm, wie bei „sudo kaskade“.
+#
+#   sudo systemctl enable --now kaskade@$USER
+#   journalctl -u kaskade@$USER -f
+#
+# Länder, VPN-Server und Extras kommen aus deiner letzten Auswahl in der TUI. Anders:
+# „sudo systemctl edit kaskade@$USER“ und ExecStart neu setzen, z. B. mit --profile 1.
+# Mit cargo installiert liegt kaskade in ~/.cargo/bin: dann diesen Pfad eintragen.
+
+[Unit]
+Description=kaskade: Tor with chosen countries behind a VPN (for %i)
+Documentation=man:kaskade(1) https://github.com/ynb-apt/kaskade
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/kaskade --headless --user %i
+Restart=on-failure
+RestartSec=10s
+# Status 2: Optionen oder Einrichtung passen nicht, ein Neustart hilft da nicht.
+RestartPreventExitStatus=2
+TimeoutStopSec=30s
+
+[Install]
+WantedBy=multi-user.target

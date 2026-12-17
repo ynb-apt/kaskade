@@ -27,13 +27,15 @@ ohne Tor neu zu starten. Bedient sich wie eine VPN-App: Profil wählen, verbinde
 
 - **Länder pro Rolle:** mehrere pro Rolle oder „nie“ für einzelne Länder und ganze Gruppen wie die Five Eyes.
   kaskade prüft nach jeder Änderung das echte Exit-Land und warnt vor Entscheidungen, die der Anonymität schaden.
-- **WireGuard vor Tor (optional):** Mullvad oder Proton, in einem eigenen Netz-Namespace mit hartem Kill
-  Switch. Am restlichen System ändert sich nichts.
+- **Ein VPN vor Tor (optional):** WireGuard, AmneziaWG oder OpenVPN, z. B. Mullvad (mit einem Befehl
+  eingerichtet) oder Proton, in einem eigenen Netz-Namespace mit hartem Kill Switch. Am restlichen System
+  ändert sich nichts.
 - **Alles drumherum:** Bridges (obfs4, Snowflake, meek, WebTunnel), HTTP-Proxy, Tor Browser mit deiner
   Länderwahl und beliebige Programme über Tor, in einem Netz, das nur Tor kennt.
 - **[Android-App](#android-app-vorschau) (Vorschau):** schickt alle Apps durch Tor, mit derselben Länderwahl,
-  ohne Root.
-- Deutsch und Englisch, statische Binärdateien, ein Debian-Paket, signierte und bescheinigte Releases.
+  Bridges und WireGuard vor Tor, ohne Root.
+- Deutsch und Englisch, statische Binärdateien, Debian- und RPM-Pakete mit apt-Repository, signierte und
+  bescheinigte Releases.
 
 ```
 Tor:              Du ➜ [VPN (optional)] ➜ [Bridge] / Entry ➜ Middle ➜ Exit
@@ -76,12 +78,25 @@ andere Programme: Du ➜ Internet (direkt, das VPN gilt nur für Tor)
 
 ## Installation
 
-Die Desktop-Version läuft unter Linux, auf x86_64 und 64-Bit-ARM. Fürs Handy siehe [Android-App](#android-app-vorschau).
+Die Desktop-Version läuft unter Linux (x86_64 und 64-Bit-ARM); unter [macOS und Windows](#macos-und-windows-nur-tor) nur
+mit Tor, ohne VPN. Fürs Handy siehe [Android-App](#android-app-vorschau).
 
 ### Paket für Debian und Ubuntu
 
-Das `.deb` enthält die statische Binärdatei, beide Manpages und die Tab-Vervollständigung; `apt` installiert
-`tor` gleich mit:
+Aus kaskades eigener apt-Paketquelle (amd64 und arm64), dann kommen Updates mit `sudo apt upgrade`:
+
+```bash
+sudo curl -fsSLo /usr/share/keyrings/kaskade.gpg https://ynb-apt.github.io/kaskade/apt/kaskade.gpg
+echo "deb [signed-by=/usr/share/keyrings/kaskade.gpg] https://ynb-apt.github.io/kaskade/apt stable main" \
+  | sudo tee /etc/apt/sources.list.d/kaskade.list
+sudo apt update
+sudo apt install kaskade
+```
+
+Die Paketquelle enthält den neuesten regulären Release (keine Vorabversionen) und ist mit einem eigenen
+Schlüssel signiert. Das Paket enthält die statische Binärdatei, beide Manpages, die Tab-Vervollständigung und
+die systemd-Units (nicht aktiviert); `apt` installiert `tor` gleich mit. Ohne Paketquelle das `.deb` eines
+Releases direkt installieren:
 
 ```bash
 curl -LO https://github.com/ynb-apt/kaskade/releases/latest/download/kaskade-x86_64-linux.deb
@@ -90,9 +105,22 @@ sha256sum -c kaskade-x86_64-linux.deb.sha256
 sudo apt install ./kaskade-x86_64-linux.deb
 ```
 
-Für 64-Bit-ARM (z. B. Raspberry Pi 4/5) `x86_64` durch `aarch64` ersetzen. Eine apt-Paketquelle gibt es nicht,
-Updates kommen also nicht von selbst: das `.deb` eines neuen Releases genauso installieren. Die optionalen
-Programme für VPN, Bridges und Tor Browser stehen [unten](#voraussetzungen-debianubuntu).
+Für 64-Bit-ARM (z. B. Raspberry Pi 4/5) `x86_64` durch `aarch64` ersetzen. Die optionalen Programme für VPN,
+Bridges und Tor Browser stehen [unten](#voraussetzungen-debianubuntu).
+
+### RPM-Paket (Fedora, openSUSE)
+
+```bash
+curl -LO https://github.com/ynb-apt/kaskade/releases/latest/download/kaskade-x86_64-linux.rpm
+curl -LO https://github.com/ynb-apt/kaskade/releases/latest/download/kaskade-x86_64-linux.rpm.sha256
+sha256sum -c kaskade-x86_64-linux.rpm.sha256
+sudo dnf install ./kaskade-x86_64-linux.rpm
+```
+
+Derselbe Inhalt wie im Debian-Paket; `dnf` installiert `tor` gleich mit (RHEL, Alma und Rocky Linux: aus
+EPEL). Unter openSUSE: `sudo zypper install --allow-unsigned-rpm ./kaskade-x86_64-linux.rpm`. Für 64-Bit-ARM
+`x86_64` durch `aarch64` ersetzen. Eine dnf-Paketquelle gibt es nicht: das RPM eines neuen Releases genauso
+installieren.
 
 ### Fertige Binärdatei
 
@@ -130,11 +158,48 @@ cargo build --release
 ./target/release/kaskade
 ```
 
+### macOS und Windows (nur Tor)
+
+Dort kann kaskade alles, was nur Tor braucht: Länder je Rolle, gesperrte Länder, Bridges, den HTTP-Proxy,
+Tor Browser, Geschwindigkeitstest, Verbindungen, Profile und den Betrieb ohne Fenster. Das VPN vor Tor,
+„Programm über Tor“ und Benachrichtigungen brauchen Linux (Netz-Namespaces, D-Bus); VPN-Configs im
+Config-Ordner bleiben mit einem Hinweis unbenutzt. `sudo` ist nicht nötig.
+
+**macOS** (eine Datei für Apple-Chips und Intel):
+
+```bash
+brew install tor
+curl -LO https://github.com/ynb-apt/kaskade/releases/latest/download/kaskade-macos.tar.gz
+curl -LO https://github.com/ynb-apt/kaskade/releases/latest/download/kaskade-macos.tar.gz.sha256
+shasum -a 256 -c kaskade-macos.tar.gz.sha256
+tar xzf kaskade-macos.tar.gz
+sudo install -m 755 kaskade-*-macos/kaskade /usr/local/bin/
+```
+
+Die Datei ist nicht von Apple signiert: Mit dem Browser statt mit `curl` geladen, startet macOS sie erst nach
+`xattr -d com.apple.quarantine kaskade`. `cargo install --locked kaskade` geht auch. Bridges nehmen
+`lyrebird` aus dem Tor Browser in `/Applications`.
+
+**Windows** (x86_64, Windows 10 oder 11; im Windows Terminal sieht die Karte am besten aus):
+
+1. Das *Tor Expert Bundle* für Windows von [torproject.org/download/tor](https://www.torproject.org/download/tor/)
+   laden und in einen Ordner ohne Leerzeichen entpacken, z. B. im Terminal: `mkdir C:\Tor` und
+   `tar -xzf tor-expert-bundle-windows-x86_64-<Version>.tar.gz -C C:\Tor`.
+2. `kaskade-x86_64-windows.zip` aus dem [neuesten Release](https://github.com/ynb-apt/kaskade/releases/latest)
+   laden und `kaskade.exe` nach `C:\Tor\tor` legen, neben `tor.exe`.
+3. `C:\Tor\tor\kaskade.exe` im Terminal starten.
+
+Dort findet kaskade Tor, dessen GeoIP-Dateien für die Länder (`C:\Tor\data`) und die Bridge-Programme
+(`C:\Tor\tor\pluggable_transports`; aus einem Pfad mit Leerzeichen kann Tor sie nicht starten). Einstellungen
+liegen in `%USERPROFILE%\.config\kaskade`, Tors Daten in `%TEMP%\kaskade`. Die Datei ist nicht signiert, beim
+ersten Start kann SmartScreen warnen. Das Fenster zu schließen beendet auch Tor.
+
 ### Voraussetzungen (Debian/Ubuntu)
 
 ```bash
 sudo apt install tor                         # Pflicht
 sudo apt install wireguard-tools             # nur für das VPN
+sudo apt install openvpn                     # nur für OpenVPN-Configs
 sudo apt install nftables                    # nur für „Programm über Tor“
 sudo apt install obfs4proxy snowflake-client # nur für Bridges (obfs4 und meek, Snowflake)
 sudo apt install torbrowser-launcher         # nur für den Tor Browser (einmal torbrowser-launcher starten)
@@ -162,7 +227,7 @@ Sprachen und die Namen deiner Profile (`kaskade --profile <Tab>`); vorher eine n
 ### Downloads prüfen
 
 GitHub Actions baut jede Datei eines Releases aus dem markierten Quellcode, und für jedes Archiv, jedes
-Debian-Paket und die Android-APK signiert GitHub eine Build-Attestierung (Sigstore). Mit der
+Debian- und RPM-Paket und die Android-APK signiert GitHub eine Build-Attestierung (Sigstore). Mit der
 [GitHub-CLI](https://cli.github.com) lässt sich prüfen, dass eine Datei aus dem Release-Workflow dieses Repos
 stammt und danach nicht verändert wurde:
 
@@ -178,28 +243,38 @@ Die Ausgabe nennt den Workflow und den Commit, der die Datei gebaut hat. Attesti
 
 kaskade läuft auch auf Android-Handys, als VPN-App ohne Root, zum Beispiel unter GrapheneOS. Sie schickt
 den Verkehr aller Apps durch Tor und bietet dieselbe Wahl von Entry-, Middle-, Exit- und gesperrten
-Ländern, auf einer Weltkarte zum Antippen und Zoomen. Änderungen gelten sofort.
+Ländern, auf einer Weltkarte zum Antippen und Zoomen. Änderungen gelten sofort. Bridges, WireGuard vor Tor,
+einzelne Apps ausnehmen und Profile gibt es auch.
 
 <p align="center">
-  <img src="docs/screenshots/android/de/connected.png" width="24%" alt="Verbunden: Status-Ring, Live-Verkehr, Pfad auf der Karte und als Kaskade">
-  <img src="docs/screenshots/android/de/connecting.png" width="24%" alt="Verbinden: Tors Fortschritt">
-  <img src="docs/screenshots/android/de/countries.png" width="24%" alt="Exit-Länder wählen, auf der Karte und in der Liste mit Relay-Zahlen">
-  <img src="docs/screenshots/android/de/log.png" width="24%" alt="Protokoll mit Teilen-Knopf">
+  <img src="fastlane/metadata/android/de-DE/images/phoneScreenshots/1_connected.png" width="24%" alt="Verbunden: Status-Ring, Live-Verkehr, Pfad auf der Karte und als Kaskade">
+  <img src="fastlane/metadata/android/de-DE/images/phoneScreenshots/6_connecting.png" width="24%" alt="Verbinden: Tors Fortschritt">
+  <img src="fastlane/metadata/android/de-DE/images/phoneScreenshots/2_countries.png" width="24%" alt="Exit-Länder wählen, auf der Karte und in der Liste mit Relay-Zahlen">
+  <img src="fastlane/metadata/android/de-DE/images/phoneScreenshots/7_log.png" width="24%" alt="Protokoll mit Teilen-Knopf">
+</p>
+<p align="center">
+  <img src="fastlane/metadata/android/de-DE/images/phoneScreenshots/4_bridges.png" width="24%" alt="Bridges: obfs4, Snowflake, meek oder eigene">
+  <img src="fastlane/metadata/android/de-DE/images/phoneScreenshots/8_wireguard.png" width="24%" alt="WireGuard vor Tor mit importierter Config">
+  <img src="fastlane/metadata/android/de-DE/images/phoneScreenshots/5_apps.png" width="24%" alt="Einzelne Apps von Tor ausnehmen">
+  <img src="fastlane/metadata/android/de-DE/images/phoneScreenshots/3_profiles.png" width="24%" alt="Profile, austauschbar mit der Desktop-Version">
 </p>
 
 ```
-Android:  Apps ➜ VPN-Schnittstelle ➜ hev-socks5-tunnel ➜ Tor (in der App) ➜ Entry ➜ Middle ➜ Exit
+Android:        Apps ➜ VPN-Schnittstelle ➜ hev-socks5-tunnel ➜ Tor (in der App) ➜ [Bridge] / Entry ➜ Middle ➜ Exit
+mit WireGuard:  Apps ➜ VPN-Schnittstelle ➜ hev-socks5-tunnel ➜ Tor ➜ wgsocks ➜ WireGuard-Server ➜ Entry ➜ Middle ➜ Exit
 ```
 
 ### Installieren
 
-Braucht Android 10 oder neuer auf 64-Bit-ARM (jedes aktuelle Handy). Kein Root und keine Google-Play-Dienste.
+Braucht Android 10 oder neuer. Kein Root und keine Google-Play-Dienste. Es gibt eine APK je Prozessor:
+`kaskade-android-arm64.apk` für jedes aktuelle Handy, `kaskade-android-armv7.apk` für ältere 32-Bit-Handys und
+`kaskade-android-x86_64.apk` für Chromebooks und Emulatoren.
 
 - **Mit [Obtainium](https://obtainium.imranr.dev/)** (empfohlen, bringt Updates):
   **[kaskade zu Obtainium hinzufügen](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22io.github.ynb_apt.kaskade%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fynb-apt%2Fkaskade%22%2C%22author%22%3A%22ynb-apt%22%2C%22name%22%3A%22kaskade%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Atrue%7D%22%7D)**
   öffnet Obtainium mit fertig eingerichtetem kaskade. Von Hand: `https://github.com/ynb-apt/kaskade` eintragen
   und *Include prereleases* einschalten, weil die App vorerst nur als Vorabversion erscheint.
-- **Direkt:** `kaskade-android-arm64.apk` und die zugehörige `.sha256` aus dem neuesten Release mit dem
+- **Direkt:** die APK für dein Handy und die zugehörige `.sha256` aus dem neuesten Release mit dem
   Vermerk *Pre-release* auf der [Release-Seite](https://github.com/ynb-apt/kaskade/releases) laden, Prüfsumme
   prüfen und die APK auf dem Handy öffnen (einmalig die Installation aus Browser oder Dateimanager erlauben).
 
@@ -227,10 +302,21 @@ E1:1F:6D:E0:7C:DA:1B:74:9B:D5:8B:EC:7D:BC:A8:D4:CB:14:E6:3E:3C:98:FF:47:62:F7:C6
   mit Name, IP-Adresse und Land jedes Relays.
 - **Länder pro Rolle:** auf der Karte antippen oder aus einer durchsuchbaren Liste mit Relay-Zahlen pro Rolle
   wählen. Vorlagen sperren die Five, Nine oder Fourteen Eyes. Unter 5 passenden Relays warnt die App.
-- **Neue Identität** in der App und in der Benachrichtigung, die auch *Trennen* anbietet.
+- **Neue Identität** in der App und in der Benachrichtigung, die auch *Trennen* anbietet; eine **Schnellkachel**
+  verbindet und trennt.
+- **Exit-Prüfung** über check.torproject.org nach dem Verbinden und nach jeder Änderung, mit Warnung, wenn der
+  Exit in keinem deiner Exit-Länder steht.
+- **Bridges**, wo Tor gesperrt ist: die eingebauten obfs4-, Snowflake- und meek-Bridges der Desktop-Version
+  oder eigene Zeilen, z. B. WebTunnel von [bridges.torproject.org](https://bridges.torproject.org).
+- **WireGuard vor Tor:** eine WireGuard-Config deines VPN-Anbieters (Proton VPN, Mullvad, …) importieren. Tor
+  verbindet sich dann darüber: Dein Netz sieht nur WireGuard, der Anbieter sieht Tor, aber nicht, was du tust.
+  Die Config bleibt in der App und landet nie in einer Sicherung.
+- **Apps:** einzelne Apps von Tor ausnehmen (z. B. Banking-Apps, die Tor sperren) oder nur gewählte durchschicken.
+- **Profile** im Format der `profiles.conf` der Desktop-Version: zum Rechner teilen oder von dort einfügen.
 - **Protokoll** dessen, was kaskade und Tor tun, mit Relay-Namen und Ländern, aber nie deiner IP-Adresse oder
   den besuchten Seiten, zum Teilen für Fehlerberichte. Ein Absturz steht dort beim nächsten Start.
-- Deutsch und Englisch, nach der Systemsprache (oder der App-Sprache in den Android-Einstellungen).
+- Deutsch und Englisch, nach der Systemsprache (oder der App-Sprache in den Android-Einstellungen). Die
+  Lizenzen aller enthaltenen Bibliotheken stehen in der App.
 
 ### So funktioniert es
 
@@ -240,13 +326,21 @@ E1:1F:6D:E0:7C:DA:1B:74:9B:D5:8B:EC:7D:BC:A8:D4:CB:14:E6:3E:3C:98:FF:47:62:F7:C6
   Tors SOCKS-Port. DNS bleibt im Tunnel: Namen löst das Exit-Relay auf, `.onion`-Adressen funktionieren.
 - IPv6 geht ebenfalls in den Tunnel. UDP außer DNS wird verworfen, weil Tor es nicht transportieren kann;
   die meisten Apps weichen auf TCP aus (QUIC → HTTPS), Sprach- und Videoanrufe über UDP gehen nicht.
+- Bridges laufen in der App über [IPtProxy](https://github.com/tladesignz/IPtProxy) (Lyrebird und Snowflake,
+  wie im Tor Browser).
+- Android lässt nur ein VPN gleichzeitig zu, deshalb läuft auch WireGuard in der App: `wgsocks`
+  (`android/wgsocks`, in Rust) ist WireGuard im Userspace ([boringtun](https://github.com/cloudflare/boringtun))
+  mit eigenem TCP/IP-Stack ([smoltcp](https://github.com/smoltcp-rs/smoltcp)) und einem SOCKS5-Proxy davor, den
+  Tor als `Socks5Proxy` nutzt. Ohne Handshake startet Tor gar nicht, verbindet sich also nie aus Versehen direkt,
+  und der Proxy verlangt ein zufälliges Passwort, damit andere Apps auf dem Handy den Tunnel nicht nutzen können.
 
 ### Grenzen
 
-Noch nicht in der App: WireGuard vor Tor, Bridges und einzelne Apps vom VPN ausnehmen; sie läuft nur auf
-64-Bit-ARM. Die App ist neu und viel weniger erprobt als [Orbot](https://orbot.app/) oder die Beta von
+Die App ist neu und viel weniger erprobt als [Orbot](https://orbot.app/) oder die Beta von
 [Tor VPN](https://support.torproject.org/tor-vpn/) des Tor Project, verlass dich also nicht darauf, wenn
-deine Sicherheit davon abhängt. Wie bei jedem VPN können Apps das Handy weiterhin auf anderen Wegen
+deine Sicherheit davon abhängt. WireGuard in der App ist neu in 1.4.0 und bisher gegen WireGuard unter Linux
+getestet, noch nicht auf einem Handy mit einem echten Anbieter; nur normales WireGuard (kein AmneziaWG, kein
+OpenVPN) und nicht zusammen mit Bridges. Wie bei jedem VPN können Apps das Handy weiterhin auf anderen Wegen
 erkennen (Konten, Geräte-IDs). Und feste Länder machen dich leichter von anderen Tor-Nutzern
 unterscheidbar, siehe die [Datenschutz-Hinweise](#datenschutz-hinweise-zur-länderwahl).
 
@@ -254,7 +348,7 @@ unterscheidbar, siehe die [Datenschutz-Hinweise](#datenschutz-hinweise-zur-länd
 
 ```bash
 kaskade          # nur Tor, kein root nötig
-sudo kaskade     # mit VPN (WireGuard und Netz-Namespaces brauchen root)
+sudo kaskade     # mit VPN (VPN und Netz-Namespaces brauchen root)
 ```
 
 Für das VPN **mit `sudo`** starten (nicht aus einer root-Shell): Nur dann läuft Tor trotzdem als dein User.
@@ -262,7 +356,7 @@ Ohne root ist der VPN-Bereich ausgegraut.
 
 | Option | Wirkung |
 |---|---|
-| `--configs <dir>` | WireGuard-Configs (Standard: `~/.config/kaskade`) |
+| `--configs <dir>` | VPN-Configs (Standard: `~/.config/kaskade`), siehe [VPN einrichten](#vpn-einrichten-optional) |
 | `--socks-port <port>` | Tor-SOCKS-Port (Standard: 9250) |
 | `--control-port <port>` | Tor-Control-Port (Standard: 9251) |
 | `--http-port <port>` | HTTP-Proxy (Standard: SOCKS-Port + 2, also 9252; abschaltbar unter Extras) |
@@ -272,6 +366,13 @@ Ohne root ist der VPN-Bereich ausgegraut.
 | `--allow-tor-without-vpn` | Configs sind da, Tor soll trotzdem ohne VPN laufen |
 | `-c`, `--connect` | gleich nach dem Start verbinden |
 | `--profile <name\|nr>` | mit einem gespeicherten Profil starten und verbinden, z. B. `--profile "Schweiz raus"` oder `--profile 1` |
+| `--entry`, `--middle`, `--exit <de,nl,…>` | mit diesen Ländern je Rolle starten statt mit der letzten Auswahl; Rollen ohne Angabe sind automatisch |
+| `--exclude <de,nl,…>` | diese Länder nie benutzen |
+| `--headless` | ohne Fenster laufen, z. B. als Dienst, siehe [Ohne Fenster](#ohne-fenster-headless) |
+| `--user <name>` | als root gestartet: Tor und deine Dateien gehören diesem User wie unter `sudo` (für den Dienst) |
+| `--setup-mullvad` | Mullvad einrichten und beenden, siehe [Mullvad](#mullvad) |
+| `--countries <de,ch,…>` | mit `--setup-mullvad`: nur diese Länder (Standard: alle) |
+| `--per-country <n>` | mit `--setup-mullvad`: Server je Land (Standard: 2, `0` = alle) |
 | `-V`, `--version` | Version anzeigen |
 
 Ein unbekanntes Profil bricht vor dem Start ab und listet die vorhandenen auf.
@@ -307,6 +408,7 @@ Die Taste `?` zeigt alles in der TUI.
 | `0` / `w` | Europa / Weltansicht |
 | `m` | Kartenstil Braille → HalfBlock → Dot |
 | `n` / `i` | neue Tor-Route / Exit und IP jetzt prüfen |
+| `h` | Verbindungen: Circuits, Ziele, Relay-Details, Routenverlauf |
 | `s` / `v` | nächster VPN-Server über alle Anbieter (inkl. „ohne VPN“) / VPN-Liste aufklappen |
 | `l` | Log ein-/ausklappen (Standard: 3 Zeilen) |
 | `q` | Beenden: trennt Tor und VPN |
@@ -321,6 +423,7 @@ Die Taste `?` zeigt alles in der TUI.
 | Doppelklick auf einen Rand | diese Grenze zurück auf Standard |
 | Klick auf `○ Getrennt` / `● Verbunden` | verbinden / trennen |
 | Klick auf ein Profil im Panel | Profil laden und verbinden |
+| Klick auf die Route | Verbindungen (wie `h`) |
 | Klick auf Buttons, Log-Titel, VPN-Titel | Aktion, Log oder VPN ein-/ausklappen |
 | in Dialogen: Klick auf Zeile, `✕`, daneben | wählen; löschen (zweimal) bzw. schließen; schließen |
 
@@ -358,6 +461,45 @@ wird beim Lesen ignoriert.
 
 Die Relay-Zahlen landen in `~/.cache/kaskade/relays.tsv`, damit die Karte beim nächsten Start sofort stimmt.
 
+### Ohne Fenster (headless)
+
+Für einen Server, einen Raspberry Pi oder als Dienst im Hintergrund: `kaskade --headless` verbindet sofort
+und schreibt sein Log auf die Standardausgabe. Dahinter steckt dieselbe Logik wie in der TUI
+(Auto-Neuverbinden, Routen-Timer, Exit-Prüfung, VPN-Wächter), nur ohne Fenster.
+
+```bash
+kaskade --headless --exit ch,at --exclude ru       # nur Tor
+sudo kaskade --headless --profile "Schweiz raus"   # mit VPN
+```
+
+Die Länder kommen aus `--profile`, aus `--entry`/`--middle`/`--exit`/`--exclude` oder aus der letzten
+Auswahl in der TUI, der VPN-Server aus dem Profil oder der letzten Auswahl. `SIGTERM` oder `Strg+C` trennt
+Tor und VPN sauber, `SIGUSR1` holt eine neue Route. Ein Start, der so nicht klappen kann (Tor fehlt,
+VPN-Configs ohne root, kein VPN-Server gewählt), endet sofort mit Status 2.
+
+Das Debian- und das AUR-Paket bringen zwei systemd-Units mit (für andere Installationen liegen sie in
+[`systemd/`](systemd)):
+
+```bash
+sudo systemctl enable --now kaskade@$USER   # mit VPN; Tor und deine Dateien bleiben deine
+systemctl --user enable --now kaskade       # nur Tor, ohne root
+journalctl -u kaskade@$USER -f              # das Log, mit Prioritäten
+sudo systemctl kill -s USR1 kaskade@$USER   # neue Route
+```
+
+Der User-Dienst läuft nur, solange du angemeldet bist, außer du rufst einmal `loginctl enable-linger $USER`
+auf. Für andere Optionen `ExecStart` mit `sudo systemctl edit kaskade@$USER` ändern; mit cargo installiert
+ist der Pfad `~/.cargo/bin/kaskade`.
+
+SOCKS- und HTTP-Port lauschen nur auf `127.0.0.1`. Von einem anderen Gerät aus tunnelst du sie über SSH,
+statt sie fürs Netz zu öffnen:
+
+```bash
+ssh -N -L 9250:127.0.0.1:9250 pi@raspberrypi   # auf dem anderen Gerät, dann SOCKS 127.0.0.1:9250
+```
+
+Ohne Fenster schreibt kaskade keine Routen ins Log: Sonst läge dein Guard dauerhaft im Journal.
+
 ## Funktionen
 
 - **Rollen pro Land:** Klick auf ein Land öffnet ein Menü direkt an der Klickstelle:
@@ -381,6 +523,10 @@ Die Relay-Zahlen landen in `~/.cache/kaskade/relays.tsv`, damit die Karte beim n
   und zählt pro Land Relays, Guards, Exits und die Bandbreite laut Konsens (`w Bandwidth=`). Der Land-Kasten
   zeigt, welchen Anteil der Exit-Kapazität ein Land hat, ein größerer Kasten die schnellsten Exit-Länder
   (anklickbar). Die Karte zeigt jedes Land, in dem es Relays gibt.
+- **Verbindungen (`h`):** welches Ziel über welchen Circuit läuft (beim Tor Browser auch die Website, die es
+  geöffnet hat), wie alt jeder Circuit ist und seine Relays im Detail: Land, IP, Flags, Anteil am
+  Bandbreiten-Gewicht des Netzes, Größe der Familie, Exit-Ports und Fingerprint. Ein zweiter Reiter zeigt die
+  Routen dieser Sitzung. Nichts davon landet auf der Festplatte.
 - **Profile:** Eine Kombination aus Entry-, Middle- und Exit-Ländern (plus VPN-Server, Bridges und
   Routen-Timer) unter einem Namen speichern. Die ersten neun stehen im Seitenpanel und laden mit `1`–`9`
   oder per Klick, inklusive Verbinden. Läuft Tor schon, wird live umgestellt ([Format](#was-kaskade-sich-merkt)).
@@ -413,6 +559,8 @@ Die Relay-Zahlen landen in `~/.cache/kaskade/relays.tsv`, damit die Karte beim n
   und warnt im Log, wenn sie alt oder veraltet ist.
 - **Helle Terminals und `NO_COLOR`:** Extras → Farben schaltet zwischen dunkel, hell und ohne Farben.
   Ohne eigene Wahl richtet sich kaskade nach [`NO_COLOR`](https://no-color.org).
+- **Ohne Fenster:** `--headless` für Server und den Raspberry Pi, mit systemd-Units
+  ([Details](#ohne-fenster-headless)).
 - **Manpage und Tab-Vervollständigung** für bash und zsh, auch für die Namen deiner Profile
   ([Installation](#manpage-und-tab-vervollständigung)).
 
@@ -495,7 +643,7 @@ sieht die IP des VPN-Servers statt deiner. Reihenfolge: **Du → VPN → Guard �
 
 Das VPN gilt **nur für Tor**:
 
-- kaskade legt das WireGuard-Interface `kas0` an und schiebt es in einen eigenen Netz-Namespace
+- kaskade legt das VPN-Interface `kas0` an und schiebt es in einen eigenen Netz-Namespace
   `kaskade`. Dort ist `kas0` neben `lo` das einzige Interface und die einzige Route.
 - Tor läuft in diesem Namespace. Ohne VPN hat er dort **gar keinen Weg ins Netz**: ein harter
   Kill Switch, ganz ohne Firewall-Regeln.
@@ -504,18 +652,29 @@ Das VPN gilt **nur für Tor**:
 - Am restlichen System ändert sich nichts: keine Routing-Regeln, kein DNS, keine Firewall. Browser,
   Updates & Co. gehen weiter direkt raus.
 
+kaskade unterscheidet drei Arten von Configs am Inhalt:
+
+| Art | Dateien | Braucht | Wofür |
+|---|---|---|---|
+| WireGuard | `*.conf` | `wireguard-tools` | der Normalfall: schnell und einfach (Mullvad, Proton, die meisten Anbieter) |
+| AmneziaWG | `*.conf` mit `Jc`, `S1`, `H1` … | AmneziaWG-Kernel-Modul, `amneziawg-tools` | Netze, die WireGuard erkennen und sperren |
+| OpenVPN | `*.ovpn` | `openvpn` | Anbieter ohne WireGuard-Configs |
+
 ```
 ~/.config/kaskade/
 ├── mullvad/
 │   ├── de-fra-wg-001.conf
 │   └── ch-zrh-wg-001.conf
-└── proton/
-    ├── NL-FREE-12.conf
-    └── laptop.conf          ← Name egal, das Land steht in der Config
+├── proton/
+│   ├── NL-FREE-12.conf
+│   └── laptop.conf          ← Name egal, das Land steht in der Config
+└── arbeit/
+    ├── se-sto.ovpn          ← OpenVPN
+    └── auth.txt             ← Zugangsdaten dazu: Benutzername und Passwort, je eine Zeile
 ```
 
-Jeder Unterordner ist ein Anbieter. Die Dateien enthalten deinen Private Key, deshalb
-`chmod 600 ~/.config/kaskade/*/*.conf`.
+Jeder Unterordner ist ein Anbieter. Die Dateien enthalten deinen Private Key oder deine Zugangsdaten,
+deshalb `chmod 600 ~/.config/kaskade/*/*`.
 
 ### Proton VPN (geht auch mit dem kostenlosen Konto)
 
@@ -540,8 +699,71 @@ Gerät, kann der Server die Verbindung ablehnen.
 
 ### Mullvad
 
-Account → WireGuard-Konfiguration → Linux → Server wählen, ZIP herunterladen und nach
+Am schnellsten geht es mit einem Befehl (ohne `sudo`):
+
+```bash
+kaskade --setup-mullvad
+```
+
+kaskade fragt nach deiner Kontonummer (unsichtbar beim Tippen), erzeugt einen WireGuard-Schlüssel, meldet
+ihn bei Mullvad an und schreibt je Server eine Config nach `~/.config/kaskade/mullvad/`: standardmäßig zwei
+pro Land, verteilt auf verschiedene Städte. `--countries de,ch,se` beschränkt die Länder, `--per-country 0`
+nimmt alle Server. Ein erneuter Aufruf frischt die Liste auf: kaskade behält den Schlüssel, Mullvad zählt
+also kein weiteres Gerät, und ersetzt nur Configs, die es selbst geschrieben hat. Die Kontonummer geht nur an
+`api.mullvad.net` (direkt, nicht über Tor) und wird nicht gespeichert.
+
+Von Hand: Account → WireGuard-Konfiguration → Linux → Server wählen, ZIP herunterladen und nach
 `~/.config/kaskade/mullvad/` entpacken. Die Dateinamen passen bereits.
+
+### Andere Anbieter
+
+Jeder Anbieter mit WireGuard-Configs für Linux funktioniert genauso: ein Ordner je Anbieter, eine `.conf`
+je Server, `chmod 600`. Steht beim `Endpoint` ein Hostname statt einer IP, den Ländercode an den Anfang des
+Dateinamens schreiben (z. B. `us-tx1.conf`), sonst erkennt kaskade das Land nicht. Wo es die Configs gibt
+(Stand Dezember 2026):
+
+- **IVPN:** Einen Generator gibt es nicht, den Schlüssel erzeugst du selbst.
+  `umask 077; wg genkey > ivpn.key; wg pubkey < ivpn.key` zeigt den öffentlichen Schlüssel. Den unter
+  Client Area → VPN Accounts → WireGuard → Key Management → Add New Key eintragen; IVPN zeigt dann deine
+  Adresse. Die Config schreibst du mit dieser Adresse und Schlüssel und Host eines Servers aus IVPNs Serverliste:
+  ```ini
+  [Interface]
+  PrivateKey = <Inhalt von ivpn.key>
+  Address = <deine Adresse von IVPN>
+  DNS = 172.16.0.1
+
+  [Peer]
+  PublicKey = <Schlüssel des Servers>
+  Endpoint = us-tx1.wg.ivpn.net:2049
+  AllowedIPs = 0.0.0.0/0, ::/0
+  ```
+- **AirVPN:** Client Area → Config Generator, WireGuard und Linux wählen. Jede aktive Verbindung zählt
+  zum Limit deines Tarifs.
+- **Windscribe:** My Account → Config Generator, WireGuard wählen.
+- **Nur OpenVPN-Configs?** Siehe den nächsten Abschnitt.
+
+### OpenVPN und AmneziaWG
+
+**OpenVPN** ist für Anbieter ohne WireGuard-Configs. Die `.ovpn`-Dateien kommen wie oben in einen
+Anbieter-Ordner. Will eine Config Zugangsdaten (`auth-user-pass`), Benutzername und Passwort daneben in
+`auth.txt` schreiben, je eine Zeile, und `chmod 600`. kaskade startet `openvpn` selbst:
+
+- mit einer bereinigten Kopie der Config: Befehle und Plugins (`up`, `down`, `plugin` …) fliegen raus, weil
+  sie als root liefen, ebenso alles, was kaskade selbst einrichtet (Gerät, Routen, DNS, Protokoll);
+- OpenVPN bleibt im normalen Netz, dort liegt seine Verbindung zum Server. Sein tun-Gerät `kas0` wandert in
+  den Namespace, sobald es existiert. Der Kill Switch ist also derselbe wie bei WireGuard;
+- kaskade wartet bis zu 30 s auf die Verbindung und prüft danach alle 15 s, ob noch Daten vom Server kommen.
+  OpenVPNs Protokoll liegt in `/run/kaskade/openvpn.log`.
+
+Es gehen nur Configs mit `dev tun`, nicht `tap`.
+
+**AmneziaWG** ist WireGuard mit Verschleierung für Netze, die WireGuard erkennen und sperren. kaskade
+erkennt solche Configs an `Jc`, `S1`, `H1` und Co. und nimmt `awg` statt `wg`. Nötig sind das
+AmneziaWG-Kernel-Modul (z. B. Paket `amneziawg` aus dem Amnezia-PPA, `amneziawg-dkms` unter Fedora) und
+`amneziawg-tools`. Die Userspace-Variante `amneziawg-go` wird nicht unterstützt.
+
+Beides ist neu in 1.4.0 und bisher nur mit Unit-Tests abgedeckt, nicht mit echten Servern ausprobiert.
+Berichte sind willkommen.
 
 ### Was kaskade prüft
 
@@ -605,9 +827,12 @@ Ein normaler Firefox über Tor ist leicht zu fingerprinten. Für Anonymität den
 ## Was als root läuft
 
 - Ohne `sudo` läuft nichts als root; VPN und „Programm über Tor“ sind dann aus.
-- Mit `sudo` läuft kaskade selbst als root, weil es das WireGuard-Interface, die Netz-Namespaces
+- Mit `sudo` läuft kaskade selbst als root, weil es das VPN-Interface, die Netz-Namespaces
   `kaskade`/`kaskade-app`, ein veth-Paar und nftables-Regeln für den Programm-Namespace anlegt.
   **Tor, der Tor Browser und mit `r` gestartete Programme laufen als dein User** (aus `SUDO_UID`).
+- Der Dienst `kaskade@<user>` lässt kaskade genauso als root laufen wie `sudo`; Tor läuft als der User hinter dem `@`.
+- Mit einer OpenVPN-Config läuft auch `openvpn` als root (wie wenn du es selbst startest), dazu ein kurzes
+  Skript von kaskade, das sein Gerät in den Namespace schiebt. Befehle aus der Config laufen nicht.
 - Außer den Namespaces selbst (über `ip netns`) schreibt kaskade nur nach `/run/kaskade`,
   `/etc/netns/kaskade*` und in dein `~/.config/kaskade` / `~/.cache/kaskade` (die dir gehören).
   Routing und DNS des Systems bleiben unverändert; die einzigen Firewall-Regeln sind kaskades eigene
@@ -625,13 +850,18 @@ Ein normaler Firefox über Tor ist leicht zu fingerprinten. Für Anonymität den
   brauchen den Datei-Socket unter `/tmp/.X11-unix` (Standard bei Xorg, unter Wayland/Xwayland meist auch).
   Eine Host-Firewall (ufw, firewalld), die `kasapp0` blockt, muss das Interface zulassen, wenn Tor ohne VPN läuft.
 - Die Länder kommen aus Tors eigener GeoIP-Datenbank. Die kann bei einzelnen Relays danebenliegen.
-- Wird das Terminal hart geschlossen, beendet sich Tor zwar, der Namespace mit dem VPN bleibt aber
-  bestehen (ohne Wirkung aufs System). Der nächste Start räumt ihn ab, oder sofort: `sudo ip netns del kaskade`.
-- Die Desktop-Version gibt es nur für Linux. Getestet ist sie gegen ein echtes Tor (Control-Port-Protokoll,
+- Das Terminal zu schließen trennt sauber. Wird kaskade hart beendet (`kill -9`, Absturz), beendet sich Tor
+  zwar, der Namespace mit dem VPN bleibt aber bestehen (ohne Wirkung aufs System). Der nächste Start räumt
+  ihn ab, oder sofort: `sudo ip netns del kaskade`.
+- Unter **macOS und Windows** läuft kaskade nur mit Tor. Beide werden auf GitHub Actions gebaut und mit den
+  Unit-Tests geprüft, samt Start bis zur Prüfung auf Tor, von Hand ausprobiert hat sie aber noch niemand.
+- Die volle Desktop-Version gibt es nur für Linux. Getestet ist sie gegen ein echtes Tor (Control-Port-Protokoll,
   Rollen, `ExcludeNodes`, HTTP-Proxy, Geschwindigkeitstest, Auto-Neuverbinden, Programm über Tor in einem
   User-Namespace, die eingebauten obfs4-, Snowflake- und meek-Bridges, die Versionsprüfung) und gegen einen
   lokalen WireGuard-Server; Benachrichtigungen auf einem KDE-Desktop. Noch nicht getestet: das Namespace-VPN
-  mit einem echten Proton-Server, WebTunnel-Bridges, Benachrichtigungen unter `sudo`. Berichte sind willkommen.
+  mit einem echten Proton-Server, OpenVPN und AmneziaWG mit echten Servern, die Mullvad-Einrichtung mit einem
+  echten Konto, WebTunnel-Bridges, Benachrichtigungen unter `sudo`, der Systemdienst `kaskade@` (der
+  Headless-Modus selbst ist getestet, ohne VPN). Berichte sind willkommen.
 - Die Android-App ist eine Vorschau, siehe ihre [Grenzen](#grenzen).
 
 ## Sicherheit
@@ -645,11 +875,15 @@ nicht in einem öffentlichen Issue. Details in [`SECURITY.md`](SECURITY.md).
 | Datei | Inhalt |
 |---|---|
 | `main.rs` | Argumente, root/sudo-Erkennung, gemerkte Auswahl und Profile laden, Relay-Cache, Event-Loop |
+| `headless.rs`, `signals.rs` | Betrieb ohne Fenster (Log nach stdout oder ins Journal), sauberes Ende bei Signalen (unter Windows Strg+C) |
+| `sys.rs` | Aufrufe nur für Unix (Besitzer und Rechte von Dateien, Tor als sudo-User starten), unter Windows ohne Wirkung |
 | `app.rs` | Zustand, Tastatur, Maus, Rollen-Popup inkl. Hit-Test, Dialoge (Profile, Speichern, Suche, Extras, Programm), ziehbare Ränder, Kartenausschnitt |
 | `ui.rs` | Rendering mit ratatui: Statuszeile, Karte, Seitenpanel, Dialoge (Overlays ohne Überlappung) |
 | `worker.rs` | Hintergrund-Thread: VPN/Tor schalten, Auto-Neuverbinden, Routen-Timer, Relay-Daten, Status, IP-Check, Speedtest, Programme über Tor |
 | `tor.rs` | Tor starten (direkt oder im VPN-Namespace), Control-Port-Client (Cookie-Auth, Streaming-Antworten, Circuits) |
-| `vpn.rs` | Configs finden und prüfen (Land, Tunnel), VPN-Namespace auf- und abbauen, Handshake |
+| `vpn.rs` | Configs finden und prüfen (WireGuard, AmneziaWG, OpenVPN; Land, Tunnel), VPN-Namespace auf- und abbauen, Handshake |
+| `mullvad.rs` | `--setup-mullvad`: Schlüssel anmelden und Configs über Mullvads API schreiben |
+| `insight.rs` | Ansicht „Verbindungen“: Circuits mit ihren Zielen, Relay-Details, Tors Zeitformat |
 | `fwd.rs` | Weiterleitung `127.0.0.1:9250/9251` → Tors Unix-Sockets im Namespace, HTTP-Proxy (CONNECT + `http://`) → SOCKS |
 | `appnet.rs` | „Programm über Tor“: Namespace `kaskade-app`, veth, nftables-Regeln, Start als User |
 | `selection.rs`, `relays.rs`, `store.rs` | Rollen-Auswahl, `SETCONF`/torrc-Zeilen und Warnungen; Streaming-Parser für `ns/all` und Cache; `profiles.conf` und `ui.toml` |
@@ -659,7 +893,10 @@ nicht in einem öffentlichen Issue. Details in [`SECURITY.md`](SECURITY.md).
 | `i18n.rs` | Sprache der Oberfläche: `t!("Deutsch", "English")` bzw. `tf!(…)` stehen im Code direkt nebeneinander |
 | `screenshots.rs` | nur für Tests: Beispiel-Zustände in beiden Sprachen als HTML für `tools/screenshots.sh` (Relay-Zahlen aus `tools/demo-relays.tsv`) |
 | `completions/`, `man/` | Vervollständigung für bash und zsh, Manpages auf Englisch und Deutsch (ein Test prüft, dass jede Option drinsteht) |
-| `tools/deb.sh`, `tools/aur.sh` | Debian-Paket aus einer fertigen Binärdatei; `PKGBUILD` und `.SRCINFO` für ein AUR-Paket `kaskade-tor-bin` |
+| `systemd/` | Units für den Betrieb ohne Fenster: Systemdienst mit VPN, User-Dienst nur mit Tor |
+| `tools/deb.sh`, `tools/rpm.sh` | Debian- und RPM-Paket aus einer fertigen Binärdatei |
+| `tools/apt-repo.sh` | signierte apt-Paketquelle für GitHub Pages (wie man den Signierschlüssel anlegt, steht im Skript) |
+| `tools/aur.sh` | `PKGBUILD` und `.SRCINFO` für ein AUR-Paket `kaskade-tor-bin` |
 | `tools/ne_to_bin.py` | erzeugt `assets/world.bin` aus den Natural-Earth-Shapefiles |
 
 Die Android-App liegt in `android/` (Kotlin, Jetpack Compose); hev-socks5-tunnel ist ein Git-Submodul, die
@@ -669,27 +906,36 @@ Ländertabelle erzeugt Gradle aus `countries.rs`, und die Karte ist dieselbe `as
 |---|---|
 | `KaskadeVpnService.kt` | das VPN: Tor (TorService aus tor-android) und Tunnel, Circuits, Verkehr, Benachrichtigung |
 | `TorConfig.kt`, `Selection.kt` | torrc und Tunnel-Konfiguration, Länderwahl, Vorlagen und Warnungen |
+| `Bridges.kt`, `Apps.kt` | Bridges (eingebaute Zeilen aus `bridges.rs`, Transporte über IPtProxy), App-Regeln |
+| `WireGuard.kt` | WireGuard-Configs prüfen, `wgsocks` starten und überwachen |
+| `ExitCheck.kt`, `Profiles.kt` | Exit-Prüfung über check.torproject.org, `profiles.conf` wie in der Desktop-Version |
+| `KaskadeTileService.kt` | Schnellkachel |
 | `Relays.kt`, `Countries.kt`, `WorldMap.kt` | Relay-Zahlen aus dem Konsens, Ländertabelle, Kartenlinien |
 | `Tunnel.kt` | JNI-Brücke zu hev-socks5-tunnel |
 | `Store.kt`, `EventLog.kt`, `VpnState.kt` | gespeicherte Auswahl und Relay-Cache, Protokoll und Absturzbericht, gemeinsamer Zustand |
-| `ui/` | Compose-Ansichten (Haupt-, Länder-, Protokollansicht), die Karte und das Farbschema der TUI |
+| `ui/` | Compose-Ansichten (Haupt-, Länder-, Extras-, Protokollansicht), die Karte und das Farbschema der TUI |
+| `android/wgsocks/` | WireGuard für Tor (Rust): boringtun, smoltcp und ein SOCKS5-Server, gebaut von Gradle mit cargo |
+| `tools/android-licenses.py` | sammelt die Lizenzen aller enthaltenen Bibliotheken in `assets/licenses.txt` |
 
 ```bash
-cargo test                          # 91 Unit- und Layout-Tests (140×45, 100×30, 80×24, beide Sprachen, alle Farbschemata)
+cargo test                          # 124 Unit- und Layout-Tests (140×45, 100×30, 80×24, beide Sprachen, alle Farbschemata)
 cargo test -- --ignored --nocapture # Live-Tests: echtes tor inkl. SETCONF Entry/Middle/Exit, eingebaute Bridges, eine Desktop-Meldung, README-Bilder
 cargo clippy --all-targets -- -W clippy::incompatible_msrv   # braucht: sudo apt install rust-clippy
 tools/screenshots.sh                # Bilder und GIFs für beide READMEs neu erzeugen (braucht Chrome/Chromium und ffmpeg)
 git submodule update --init --recursive && cd android
-./gradlew testDebugUnitTest lintDebug assembleDebug                  # Android-App: Unit-Tests, Lint und APK (JDK 17+, Android-SDK, NDK 28.2)
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android  # für wgsocks
+./gradlew testDebugUnitTest lintDebug assembleDebug                  # Android-App: Unit-Tests, Lint und APKs (JDK 17+, Android-SDK, NDK 28.2, rustup)
 ./gradlew testDebugUnitTest -Pscreenshots --tests '*ScreenshotTest*'  # Android-Bilder für beide READMEs, ohne Handy
+cd wgsocks && cargo test -- --include-ignored                       # wgsocks, Ende zu Ende gegen Kernel-WireGuard (braucht wg und unshare, kein Root)
 ```
 
 Die Layout-Tests legen Text-Snapshots unter `target/snapshots/` ab. Neue Texte in der Oberfläche brauchen
 beide Sprachen; ein Test rendert alle Ansichten auf Englisch und schlägt bei deutschen Wörtern an. GitHub Actions
 baut und testet jeden Push mit Rust 1.85 und dem aktuellen stabilen Rust, samt crates.io-Paket, einer
-Probe-Installation des Debian-Pakets und der Android-App (`.github/workflows/ci.yml`). Ein neuer Release auf
-GitHub baut die statischen Binärdateien, Debian-Pakete und die signierte APK und bescheinigt ihre Herkunft
-(`.github/workflows/release.yml`). Code-Kommentare sind deutsch; Issues und Pull Requests auf Deutsch oder
+Probe-Installation des Debian-Pakets, macOS, Windows, der Android-App und `wgsocks` gegen Kernel-WireGuard
+(`.github/workflows/ci.yml`). Ein neuer
+Release auf GitHub baut die statischen Linux-Binärdateien, Debian-Pakete, die Dateien für macOS und Windows und
+die signierte APK und bescheinigt ihre Herkunft (`.github/workflows/release.yml`). Code-Kommentare sind deutsch; Issues und Pull Requests auf Deutsch oder
 Englisch sind willkommen.
 
 ## Lizenz
@@ -697,9 +943,10 @@ Englisch sind willkommen.
 GPL-3.0-or-later, siehe [`LICENSE`](LICENSE). Die eingebauten Kartendaten sind Public Domain (siehe unten).
 
 Die Android-App enthält außerdem [Tor](https://www.torproject.org/) über tor-android (BSD-3-Clause),
-[hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel) (MIT, mit lwIP unter BSD-3-Clause) und die
-Schrift [Hack](https://sourcefoundry.org/hack/) (MIT und Bitstream Vera License); die Texte für Tunnel und
-Schrift liegen in der APK unter `assets/licenses/`.
+[hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel) (MIT, mit lwIP unter BSD-3-Clause),
+IPtProxy (MIT) mit Lyrebird und Snowflake (BSD), boringtun (BSD-3-Clause), smoltcp (0BSD) und weitere
+Rust-Crates sowie die Schrift [Hack](https://sourcefoundry.org/hack/) (MIT und Bitstream Vera License). Alle
+Lizenztexte stehen in der App unter *Lizenzen* (`android/app/src/main/assets/licenses.txt`).
 
 ## Kartendaten
 

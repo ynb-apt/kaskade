@@ -8,8 +8,8 @@
 # Architektur). Der Release-Workflow ruft das Skript mit den statischen musl-Binärdateien auf;
 # die laufen auf jedem Debian und Ubuntu, deshalb hängt das Paket nur von tor ab.
 #
-# Inhalt: /usr/bin/kaskade, Manpages (en, de), bash- und zsh-Vervollständigung, READMEs und
-# copyright. Gebaut mit xz, damit auch ältere dpkg (Debian 11) das Paket lesen können.
+# Inhalt: /usr/bin/kaskade, Manpages (en, de), bash- und zsh-Vervollständigung, systemd-Units
+# (nicht aktiviert), READMEs und copyright. Gebaut mit xz, damit auch ältere dpkg (Debian 11) das Paket lesen können.
 set -euo pipefail
 
 if [[ $# -lt 2 || $# -gt 3 ]]; then
@@ -35,6 +35,9 @@ mkdir -m 755 "$root"
 install -Dm755 "$bin" "$root/usr/bin/kaskade"
 install -Dm644 completions/kaskade.bash "$root/usr/share/bash-completion/completions/kaskade"
 install -Dm644 completions/_kaskade "$root/usr/share/zsh/vendor-completions/_kaskade"
+# Nur mitgeliefert, nicht aktiviert: systemctl enable macht das, wer es will.
+install -Dm644 systemd/kaskade@.service "$root/usr/lib/systemd/system/kaskade@.service"
+install -Dm644 systemd/kaskade.service "$root/usr/lib/systemd/user/kaskade.service"
 install -d "$root/usr/share/man/man1" "$root/usr/share/man/de/man1"
 gzip -9n < man/kaskade.1 > "$root/usr/share/man/man1/kaskade.1.gz"
 gzip -9n < man/de/kaskade.1 > "$root/usr/share/man/de/man1/kaskade.1.gz"
@@ -83,15 +86,16 @@ Architecture: $arch
 Maintainer: ynb-apt <238906946+ynb-apt@users.noreply.github.com>
 Installed-Size: $size
 Depends: tor
-Suggests: wireguard-tools, nftables, obfs4proxy | lyrebird, snowflake-client, webtunnel, torbrowser-launcher, libnotify-bin
+Suggests: wireguard-tools, openvpn, nftables, obfs4proxy | lyrebird, snowflake-client, webtunnel, torbrowser-launcher, libnotify-bin
 Section: net
 Priority: optional
 Homepage: https://github.com/ynb-apt/kaskade
 Description: Tor with hand-picked entry, middle and exit countries
  kaskade is a terminal UI that starts its own Tor instance and lets you pick
  the countries of the entry, middle and exit relays on a world map. Started
- with sudo it can put Tor behind a WireGuard VPN (Mullvad, Proton) with a kill
- switch and run any program in a network namespace that only reaches Tor.
+ with sudo it can put Tor behind a VPN (WireGuard, AmneziaWG or OpenVPN, e.g.
+ Mullvad or Proton) with a kill switch and run any program in a network
+ namespace that only reaches Tor.
  .
  Restricting relay countries makes you easier to single out: kaskade is not
  more anonymous than Tor Browser.

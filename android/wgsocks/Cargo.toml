@@ -1,0 +1,19 @@
+[package]
+name = "wgsocks"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "GPL-3.0-or-later"
+
+[dependencies]
+boringtun = { version = "0.7", default-features = false }
+smoltcp = { version = "0.12", default-features = false, features = ["std", "medium-ip", "proto-ipv4", "proto-ipv6", "socket-tcp"] }
+# Kommen ohnehin mit boringtun mit.
+base64 = "0.22"
+libc = "0.2"
+
+[profile.release]
+lto = true
+strip = true
+codegen-units = 1
+panic = "abort"

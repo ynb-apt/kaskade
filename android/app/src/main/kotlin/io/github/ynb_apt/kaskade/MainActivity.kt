@@ -1,11 +1,14 @@
 package io.github.ynb_apt.kaskade
 
 import android.Manifest
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -20,28 +23,56 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.core.graphics.drawable.toBitmap
+import io.github.ynb_apt.kaskade.ui.AppInfo
+import io.github.ynb_apt.kaskade.ui.AppsScreen
+import io.github.ynb_apt.kaskade.ui.BridgesScreen
 import io.github.ynb_apt.kaskade.ui.CountryScreen
+import io.github.ynb_apt.kaskade.ui.ExtrasActions
+import io.github.ynb_apt.kaskade.ui.ExtrasState
+import io.github.ynb_apt.kaskade.ui.LicensesScreen
 import io.github.ynb_apt.kaskade.ui.LogScreen
 import io.github.ynb_apt.kaskade.ui.KaskadeTheme
 import io.github.ynb_apt.kaskade.ui.MainActions
 import io.github.ynb_apt.kaskade.ui.MainScreen
+import io.github.ynb_apt.kaskade.ui.ProfilesScreen
 import io.github.ynb_apt.kaskade.ui.Tab
+import io.github.ynb_apt.kaskade.ui.WgInfo
+import io.github.ynb_apt.kaskade.ui.WireguardScreen
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
+import kotlin.concurrent.thread
 import org.torproject.jni.TorService
 
 class MainActivity : ComponentActivity() {
     private lateinit var store: Store
     private var selection by mutableStateOf(Selection())
+    private var bridgeMode by mutableStateOf(BridgeMode.Off)
+    private var customBridges by mutableStateOf("")
+    private var appRules by mutableStateOf(AppRules())
+    private var profiles by mutableStateOf(emptyList<Profile>())
+    private var wgOn by mutableStateOf(false)
+    private var wgInfo by mutableStateOf<WgInfo?>(null)
 
-    /** Auswahl geändert, aber Tor kennt sie noch nicht. */
+    /** Installierte Apps mit Startsymbol; null, solange sie noch laden. */
+    private var apps by mutableStateOf<List<AppInfo>?>(null)
+
+    /** Auswahl oder Bridges geändert, aber Tor kennt sie noch nicht. */
     private var dirty = false
+
+    /** App-Regeln geändert, aber die VPN-Schnittstelle kennt sie noch nicht. */
+    private var appsDirty = false
 
     private val vpnPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (it.resultCode == RESULT_OK) {
@@ -55,11 +86,21 @@ class MainActivity : ComponentActivity() {
         connect(askedNotifications = true)
     }
 
+    /** WireGuard-Config wählen; .conf-Dateien haben keinen einheitlichen MIME-Typ. */
+    private val wgPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(::importWireguard)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         store = Store(this)
         selection = store.selection
+        bridgeMode = store.bridgeMode
+        customBridges = store.customBridges
+        appRules = store.appRules
+        profiles = store.profiles
+        loadWireguard()
         if (VpnState.relays.value.isEmpty) store.loadRelays()?.let { VpnState.relays.value = it }
         EventLog.loadCrash(filesDir, getString(R.string.log_crash))
         val version = getString(
@@ -74,6 +115,7 @@ class MainActivity : ComponentActivity() {
                 val german = LocalConfiguration.current.locales[0].language == "de"
                 var tab by rememberSaveable { mutableStateOf<Tab?>(null) }
                 var showLog by rememberSaveable { mutableStateOf(false) }
+                var extra by rememberSaveable { mutableStateOf<Screen?>(null) }
                 val current = tab
                 // Der zuletzt offene Reiter, damit die Länderansicht beim Hinausgleiten stehen bleibt.
                 var lastTab by rememberSaveable { mutableStateOf(Tab.Exit) }
@@ -82,12 +124,18 @@ class MainActivity : ComponentActivity() {
                     tab = null
                     applyIfNeeded()
                 }
+                val closeExtra = {
+                    extra = null
+                    applyIfNeeded()
+                }
                 when {
                     showLog -> BackHandler { showLog = false }
+                    extra != null -> BackHandler(onBack = closeExtra)
                     current != null -> BackHandler(onBack = back)
                 }
                 val screen = when {
                     showLog -> Screen.Log
+                    extra != null -> extra!!
                     current == null -> Screen.Main
                     else -> Screen.Countries
                 }
@@ -121,7 +169,69 @@ class MainActivity : ComponentActivity() {
                                 openVpnSettings = { startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) },
                                 openLog = { showLog = true },
                             ),
+                            ExtrasState(profiles.size, bridgeMode, appRules, wgInfo?.name?.takeIf { wgOn }),
+                            ExtrasActions(
+                                openProfiles = { extra = Screen.Profiles },
+                                openBridges = { extra = Screen.Bridges },
+                                openApps = { extra = Screen.Apps },
+                                openLicenses = { extra = Screen.Licenses },
+                                openWireguard = { extra = Screen.Wireguard },
+                            ),
                         )
+                        Screen.Profiles -> ProfilesScreen(
+                            profiles,
+                            onLoad = {
+                                loadProfile(it)
+                                extra = null
+                            },
+                            onSave = ::saveProfile,
+                            onDelete = { p -> storeProfiles(profiles.filter { it.name != p.name }) },
+                            onExport = ::shareProfiles,
+                            onImport = ::importProfiles,
+                            onBack = closeExtra,
+                        )
+                        Screen.Bridges -> BridgesScreen(
+                            bridgeMode, customBridges,
+                            onMode = {
+                                bridgeMode = it
+                                store.bridgeMode = it
+                                if (it != BridgeMode.Off) wireguardOffForBridges()
+                                dirty = true
+                            },
+                            onCustom = {
+                                customBridges = it
+                                store.customBridges = it
+                                if (bridgeMode == BridgeMode.Custom) dirty = true
+                            },
+                            onBack = closeExtra,
+                        )
+                        Screen.Wireguard -> WireguardScreen(
+                            wgOn, wgInfo,
+                            onEnable = ::enableWireguard,
+                            onImport = { wgPicker.launch(arrayOf("*/*")) },
+                            onRemove = {
+                                store.removeWireguard()
+                                loadWireguard()
+                                dirty = true
+                            },
+                            onBack = closeExtra,
+                        )
+                        Screen.Licenses -> LicensesScreen(
+                            remember { assets.open("licenses.txt").bufferedReader().use { it.readLines() } },
+                            onBack = closeExtra,
+                        )
+                        Screen.Apps -> {
+                            LaunchedEffect(Unit) { if (apps == null) apps = withContext(Dispatchers.Default) { launcherApps() } }
+                            AppsScreen(
+                                appRules, apps,
+                                onRules = {
+                                    appRules = it
+                                    store.appRules = it
+                                    appsDirty = true
+                                },
+                                onBack = closeExtra,
+                            )
+                        }
                         Screen.Countries -> CountryScreen(
                             current ?: lastTab, selection, relays, german,
                             onTab = { tab = it },
@@ -138,7 +248,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private enum class Screen { Main, Countries, Log }
+    private enum class Screen { Main, Countries, Log, Profiles, Bridges, Wireguard, Apps, Licenses }
 
     override fun onStop() {
         super.onStop()
@@ -148,13 +258,155 @@ class MainActivity : ComponentActivity() {
 
     /** Neue Auswahl an das laufende Tor geben. Beim nächsten Verbinden gilt sie ohnehin. */
     private fun applyIfNeeded() {
+        val phase = VpnState.status.value.phase
+        val running = phase == Phase.Starting || phase == Phase.Connected
+        if (appsDirty) {
+            appsDirty = false
+            if (running) {
+                send(KaskadeVpnService.ACTION_APPLY_APPS)
+                Toast.makeText(this, R.string.apps_applied, Toast.LENGTH_SHORT).show()
+            }
+        }
         if (!dirty) return
         dirty = false
-        val phase = VpnState.status.value.phase
-        if (phase == Phase.Starting || phase == Phase.Connected) {
+        if (running) {
             send(KaskadeVpnService.ACTION_APPLY)
             Toast.makeText(this, R.string.applied, Toast.LENGTH_SHORT).show()
         }
+    }
+
+    /** Apps mit Startsymbol, ohne kaskade selbst, nach Namen sortiert. */
+    private fun launcherApps(): List<AppInfo> {
+        val pm = packageManager
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val size = (28 * resources.displayMetrics.density).toInt().coerceAtLeast(16)
+        return pm.queryIntentActivities(launcher, 0)
+            .map { it.activityInfo.applicationInfo }
+            .distinctBy { it.packageName }
+            .filter { it.packageName != packageName }
+            .map { info ->
+                val icon = runCatching { pm.getApplicationIcon(info).toBitmap(size, size).asImageBitmap() }.getOrNull()
+                AppInfo(info.packageName, pm.getApplicationLabel(info).toString(), icon)
+            }
+            .sortedBy { it.label.lowercase() }
+    }
+
+    private fun storeProfiles(list: List<Profile>) {
+        profiles = list
+        store.profiles = list
+    }
+
+    private fun saveProfile(name: String) {
+        val clean = Profiles.cleanName(name)
+        if (clean.isEmpty()) return
+        // Desktop-Einträge (VPN-Server, Routen-Timer) eines gleichnamigen Profils bleiben erhalten.
+        val old = profiles.firstOrNull { it.name.equals(clean, ignoreCase = true) }
+        storeProfiles(Profiles.merge(profiles, listOf(Profile(clean, selection, bridgeMode, old?.extra.orEmpty()))))
+        Toast.makeText(this, R.string.profile_saved, Toast.LENGTH_SHORT).show()
+    }
+
+    /** Profil laden: Länder und (falls angegeben) Bridges; dann übernehmen oder verbinden. */
+    private fun loadProfile(p: Profile) {
+        selection = p.selection
+        store.selection = p.selection
+        p.bridges?.let {
+            bridgeMode = it
+            store.bridgeMode = it
+            if (it != BridgeMode.Off) wireguardOffForBridges()
+        }
+        Toast.makeText(this, getString(R.string.profile_loaded, p.name), Toast.LENGTH_SHORT).show()
+        when (VpnState.status.value.phase) {
+            Phase.Off -> connect(askedNotifications = false)
+            Phase.Stopping -> Unit
+            else -> {
+                dirty = true
+                applyIfNeeded()
+            }
+        }
+    }
+
+    /** Stand der WireGuard-Config aus dem Speicher; eine kaputte Config gilt als keine. */
+    private fun loadWireguard() {
+        val text = store.wireguardText
+        val conf = text?.let { runCatching { WireGuard.parse(it) }.getOrNull() }
+        wgInfo = conf?.let { WgInfo(store.wireguardName ?: it.endpoint, it.endpoint, it.addresses) }
+        wgOn = store.wireguardOn && conf != null
+    }
+
+    private fun enableWireguard(on: Boolean) {
+        if (on == wgOn) return
+        wgOn = on
+        store.wireguardOn = on
+        if (on && bridgeMode != BridgeMode.Off) {
+            bridgeMode = BridgeMode.Off
+            store.bridgeMode = BridgeMode.Off
+            Toast.makeText(this, R.string.wg_bridges_off, Toast.LENGTH_LONG).show()
+        }
+        dirty = true
+    }
+
+    /** Bridges gewählt: WireGuard aus, beides zusammen geht nicht. */
+    private fun wireguardOffForBridges() {
+        if (!wgOn) return
+        wgOn = false
+        store.wireguardOn = false
+        Toast.makeText(this, R.string.wg_turned_off, Toast.LENGTH_LONG).show()
+    }
+
+    /**
+     * Config lesen und prüfen, privat speichern und einschalten. Gelesen wird im Hintergrund:
+     * Bei Cloud-Speichern lädt openInputStream() die Datei erst herunter.
+     */
+    private fun importWireguard(uri: Uri) {
+        thread(name = "wireguard-import") {
+            val bytes = runCatching { contentResolver.openInputStream(uri)?.use { WireGuard.readAtMost(it) } }.getOrNull()
+            val fileName = runCatching {
+                contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) c.getString(0) else null
+                }
+            }.getOrNull()
+            runOnUiThread { finishWireguardImport(bytes, fileName) }
+        }
+    }
+
+    private fun finishWireguardImport(bytes: ByteArray?, fileName: String?) {
+        if (bytes == null) {
+            Toast.makeText(this, R.string.wg_read_error, Toast.LENGTH_LONG).show()
+            return
+        }
+        val text = bytes.toString(Charsets.UTF_8)
+        val conf = try {
+            WireGuard.parse(text)
+        } catch (e: WgConfException) {
+            Toast.makeText(this, e.describe(this), Toast.LENGTH_LONG).show()
+            return
+        }
+        store.saveWireguard(text, WireGuard.displayName(fileName, conf))
+        loadWireguard()
+        Toast.makeText(this, R.string.wg_imported, Toast.LENGTH_SHORT).show()
+        // Eine neue Config gilt beim Verlassen des Bildschirms, auch wenn WireGuard schon an war.
+        if (wgOn) dirty = true else enableWireguard(true)
+    }
+
+    private fun shareProfiles() {
+        val send = Intent(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_SUBJECT, "profiles.conf")
+            .putExtra(Intent.EXTRA_TEXT, Profiles.format(profiles))
+        startActivity(Intent.createChooser(send, getString(R.string.share)))
+    }
+
+    /** Profile aus der Zwischenablage übernehmen (Text im Format von profiles.conf). */
+    private fun importProfiles() {
+        val clip = getSystemService(ClipboardManager::class.java)?.primaryClip
+        val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
+        val found = Profiles.parse(text)
+        if (found.isEmpty()) {
+            Toast.makeText(this, R.string.profiles_import_none, Toast.LENGTH_LONG).show()
+            return
+        }
+        storeProfiles(Profiles.merge(profiles, found))
+        Toast.makeText(this, resources.getQuantityString(R.plurals.profiles_imported, found.size, found.size), Toast.LENGTH_SHORT).show()
     }
 
     private fun shareLog() {
@@ -183,6 +435,7 @@ class MainActivity : ComponentActivity() {
 
     private fun startVpn() {
         dirty = false
+        appsDirty = false
         VpnState.status.update { it.copy(error = null) }
         startForegroundService(KaskadeVpnService.intent(this, KaskadeVpnService.ACTION_CONNECT))
     }

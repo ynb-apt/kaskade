@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 use std::sync::mpsc::Sender;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
@@ -11,6 +11,7 @@ use ratatui::symbols::Marker;
 use crate::bridges::BridgeMode;
 use crate::countries::{self, FALLBACK_RELAY_COUNTRIES};
 use crate::i18n::{self, decimal};
+use crate::insight::Insight;
 use crate::relays::{self, Counts, RelayStats};
 use crate::notify::{Kind, Notifier};
 use crate::selection::{Role, Selection, PRESETS};
@@ -102,6 +103,10 @@ pub enum Action {
     TorBrowser,
     OpenLaunchApp,
     SpeedTest,
+    /// Dialog „Verbindungen“: Circuits, Ziele, Relays, Verlauf.
+    OpenCircuits,
+    /// Reiter im Dialog „Verbindungen“: false = jetzt, true = Verlauf.
+    CircuitsTab(bool),
 }
 
 /// Zeilen im Extras-Dialog.
@@ -255,7 +260,23 @@ pub enum Dialog {
     Extras { cursor: usize },
     /// Befehl für „Programm über Tor starten“.
     LaunchApp { cmd: String },
+    /// Verbindungen: `history` = Reiter Verlauf, `cursor` = gewählter Circuit bzw. Route.
+    Circuits { history: bool, cursor: usize },
 }
+
+/// Eine Route aus dem Verlauf: so sah der neueste Circuit von `since` bis `until` aus.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RouteEntry {
+    pub hops: Vec<Hop>,
+    pub since: Instant,
+    /// None: die aktuelle Route.
+    pub until: Option<Instant>,
+}
+
+/// So viele Routen merkt sich der Verlauf (nur im Speicher).
+pub const ROUTE_LOG_MAX: usize = 50;
+/// So oft fragt der offene Dialog „Verbindungen“ Tor nach dem Stand.
+const INSIGHT_EVERY: Duration = Duration::from_secs(2);
 
 /// Datenmenge laut Tor (seit dem Tor-Start) und geglättete Rate.
 #[derive(Clone, Copy, Debug, Default)]
@@ -472,6 +493,11 @@ pub struct App {
     pub vpn_live: Option<VpnConfig>,
     pub tor_live: Option<u8>,
     pub circuit: Vec<Hop>,
+    /// Routenverlauf dieser Sitzung, älteste zuerst.
+    pub routes: Vec<RouteEntry>,
+    /// Letzter Stand für den Dialog „Verbindungen“.
+    pub insight: Option<Insight>,
+    insight_asked: Option<Instant>,
     pub ip_net: Option<(String, bool)>,
     pub exit_check: Option<ExitCheck>,
     pub exit_checking: bool,
@@ -540,6 +566,9 @@ impl App {
             vpn_live: None,
             tor_live: None,
             circuit: vec![],
+            routes: vec![],
+            insight: None,
+            insight_asked: None,
             ip_net: None,
             exit_check: None,
             exit_checking: false,
@@ -807,10 +836,18 @@ impl App {
 
     /// Lädt ein Profil und verbindet damit (läuft Tor schon, wird es live umgestellt).
     pub fn apply_profile(&mut self, i: usize) {
+        if self.load_profile(i) {
+            self.act(Action::Connect);
+        }
+    }
+
+    /// Übernimmt ein Profil (Länder, VPN, Bridges, Routen-Timer), ohne zu verbinden.
+    /// false: Dieses Profil gibt es nicht.
+    pub fn load_profile(&mut self, i: usize) -> bool {
         let Some(p) = self.profiles.get(i).cloned() else {
             let n = i + 1;
             self.log(Level::Info, tf!("Kein Profil {n} – mit p anlegen.", "No profile {n} – create one with p."));
-            return;
+            return false;
         };
         self.direct_ok |= p.vpn == VpnChoice::Off;
         if !self.apply_vpn_choice(&p.vpn) {
@@ -837,7 +874,7 @@ impl App {
             self.exit_check = None;
             self.exit_checking = true;
         }
-        self.act(Action::Connect);
+        true
     }
 
     /// Speichert die aktuelle Auswahl unter diesem Namen (gleicher Name: überschreiben).
@@ -967,6 +1004,7 @@ impl App {
                 self.dialog = None;
                 self.launch_app(&cmd);
             }
+            Some(Dialog::Circuits { history, .. }) => self.dialog = Some(Dialog::Circuits { history, cursor: i }),
             None => {}
         }
     }
@@ -1045,6 +1083,15 @@ impl App {
                             "Gegen Tor-Sperren und damit dein Netz Tor nicht erkennt.",
                             "Against Tor blocking, and so your network does not see Tor."
                         ),
+                        // Ohne Linux gibt es kein apt: Die Programme kommen mit Tor Expert Bundle oder Tor Browser.
+                        BridgeMode::Obfs4 if !cfg!(target_os = "linux") => t!(
+                            "Braucht lyrebird (im Tor Expert Bundle und im Tor Browser).",
+                            "Needs lyrebird (in the Tor Expert Bundle and in Tor Browser)."
+                        ),
+                        BridgeMode::Snowflake if !cfg!(target_os = "linux") => t!(
+                            "Braucht snowflake-client (im Tor Expert Bundle und im Tor Browser).",
+                            "Needs snowflake-client (in the Tor Expert Bundle and in Tor Browser)."
+                        ),
                         BridgeMode::Obfs4 => t!(
                             "Braucht obfs4proxy (sudo apt install obfs4proxy).",
                             "Needs obfs4proxy (sudo apt install obfs4proxy)."
@@ -1083,10 +1130,7 @@ impl App {
                             "Desktop-Meldung bei Abbruch, VPN-Ausfall, falschem Exit und wenn die Verbindung wieder steht.",
                             "Desktop message on drops, VPN failure, a wrong exit and when the connection is back."
                         ),
-                        None => t!(
-                            "Weder notify-send noch gdbus gefunden: sudo apt install libnotify-bin",
-                            "Neither notify-send nor gdbus found: sudo apt install libnotify-bin"
-                        ),
+                        None => crate::notify::missing_hint(),
                     },
                 ),
                 Extra::Rotate => {
@@ -1199,10 +1243,7 @@ impl App {
                 } else if self.notifier.tool.is_none() {
                     self.log(
                         Level::Warn,
-                        t!(
-                            "Benachrichtigungen an, aber weder notify-send noch gdbus gefunden: sudo apt install libnotify-bin",
-                            "Notifications on, but neither notify-send nor gdbus found: sudo apt install libnotify-bin"
-                        ),
+                        tf!("Benachrichtigungen an, aber: {}", "Notifications on, but: {}", crate::notify::missing_hint()),
                     );
                 } else {
                     // Probemeldung, damit man sieht, dass es klappt.
@@ -1343,6 +1384,59 @@ impl App {
                 }
                 self.dialog = Some(Dialog::Profiles { cursor, confirm: confirm_next });
             }
+            Dialog::Circuits { mut history, mut cursor } => {
+                let n = self.circuits_rows(history);
+                match k.code {
+                    KeyCode::Esc | KeyCode::Char('h') | KeyCode::Char('q') => return self.dialog = None,
+                    KeyCode::Tab | KeyCode::BackTab | KeyCode::Left | KeyCode::Right => {
+                        history = !history;
+                        cursor = 0;
+                    }
+                    KeyCode::Up | KeyCode::Char('k') => cursor = cursor.saturating_sub(1),
+                    KeyCode::Down | KeyCode::Char('j') => cursor = (cursor + 1).min(n.saturating_sub(1)),
+                    KeyCode::Home => cursor = 0,
+                    KeyCode::End => cursor = n.saturating_sub(1),
+                    KeyCode::Char('n') => self.act(Action::NewRoute),
+                    _ => {}
+                }
+                self.dialog = Some(Dialog::Circuits { history, cursor });
+            }
+        }
+    }
+
+    /// Zeilen im Dialog „Verbindungen“: Circuits bzw. Routen im Verlauf.
+    pub fn circuits_rows(&self, history: bool) -> usize {
+        if history {
+            self.routes.len()
+        } else {
+            self.insight.as_ref().map_or(0, |d| d.circuits.len())
+        }
+    }
+
+    /// Einmal pro Durchlauf der Hauptschleife: offene Ansichten mit frischen Daten versorgen.
+    pub fn tick(&mut self) {
+        let open = matches!(self.dialog, Some(Dialog::Circuits { .. }));
+        if open && self.tor_live.is_some() && self.insight_asked.is_none_or(|t| t.elapsed() >= INSIGHT_EVERY) {
+            self.insight_asked = Some(Instant::now());
+            let _ = self.tx.send(Cmd::Insight);
+        }
+    }
+
+    /// Neue Route im Verlauf vermerken, wenn sich der neueste Circuit geändert hat.
+    fn note_route(&mut self, hops: &[Hop]) {
+        let same = |a: &[Hop]| a.len() == hops.len() && a.iter().zip(hops).all(|(x, y)| x.nick == y.nick && x.ip == y.ip);
+        let now = Instant::now();
+        if let Some(last) = self.routes.last_mut().filter(|r| r.until.is_none()) {
+            if same(&last.hops) {
+                return;
+            }
+            last.until = Some(now);
+        }
+        if hops.len() >= 3 {
+            self.routes.push(RouteEntry { hops: hops.to_vec(), since: now, until: None });
+            if self.routes.len() > ROUTE_LOG_MAX {
+                self.routes.remove(0);
+            }
         }
     }
 
@@ -1365,9 +1459,18 @@ impl App {
                             }
                             *cursor = i;
                         }
-                        Some(Dialog::Search { cursor, .. }) | Some(Dialog::Extras { cursor }) => *cursor = i,
+                        Some(Dialog::Search { cursor, .. }) | Some(Dialog::Extras { cursor }) | Some(Dialog::Circuits { cursor, .. }) => {
+                            *cursor = i
+                        }
                         _ => {}
                     }
+                }
+            }
+            MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
+                if let Some(Dialog::Circuits { history, cursor }) = self.dialog.clone() {
+                    let n = self.circuits_rows(history);
+                    let cursor = if m.kind == MouseEventKind::ScrollDown { (cursor + 1).min(n.saturating_sub(1)) } else { cursor.saturating_sub(1) };
+                    self.dialog = Some(Dialog::Circuits { history, cursor });
                 }
             }
             _ => {}
@@ -1533,7 +1636,7 @@ impl App {
     }
 
     /// Übernimmt eine Auswahl (mit Hinweis bei festen Entry-Ländern) und merkt sie sich.
-    fn take_sel(&mut self, sel: Selection) {
+    pub fn take_sel(&mut self, sel: Selection) {
         if !sel.entry.is_empty() && !self.entry_warned {
             self.entry_warned = true;
             self.log(
@@ -1715,13 +1818,18 @@ impl App {
                     self.connected_at = None;
                     self.traffic = None;
                     self.speed = None;
+                    self.insight = None;
                 } else if t == Some(100) && self.connected_at.is_none() {
                     self.connected_at = Some(Instant::now());
                 }
                 self.tor_live = t;
             }
             Event::Traffic(read, written) => self.traffic.get_or_insert_with(Traffic::default).update(read, written),
-            Event::Circuit(c) => self.circuit = c,
+            Event::Circuit(c) => {
+                self.note_route(&c);
+                self.circuit = c;
+            }
+            Event::Insight(d) => self.insight = d,
             Event::Relays(s) => self.stats = Some(s),
             Event::Ip { text, ok } => {
                 let lvl = if ok { Level::Ok } else { Level::Warn };
@@ -1863,11 +1971,29 @@ impl App {
             }
             Action::OpenLaunchApp => {
                 self.popup = None;
+                if !cfg!(target_os = "linux") {
+                    self.log(
+                        Level::Warn,
+                        t!("„Programm über Tor“ braucht Netz-Namespaces und geht nur unter Linux.", "“Run a program over Tor” needs network namespaces and is Linux only."),
+                    );
+                    return;
+                }
                 if !self.is_root {
                     self.log(Level::Warn, need_sudo_for_apps());
                     return;
                 }
                 self.dialog = Some(Dialog::LaunchApp { cmd: self.settings.app_cmd.clone() });
+            }
+            Action::OpenCircuits => {
+                self.popup = None;
+                self.insight_asked = None;
+                self.dialog = Some(Dialog::Circuits { history: false, cursor: 0 });
+            }
+            Action::CircuitsTab(history) => {
+                if let Some(Dialog::Circuits { history: was, cursor }) = self.dialog.clone() {
+                    let cursor = if was == history { cursor } else { 0 };
+                    self.dialog = Some(Dialog::Circuits { history, cursor });
+                }
             }
             Action::SpeedTest => {
                 if self.tor_live != Some(100) {
@@ -1957,6 +2083,7 @@ impl App {
             KeyCode::Char('b') => self.act(Action::TorBrowser),
             KeyCode::Char('r') => self.act(Action::OpenLaunchApp),
             KeyCode::Char('t') => self.act(Action::SpeedTest),
+            KeyCode::Char('h') => self.act(Action::OpenCircuits),
             _ => {}
         }
     }
@@ -2153,6 +2280,65 @@ mod tests {
     }
 
     #[test]
+    fn route_history() {
+        let (mut a, _rx) = app();
+        let hop = |n: &str| Hop { nick: n.into(), country: Some("de".into()), ip: Some(format!("10.0.0.{}", n.len())) };
+        let route = |exit: &str| vec![hop("g"), hop("mm"), hop(exit)];
+        a.on_event(Event::Circuit(route("exit1")));
+        a.on_event(Event::Circuit(route("exit1")));
+        assert_eq!(a.routes.len(), 1, "gleiche Route zählt nur einmal");
+        assert!(a.routes[0].until.is_none());
+        a.on_event(Event::Circuit(route("exit22")));
+        assert_eq!(a.routes.len(), 2);
+        assert!(a.routes[0].until.is_some() && a.routes[1].until.is_none());
+        // Tor weg: die letzte Route endet, eine leere kommt nicht dazu.
+        a.on_event(Event::Circuit(vec![]));
+        a.on_event(Event::Circuit(vec![]));
+        assert_eq!(a.routes.len(), 2);
+        assert!(a.routes[1].until.is_some());
+        // Wieder dieselbe Route wie zuletzt: neuer Eintrag, die alte ist ja beendet.
+        a.on_event(Event::Circuit(route("exit22")));
+        assert_eq!(a.routes.len(), 3);
+        for i in 0..ROUTE_LOG_MAX + 5 {
+            a.on_event(Event::Circuit(route(&"x".repeat(i + 1))));
+        }
+        assert_eq!(a.routes.len(), ROUTE_LOG_MAX);
+        assert_eq!(a.routes.iter().filter(|r| r.until.is_none()).count(), 1);
+    }
+
+    #[test]
+    fn connections_dialog_keys_and_polling() {
+        let (mut a, rx) = app();
+        a.tor_live = Some(100);
+        a.tick();
+        assert!(rx.try_recv().is_err(), "ohne Dialog keine Abfrage");
+        a.on_key(key(KeyCode::Char('h')));
+        assert_eq!(a.dialog, Some(Dialog::Circuits { history: false, cursor: 0 }));
+        a.tick();
+        a.tick();
+        let asked = rx.try_iter().filter(|c| matches!(c, Cmd::Insight)).count();
+        assert_eq!(asked, 1, "höchstens alle 2 s");
+        a.on_event(Event::Insight(Some(crate::ui::tests::insight_demo())));
+        a.on_key(key(KeyCode::Down));
+        a.on_key(key(KeyCode::Down));
+        assert_eq!(a.dialog, Some(Dialog::Circuits { history: false, cursor: 1 }), "nicht über das Ende hinaus");
+        let me = |k| MouseEvent { kind: k, column: 0, row: 0, modifiers: KeyModifiers::NONE };
+        a.on_mouse(me(MouseEventKind::ScrollUp));
+        assert_eq!(a.dialog, Some(Dialog::Circuits { history: false, cursor: 0 }));
+        a.on_key(key(KeyCode::Tab));
+        assert_eq!(a.dialog, Some(Dialog::Circuits { history: true, cursor: 0 }));
+        a.act(Action::CircuitsTab(false));
+        assert_eq!(a.dialog, Some(Dialog::Circuits { history: false, cursor: 0 }));
+        a.on_key(key(KeyCode::Char('n')));
+        assert!(rx.try_iter().any(|c| matches!(c, Cmd::NewIdentity)), "n: neue Route auch im Dialog");
+        a.on_key(key(KeyCode::Esc));
+        assert_eq!(a.dialog, None);
+        // Tor weg: alte Daten verschwinden.
+        a.on_event(Event::Tor(None));
+        assert!(a.insight.is_none());
+    }
+
+    #[test]
     fn popup_geometry() {
         let f = Rect::new(0, 0, 100, 30);
         // Mitte: rechts unterhalb des Klicks
@@ -2341,13 +2527,14 @@ mod tests {
         let row = a.extra_rows().into_iter().find(|r| r.item == Extra::Notify).unwrap();
         assert!(row.on && row.value == "an" && row.note.contains("VPN-Ausfall"), "{row:?}");
 
-        // Ohne notify-send und gdbus: Hinweis zum Installieren.
+        // Ohne notify-send und gdbus: Hinweis zum Installieren (unter Linux; sonst: gibt es nicht).
         a.notifier.tool = None;
+        let hint = if cfg!(target_os = "linux") { "libnotify-bin" } else { "nur unter Linux" };
         let row = a.extra_rows().into_iter().find(|r| r.item == Extra::Notify).unwrap();
-        assert!(row.note.contains("libnotify-bin"), "{row:?}");
+        assert!(row.note.contains(hint), "{row:?}");
         a.extra(Extra::Notify, true);
         a.extra(Extra::Notify, true);
-        assert!(a.logs.last().unwrap().1.contains("libnotify-bin"));
+        assert!(a.logs.last().unwrap().1.contains(hint));
     }
 
     #[test]
@@ -2515,7 +2702,7 @@ mod tests {
     #[test]
     fn selection_and_vpn_are_remembered() {
         let (tx, _rx) = mpsc::channel();
-        let cfg = |p: &str, n: &str| VpnConfig { provider: p.into(), name: n.into(), country: None, path: format!("{p}/{n}").into() };
+        let cfg = |p: &str, n: &str| VpnConfig { provider: p.into(), name: n.into(), country: None, path: format!("{p}/{n}").into(), kind: crate::vpn::VpnKind::WireGuard };
         let mut a = App::new(tx, vec!["mullvad".into(), "proton".into()], vec![cfg("mullvad", "de-1"), cfg("proton", "NL-FREE-12")]);
         a.is_root = true;
         let dir = temp_dir("state");
@@ -2666,19 +2853,23 @@ mod tests {
         assert!(a.warnings().iter().any(|w| w.contains("Bridges aktiv")));
 
         // Programm über Tor: ohne sudo gar nicht erst der Dialog; mit sudo merkt er sich den Befehl.
+        // Ohne Linux (keine Namespaces) gibt es das gar nicht.
         a.dialog = None;
         a.on_key(key(KeyCode::Char('r')));
-        assert!(a.dialog.is_none() && a.logs.last().unwrap().1.contains("sudo"));
-        a.is_root = true;
-        a.on_key(key(KeyCode::Char('r')));
-        assert_eq!(a.dialog, Some(Dialog::LaunchApp { cmd: String::new() }));
-        typed(&mut a, "firefox -P tor");
-        a.on_key(key(KeyCode::Enter));
-        assert!(a.dialog.is_none());
-        assert_eq!(a.settings.app_cmd, "firefox -P tor");
-        assert!(matches!(rx.try_recv(), Ok(Cmd::LaunchApp(c)) if c == "firefox -P tor"));
-        a.on_key(key(KeyCode::Char('r')));
-        assert_eq!(a.dialog, Some(Dialog::LaunchApp { cmd: "firefox -P tor".into() }), "letzter Befehl vorausgefüllt");
+        let why = if cfg!(target_os = "linux") { "sudo" } else { "Linux" };
+        assert!(a.dialog.is_none() && a.logs.last().unwrap().1.contains(why));
+        if cfg!(target_os = "linux") {
+            a.is_root = true;
+            a.on_key(key(KeyCode::Char('r')));
+            assert_eq!(a.dialog, Some(Dialog::LaunchApp { cmd: String::new() }));
+            typed(&mut a, "firefox -P tor");
+            a.on_key(key(KeyCode::Enter));
+            assert!(a.dialog.is_none());
+            assert_eq!(a.settings.app_cmd, "firefox -P tor");
+            assert!(matches!(rx.try_recv(), Ok(Cmd::LaunchApp(c)) if c == "firefox -P tor"));
+            a.on_key(key(KeyCode::Char('r')));
+            assert_eq!(a.dialog, Some(Dialog::LaunchApp { cmd: "firefox -P tor".into() }), "letzter Befehl vorausgefüllt");
+        }
 
         // Speedtest nur verbunden; Ergebnis landet in Log und Route.
         a.dialog = None;

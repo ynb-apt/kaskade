@@ -1,7 +1,8 @@
 name: Release
 
 # Ein veröffentlichter GitHub-Release bekommt statische Binärdateien (musl) für x86_64 und aarch64,
-# als Archiv und als Debian-Paket, dazu die Android-App (APK), jeweils mit Prüfsumme und einer
+# als Archiv, Debian- und RPM-Paket, eine für macOS (Apple-Chip und Intel in einer Datei) und eine für
+# Windows (nur Tor), dazu die Android-App (APK), jeweils mit Prüfsumme und einer
 # Build-Attestierung von GitHub (prüfen mit: gh attestation verify <datei> --repo ynb-apt/kaskade).
 # Von Hand gestartet (workflow_dispatch) wird nur gebaut, die Dateien liegen dann als Artefakte am Lauf.
 on:
@@ -61,7 +62,7 @@ jobs:
           dir="kaskade-$version-${{ matrix.arch }}-linux"
           mkdir "$dir"
           cp "$bin" README.md README.de.md LICENSE "$dir/"
-          cp -r completions man "$dir/"
+          cp -r completions man systemd "$dir/"
           tar czf "$ASSET.tar.gz" "$dir"
           sha256sum "$ASSET.tar.gz" > "$ASSET.tar.gz.sha256"
           cat "$ASSET.tar.gz.sha256"
@@ -78,31 +79,177 @@ jobs:
           kaskade --version
           bash -c 'source /usr/share/bash-completion/completions/kaskade && complete -p kaskade'
           sudo apt-get remove -y -q kaskade
+      - name: RPM-Paket bauen
+        run: |
+          sudo apt-get install -y -q rpm
+          tools/rpm.sh "target/$TARGET/release/kaskade" "${{ matrix.arch }}" "$ASSET.rpm"
+          rpm -qip "$ASSET.rpm"
+          sha256sum "$ASSET.rpm" > "$ASSET.rpm.sha256"
+          cat "$ASSET.rpm.sha256"
+      - name: RPM-Paket in Fedora installieren und wieder entfernen
+        run: |
+          docker run --rm -v "$PWD/$ASSET.rpm:/tmp/kaskade.rpm:ro" fedora:latest sh -euc \
+            'dnf install -y -q /tmp/kaskade.rpm && kaskade --version && dnf remove -y -q kaskade'
       - name: Build-Attestierung
         uses: actions/attest@v4
         with:
           subject-path: |
             ${{ env.ASSET }}.tar.gz
             ${{ env.ASSET }}.deb
+            ${{ env.ASSET }}.rpm
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ env.ASSET }}
           path: |
             ${{ env.ASSET }}.tar.gz*
             ${{ env.ASSET }}.deb*
+            ${{ env.ASSET }}.rpm*
       - name: An den Release hängen
         if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release upload "${{ github.event.release.tag_name }}" --clobber \
-            "$ASSET.tar.gz" "$ASSET.tar.gz.sha256" "$ASSET.deb" "$ASSET.deb.sha256"
+            "$ASSET.tar.gz" "$ASSET.tar.gz.sha256" "$ASSET.deb" "$ASSET.deb.sha256" "$ASSET.rpm" "$ASSET.rpm.sha256"
+
+  apt-repo:
+    # Signierte apt-Paketquelle auf GitHub Pages (Zweig gh-pages, https://ynb-apt.github.io/kaskade/apt),
+    # nur bei regulären Releases. Braucht das Secret APT_GPG_PRIVATE_KEY (Signierschlüssel, anlegen wie
+    # in tools/apt-repo.sh beschrieben) und Pages mit der Quelle „Deploy from a branch“, Zweig gh-pages.
+    # Der Zweig hat nur einen Commit: jedes Mal neu, damit sich keine alten Pakete ansammeln.
+    name: apt-Repository
+    needs: build
+    if: github.event_name == 'release' && !github.event.release.prerelease
+    runs-on: ubuntu-24.04
+    env:
+      APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+    steps:
+      - name: Ohne Signierschlüssel keine Paketquelle
+        if: env.APT_GPG_PRIVATE_KEY == ''
+        run: echo "::warning::Secret APT_GPG_PRIVATE_KEY fehlt – die apt-Paketquelle bleibt, wie sie ist."
+      - uses: actions/checkout@v5
+        if: env.APT_GPG_PRIVATE_KEY != ''
+      - name: Paketquelle bauen und nach gh-pages schieben
+        if: env.APT_GPG_PRIVATE_KEY != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh release download "$TAG" --pattern 'kaskade-*-linux.deb' --dir debs
+          export GNUPGHOME=$(mktemp -d)
+          gpg --batch --import <<< "$APT_GPG_PRIVATE_KEY"
+          tools/apt-repo.sh site/apt debs/*.deb
+          # Startseite: weiter zur Anleitung im README; .nojekyll: Pages liefert die Dateien unverändert aus.
+          cat > site/index.html <<'EOF'
+          <!DOCTYPE html>
+          <meta charset="utf-8">
+          <title>kaskade apt repository</title>
+          <meta http-equiv="refresh" content="0; url=https://github.com/ynb-apt/kaskade#debian-and-ubuntu-package">
+          <a href="https://github.com/ynb-apt/kaskade#debian-and-ubuntu-package">kaskade on GitHub</a>
+          EOF
+          touch site/.nojekyll
+          cd site
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "apt-Paketquelle für $TAG"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
+
+  macos:
+    name: Binärdatei macOS
+    runs-on: macos-latest
+    env:
+      ASSET: kaskade-macos
+    steps:
+      - uses: actions/checkout@v5
+      - name: Rust 1.85 für Apple-Chip und Intel installieren
+        run: |
+          rustup toolchain install 1.85 --profile minimal
+          rustup default 1.85
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - name: Bauen und zu einer Datei für beide Prozessoren verbinden
+        run: |
+          for t in aarch64-apple-darwin x86_64-apple-darwin; do
+            cargo build --release --locked --target "$t"
+          done
+          lipo -create -output kaskade target/{aarch64,x86_64}-apple-darwin/release/kaskade
+          lipo -info kaskade
+          ./kaskade --version
+      - name: Packen
+        run: |
+          version=$(./kaskade --version | cut -d' ' -f2)
+          dir="kaskade-$version-macos"
+          mkdir "$dir"
+          cp kaskade README.md README.de.md LICENSE "$dir/"
+          cp -r completions man "$dir/"
+          tar czf "$ASSET.tar.gz" "$dir"
+          shasum -a 256 "$ASSET.tar.gz" > "$ASSET.tar.gz.sha256"
+          cat "$ASSET.tar.gz.sha256"
+      - name: Build-Attestierung
+        uses: actions/attest@v4
+        with:
+          subject-path: ${{ env.ASSET }}.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.ASSET }}
+          path: ${{ env.ASSET }}.tar.gz*
+      - name: An den Release hängen
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" --clobber "$ASSET.tar.gz" "$ASSET.tar.gz.sha256"
+
+  windows:
+    name: Binärdatei Windows
+    runs-on: windows-latest
+    env:
+      ASSET: kaskade-x86_64-windows
+      # C-Laufzeit fest einbinden: läuft auch ohne „Visual C++ Redistributable“.
+      RUSTFLAGS: -C target-feature=+crt-static
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Zeilenenden wie im Repo
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v5
+      - name: Rust 1.85 installieren
+        run: |
+          rustup toolchain install 1.85 --profile minimal
+          rustup default 1.85
+      - name: Bauen
+        run: cargo build --release --locked
+      - name: Prüfen und packen
+        run: |
+          bin=target/release/kaskade.exe
+          "$bin" --version
+          version=$("$bin" --version | cut -d' ' -f2)
+          dir="kaskade-$version-x86_64-windows"
+          mkdir "$dir"
+          cp "$bin" README.md README.de.md LICENSE "$dir/"
+          7z a -tzip "$ASSET.zip" "$dir" > /dev/null
+          sha256sum "$ASSET.zip" > "$ASSET.zip.sha256"
+          cat "$ASSET.zip.sha256"
+      - name: Build-Attestierung
+        uses: actions/attest@v4
+        with:
+          subject-path: ${{ env.ASSET }}.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.ASSET }}
+          path: ${{ env.ASSET }}.zip*
+      - name: An den Release hängen
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" --clobber "$ASSET.zip" "$ASSET.zip.sha256"
 
   android:
     name: Android-App
     runs-on: ubuntu-24.04
     env:
-      ASSET: kaskade-android-arm64
+      ASSET: kaskade-android
     steps:
       - uses: actions/checkout@v5
         with:
@@ -113,6 +260,8 @@ jobs:
           java-version: "25"
       - name: Android-NDK installieren
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358" > /dev/null
+      - name: Rust-Ziele für wgsocks (WireGuard)
+        run: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
       - name: Signierschlüssel bereitstellen
         # Der Schlüssel liegt nur als Secret vor (base64), nie im Repo. Ohne ihn lässt sich die APK
         # nicht installieren, deshalb bricht ein Release dann ab.
@@ -133,22 +282,31 @@ jobs:
           KASKADE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./gradlew --no-daemon testDebugUnitTest assembleRelease
       - name: Prüfen und Prüfsumme
+        # Eine APK je Prozessor. Die arm64-APK behält ihren bisherigen Namen, damit Links und
+        # Obtainium weiter passen.
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk "$ASSET.apk"
-          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --print-certs "$ASSET.apk"
-          sha256sum "$ASSET.apk" > "$ASSET.apk.sha256"
-          cat "$ASSET.apk.sha256"
+          apksigner="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner"
+          for pair in arm64-v8a:arm64 armeabi-v7a:armv7 x86_64:x86_64; do
+            abi=${pair%%:*}
+            out="$ASSET-${pair#*:}.apk"
+            cp "android/app/build/outputs/apk/release/app-$abi-release.apk" "$out"
+            "$apksigner" verify --print-certs "$out"
+            # WireGuard muss in jeder APK sein (der Build bricht in der CI ohne Rust-Ziel ab).
+            unzip -l "$out" | grep -q "lib/$abi/libwgsocks.so"
+            sha256sum "$out" > "$out.sha256"
+            cat "$out.sha256"
+          done
           rm -f "$RUNNER_TEMP/release.jks"
       - name: Build-Attestierung
         uses: actions/attest@v4
         with:
-          subject-path: ${{ env.ASSET }}.apk
+          subject-path: ${{ env.ASSET }}-*.apk
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ env.ASSET }}
-          path: ${{ env.ASSET }}.apk*
+          path: ${{ env.ASSET }}-*.apk*
       - name: An den Release hängen
         if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" --clobber "$ASSET.apk" "$ASSET.apk.sha256"
+        run: gh release upload "${{ github.event.release.tag_name }}" --clobber "$ASSET"-*.apk "$ASSET"-*.apk.sha256

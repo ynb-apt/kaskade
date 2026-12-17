@@ -24,9 +24,10 @@ version=${2:-$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)}
 [[ -d $dir ]] || { echo "Ordner fehlt: $dir" >&2; exit 1; }
 
 url=https://github.com/ynb-apt/kaskade
-desc='Tor with hand-picked entry, middle and exit countries: terminal UI with a world map, optional WireGuard VPN'
+desc='Tor with hand-picked entry, middle and exit countries: terminal UI with a world map, optional VPN (WireGuard, OpenVPN)'
 optdepends=(
     'wireguard-tools: Tor behind a WireGuard VPN'
+    'openvpn: Tor behind an OpenVPN VPN'
     'nftables: run programs over Tor'
     'obfs4proxy: obfs4 and meek bridges'
     'snowflake-pt-client: Snowflake bridges'
@@ -77,6 +78,8 @@ package() {
     install -Dm644 man/de/kaskade.1 "$pkgdir/usr/share/man/de/man1/kaskade.1"
     install -Dm644 completions/kaskade.bash "$pkgdir/usr/share/bash-completion/completions/kaskade"
     install -Dm644 completions/_kaskade "$pkgdir/usr/share/zsh/site-functions/_kaskade"
+    install -Dm644 systemd/kaskade@.service "$pkgdir/usr/lib/systemd/system/kaskade@.service"
+    install -Dm644 systemd/kaskade.service "$pkgdir/usr/lib/systemd/user/kaskade.service"
     install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" README.md README.de.md
 }
 EOF

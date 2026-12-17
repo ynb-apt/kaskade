@@ -1,0 +1,8 @@
+• WireGuard vor Tor direkt in der App: Config von Proton VPN, Mullvad oder anderen importieren
+• Bridges: obfs4, Snowflake, meek oder eigene (z. B. WebTunnel)
+• Einzelne Apps von Tor ausnehmen oder nur gewählte Apps durchschicken
+• Exit-Prüfung mit Warnung bei falschem Land
+• Profile, austauschbar mit der Desktop-Version
+• Schnellkachel
+• APKs für 32-Bit-ARM und x86_64
+• Lizenzen aller enthaltenen Bibliotheken in der App

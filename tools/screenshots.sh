@@ -3,7 +3,8 @@
 #   englisch: docs/screenshots/*.png, docs/demo.gif (README.md)
 #   deutsch:  docs/screenshots/de/*.png, docs/demo.de.gif (README.de.md)
 # und docs/social-preview.png (aus dem englischen Hauptbild und dem Android-Bild
-# docs/screenshots/android/connected.png, das Gradle mit -Pscreenshots erzeugt).
+# fastlane/metadata/android/en-US/images/phoneScreenshots/1_connected.png,
+# das Gradle mit -Pscreenshots erzeugt).
 # Braucht Chrome oder Chromium (headless), ffmpeg und die Schrift „DejaVu Sans Mono“.
 set -eu
 cd "$(dirname "$0")/.."

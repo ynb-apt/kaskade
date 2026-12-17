@@ -67,13 +67,17 @@ data class Selection(
     fun presetName(): String? =
         PRESETS.firstOrNull { (_, ccs) -> ccs.size == exclude.size && ccs.all { it in exclude } }?.first
 
-    /** Optionen mit ihren Werten (leer = zurücksetzen). */
-    private fun options(): List<Pair<String, String>> =
-        Role.entries.map { it.torrcKey to nodeList(get(it)) } + ("ExcludeNodes" to nodeList(exclude))
+    /**
+     * Optionen mit ihren Werten (leer = zurücksetzen). Mit Bridges ist die Bridge der Einstieg,
+     * dann bleibt `EntryNodes` leer (wie in src/selection.rs).
+     */
+    private fun options(bridges: Boolean): List<Pair<String, String>> =
+        Role.entries.map { it.torrcKey to if (bridges && it == Role.Entry) "" else nodeList(get(it)) } +
+            ("ExcludeNodes" to nodeList(exclude))
 
     /** Zeilen für die torrc; ohne Auswahl leer. */
-    fun torrc(): String = buildString {
-        for ((k, v) in options()) if (v.isNotEmpty()) append("$k $v\n")
+    fun torrc(bridges: Boolean = false): String = buildString {
+        for ((k, v) in options(bridges)) if (v.isNotEmpty()) append("$k $v\n")
         if (!isEmpty) append("StrictNodes 1\n")
     }
 
@@ -81,8 +85,8 @@ data class Selection(
      * Einträge "Schlüssel Wert" für einen einzigen SETCONF, damit Tor nie einen Zwischenzustand
      * sieht. Ein leerer Wert setzt die Option zurück (leer = automatisch).
      */
-    fun setconf(): List<String> =
-        options().map { (k, v) -> "$k $v" } + "StrictNodes ${if (isEmpty) 0 else 1}"
+    fun setconf(bridges: Boolean = false): List<String> =
+        options(bridges).map { (k, v) -> "$k $v" } + "StrictNodes ${if (isEmpty) 0 else 1}"
 
     /** Zahl passender Relays für eine Rolle (null = automatisch). */
     fun available(r: Role, stats: RelayStats): Int? {

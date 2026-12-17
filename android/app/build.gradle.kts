@@ -1,3 +1,7 @@
+import java.io.ByteArrayOutputStream
+import javax.inject.Inject
+import org.gradle.process.ExecOperations
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -46,6 +50,148 @@ val generateCountries = tasks.register<GenerateCountries>("generateCountries") {
     outputDir.set(layout.buildDirectory.dir("generated/countries"))
 }
 
+/** Erzeugt die eingebauten Bridges aus src/bridges.rs, damit Desktop und App dieselben nutzen. */
+abstract class GenerateBridges : DefaultTask() {
+    @get:InputFile
+    abstract val source: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val text = source.get().asFile.readText()
+        fun list(name: String): List<String> {
+            val block = Regex("""pub const $name: &\[&str\] = &\[(.*?)\];""", RegexOption.DOT_MATCHES_ALL)
+                .find(text)?.groupValues?.get(1) ?: error("$name fehlt in ${source.get().asFile}")
+            return Regex("\"([^\"]+)\"").findAll(block).map { it.groupValues[1] }.toList()
+                .also { check(it.isNotEmpty()) { "$name ist leer" } }
+        }
+        fun kotlin(name: String) = "internal val BUILTIN_$name: List<String> = listOf(\n" +
+            list(name).joinToString("") { "    \"$it\",\n" } + ")\n"
+        val dir = outputDir.get().asFile.resolve("io/github/ynb_apt/kaskade")
+        dir.deleteRecursively()
+        dir.mkdirs()
+        dir.resolve("BridgeTable.kt").writeText(
+            "// Erzeugt aus src/bridges.rs (Gradle-Task generateBridges). Nicht von Hand ändern.\n" +
+                "package io.github.ynb_apt.kaskade\n\n" +
+                listOf("OBFS4", "SNOWFLAKE", "MEEK").joinToString("\n") { kotlin(it) },
+        )
+    }
+}
+
+val generateBridges = tasks.register<GenerateBridges>("generateBridges") {
+    source.set(rootProject.layout.projectDirectory.file("../src/bridges.rs"))
+    outputDir.set(layout.buildDirectory.dir("generated/bridges"))
+}
+
+/**
+ * Baut wgsocks (android/wgsocks: WireGuard für Tor) mit cargo für jeden Prozessor der APKs und
+ * legt es als lib/<abi>/libwgsocks.so in die APK; die App startet es als eigenes Programm.
+ * Braucht Rust (rustup) mit den Android-Zielen:
+ *   rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+ * Fehlt ein Ziel, fehlt WireGuard nur in der APK dieses Prozessors (Warnung). In der CI
+ * (Umgebungsvariable CI=true) ist das ein Fehler, damit kein Release ohne WireGuard entsteht.
+ */
+abstract class BuildWgsocks : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sources: ConfigurableFileCollection
+
+    @get:Internal
+    abstract val crateDir: DirectoryProperty
+
+    @get:Internal
+    abstract val targetDir: DirectoryProperty
+
+    /** cargo von rustup; anderes mit -Pcargo=/pfad/zu/cargo. */
+    @get:Input
+    abstract val cargo: Property<String>
+
+    @get:Input
+    abstract val ndkPath: Property<String>
+
+    @get:Input
+    abstract val minSdk: Property<Int>
+
+    @get:Input
+    abstract val strict: Property<Boolean>
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @get:Inject
+    abstract val exec: ExecOperations
+
+    @TaskAction
+    fun build() {
+        // ABI der APK, Rust-Ziel, Präfix der Compiler im NDK.
+        val abis = listOf(
+            Triple("arm64-v8a", "aarch64-linux-android", "aarch64-linux-android"),
+            Triple("armeabi-v7a", "armv7-linux-androideabi", "armv7a-linux-androideabi"),
+            Triple("x86_64", "x86_64-linux-android", "x86_64-linux-android"),
+        )
+        val os = System.getProperty("os.name").lowercase()
+        val host = when {
+            "mac" in os -> "darwin-x86_64"
+            "windows" in os -> "windows-x86_64"
+            else -> "linux-x86_64"
+        }
+        val (cmd, exe) = if ("windows" in os) ".cmd" to ".exe" else "" to ""
+        val bin = File(ndkPath.get(), "toolchains/llvm/prebuilt/$host/bin")
+        val crate = crateDir.get().asFile
+        val out = outputDir.get().asFile
+        out.deleteRecursively()
+        out.mkdirs()
+        fun missing(text: String) {
+            if (strict.get()) throw GradleException(text)
+            logger.warn("w: $text")
+        }
+        // Welche Ziele hat die Rust-Installation? rustc neben cargo, damit es dieselbe ist.
+        val cargoFile = File(cargo.get())
+        val rustc = if (cargoFile.isAbsolute) cargoFile.resolveSibling("rustc$exe").path else "rustc"
+        val sysroot = runCatching {
+            ByteArrayOutputStream().also { buf ->
+                exec.exec {
+                    commandLine(rustc, "--print", "sysroot")
+                    workingDir = crate
+                    standardOutput = buf
+                }
+            }.toString().trim()
+        }.getOrElse {
+            missing("Rust nicht gefunden ($rustc): Die APKs bekommen kein WireGuard.")
+            return
+        }
+        // Keine Pfade dieses Rechners im Programm (Fehlermeldungen von Rust enthalten Quellpfade).
+        val cargoHome = System.getenv("CARGO_HOME") ?: File(System.getProperty("user.home"), ".cargo").path
+        val rustflags = listOf(
+            "--remap-path-prefix=${crate.absolutePath}=wgsocks",
+            "--remap-path-prefix=$cargoHome=cargo",
+            "-Clink-arg=-Wl,--build-id=none",
+        ).joinToString("\u001f")
+        for ((abi, triple, cc) in abis) {
+            if (!File(sysroot, "lib/rustlib/$triple").isDirectory) {
+                missing("Rust-Ziel $triple fehlt (rustup target add $triple): Die APK für $abi bekommt kein WireGuard.")
+                continue
+            }
+            val clang = File(bin, "$cc${minSdk.get()}-clang$cmd").absolutePath
+            val env = triple.replace('-', '_')
+            exec.exec {
+                commandLine(cargo.get(), "build", "--release", "--locked", "--target", triple)
+                workingDir = crate
+                environment("CARGO_TARGET_${env.uppercase()}_LINKER", clang)
+                // ring übersetzt C und Assembler mit dem Compiler des NDK.
+                environment("CC_$env", clang)
+                environment("AR_$env", File(bin, "llvm-ar$exe").absolutePath)
+                environment("CARGO_TARGET_DIR", targetDir.get().asFile.absolutePath)
+                environment("CARGO_ENCODED_RUSTFLAGS", rustflags)
+            }
+            targetDir.get().asFile.resolve("$triple/release/wgsocks$exe")
+                .copyTo(out.resolve("$abi/libwgsocks.so"), overwrite = true)
+        }
+    }
+}
+
 android {
     namespace = "io.github.ynb_apt.kaskade"
     compileSdk {
@@ -63,10 +209,6 @@ android {
         versionCode = versionParts[0] * 10000 + versionParts[1] * 100 + versionParts[2]
         versionName = cargoVersion
 
-        ndk {
-            // Pixel und andere aktuelle Handys; 32-Bit-ARM und x86 lohnen sich nicht.
-            abiFilters += "arm64-v8a"
-        }
         externalNativeBuild {
             ndkBuild {
                 // hev-jni.c registriert seine Funktionen an der Klasse PKGNAME/CLSNAME.
@@ -83,6 +225,18 @@ android {
     externalNativeBuild {
         ndkBuild {
             path = file("src/main/jni/Android.mk")
+        }
+    }
+
+    // Eine APK je Prozessor: aktuelle Handys (arm64), ältere 32-Bit-Handys (armeabi-v7a) sowie
+    // Chromebooks und Emulatoren (x86_64). Eine APK für alle wäre dreimal so groß, weil Tor und
+    // die Bridge-Bibliothek je Prozessor dabei sind. 32-Bit-x86 gibt es bei IPtProxy nicht.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = false
         }
     }
 
@@ -121,6 +275,15 @@ android {
         localeFilters += listOf("en", "de")
     }
 
+    packaging {
+        jniLibs {
+            // Komprimiert packen: Die Bridge-Bibliothek (Go) ist 25 MB groß, gepackt etwa 9 MB.
+            // So bleibt der Download klein (wichtig, wo Tor gebraucht wird und das Netz langsam
+            // ist); Android entpackt die Bibliotheken bei der Installation.
+            useLegacyPackaging = true
+        }
+    }
+
     dependenciesInfo {
         // Nur für den Play Store gedacht und mit Googles Schlüssel verschlüsselt.
         includeInApk = false
@@ -138,11 +301,11 @@ android {
     }
 }
 
-// Screenshots für das README (docs/screenshots/android) nur auf Wunsch:
+// Screenshots für README und App-Stores (fastlane/metadata/android) nur auf Wunsch:
 //   ./gradlew testDebugUnitTest -Pscreenshots --tests '*ScreenshotTest*'
 // Robolectric lädt dafür beim ersten Mal ein Android-Abbild (~150 MB) von Maven Central.
 val screenshots = providers.gradleProperty("screenshots").isPresent
-val screenshotDir = rootProject.layout.projectDirectory.dir("../docs/screenshots/android").asFile.absolutePath
+val screenshotDir = rootProject.layout.projectDirectory.dir("../fastlane/metadata/android").asFile.absolutePath
 tasks.withType<Test>().configureEach {
     if (screenshots) {
         systemProperty("kaskade.screenshots", screenshotDir)
@@ -153,9 +316,24 @@ tasks.withType<Test>().configureEach {
     }
 }
 
+val buildWgsocks = tasks.register<BuildWgsocks>("buildWgsocks") {
+    val crate = rootProject.layout.projectDirectory.dir("wgsocks")
+    crateDir.set(crate)
+    sources.from(crate.dir("src"), crate.file("Cargo.toml"), crate.file("Cargo.lock"))
+    targetDir.set(layout.buildDirectory.dir("wgsocks"))
+    val rustup = File(System.getProperty("user.home"), ".cargo/bin/cargo")
+    cargo.set(providers.gradleProperty("cargo").orElse(if (rustup.canExecute()) rustup.path else "cargo"))
+    ndkPath.set(androidComponents.sdkComponents.ndkDirectory.map { it.asFile.absolutePath })
+    minSdk.set(android.defaultConfig.minSdk ?: 29)
+    strict.set(providers.environmentVariable("CI").map { it == "true" }.orElse(false))
+    outputDir.set(layout.buildDirectory.dir("generated/wgsocks"))
+}
+
 androidComponents {
     onVariants { variant ->
         variant.sources.kotlin?.addGeneratedSourceDirectory(generateCountries, GenerateCountries::outputDir)
+        variant.sources.kotlin?.addGeneratedSourceDirectory(generateBridges, GenerateBridges::outputDir)
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(buildWgsocks, BuildWgsocks::outputDir)
         // Dieselbe Weltkarte wie in der Desktop-Version.
         variant.sources.assets?.addStaticSourceDirectory("../../assets")
     }
@@ -163,6 +341,7 @@ androidComponents {
 
 dependencies {
     implementation(libs.tor.android)
+    implementation(libs.iptproxy)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

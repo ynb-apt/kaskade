@@ -32,6 +32,9 @@ const RED: Color = Color::Rgb(240, 100, 100);
 const ROW_BG: Color = Color::Rgb(55, 60, 85);
 /// Rand unter der Maus bzw. beim Ziehen.
 const GRAB_C: Color = Color::Rgb(255, 200, 80);
+/// Kleinstes Fenster, in dem kaskade zeichnet.
+const MIN_W: u16 = 40;
+const MIN_H: u16 = 12;
 
 pub fn role_color(r: Role) -> Color {
     match r {
@@ -47,6 +50,12 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     app.splitters.clear();
     let area = f.area();
     app.frame = area;
+    // Darunter passt nichts Sinnvolles mehr hin (und manche Fläche hätte keine Zeile).
+    if area.width < MIN_W || area.height < MIN_H {
+        let text = tf!("Fenster zu klein – mindestens {MIN_W}×{MIN_H}", "Window too small – at least {MIN_W}×{MIN_H}");
+        f.render_widget(Paragraph::new(Line::styled(text, Style::new().fg(WARN))).wrap(Wrap { trim: true }), area);
+        return;
+    }
     // Gezogene Größen, passend gemacht fürs aktuelle Fenster.
     let log_h = app.log_height().min(area.height.saturating_sub(1 + MAIN_MIN + 4 + 1)).max(LOG_MIN);
     let [status, main, route, bar, log] = Layout::vertical([
@@ -108,6 +117,10 @@ fn block(title: &str) -> Block<'_> {
 
 /// Legt Segmente in einer Zeile ab und merkt sich die Klickflächen. Was nicht passt, fällt weg.
 fn segments(f: &mut Frame, app: &mut App, area: Rect, segs: Vec<(String, Style, Option<Action>)>) {
+    // In sehr kleinen Fenstern bekommt eine Zeile keinen Platz: dann nichts schreiben.
+    if area.height == 0 || area.width == 0 {
+        return;
+    }
     let mut x = area.x;
     for (text, style, action) in segs {
         let w = Span::raw(text.as_str()).width() as u16;
@@ -918,7 +931,13 @@ fn draw_vpn(f: &mut Frame, app: &mut App, area: Rect) {
         let is_live = live.as_ref() == Some(&c.path);
         let mark = if is_sel { "▶" } else { " " };
         let cc = c.country.map(str::to_uppercase).unwrap_or("??".into());
-        rows.push((format!("{mark} {cc} {}{}", c.name, if is_live { " ✓" } else { "" }), row_style(is_sel, is_live), Some(Action::SelectVpn(Some(i)))));
+        // OpenVPN und AmneziaWG mit Kennzeichen; WireGuard ist der Normalfall.
+        let kind = c.kind.label().map(|k| format!(" · {k}")).unwrap_or_default();
+        rows.push((
+            format!("{mark} {cc} {}{kind}{}", c.name, if is_live { " ✓" } else { "" }),
+            row_style(is_sel, is_live),
+            Some(Action::SelectVpn(Some(i))),
+        ));
     }
     let mut y = inner.y;
     if y < inner.bottom() {
@@ -951,7 +970,7 @@ fn draw_route(f: &mut Frame, app: &mut App, area: Rect) {
         (Some(Ok(sp)), _) => format!("Route · {}", mbit(sp.mbit)),
         _ => "Route".to_string(),
     };
-    let keys = t!(" n: neue Route · t: Tempo · i: prüfen ", " n: new route · t: speed · i: check ");
+    let keys = t!(" h: Details · n: neue Route · t: Tempo · i: prüfen ", " h: details · n: new route · t: speed · i: check ");
     let b = block(&title).title(Line::from(keys).fg(DIM).right_aligned());
     let inner = b.inner(area);
     f.render_widget(b, area);
@@ -1019,6 +1038,8 @@ fn draw_route(f: &mut Frame, app: &mut App, area: Rect) {
     }
     let l2 = Line::from(l2);
     f.render_widget(Paragraph::new(vec![l1, l2]), inner);
+    // Klick auf die Route öffnet die Verbindungen.
+    app.buttons.push((Rect { height: 1, ..inner }, Action::OpenCircuits));
 }
 
 fn draw_buttons(f: &mut Frame, app: &mut App, area: Rect) {
@@ -1194,6 +1215,7 @@ fn draw_dialog(f: &mut Frame, app: &mut App) {
         Some(Dialog::Search { query, cursor }) => draw_search_dialog(f, app, &query, cursor),
         Some(Dialog::Extras { cursor }) => draw_extras_dialog(f, app, cursor),
         Some(Dialog::LaunchApp { cmd }) => draw_launch_dialog(f, app, &cmd),
+        Some(Dialog::Circuits { history, cursor }) => draw_circuits_dialog(f, app, history, cursor),
         None => {}
     }
 }
@@ -1442,7 +1464,7 @@ const HELP_DE: &[(&str, &str)] = &[
     ("c  d", "verbinden (oder VPN-Wechsel übernehmen) / trennen"),
     ("1–9  p", "Profil laden / Profile verwalten, speichern"),
     ("/", "Land suchen: Name oder Code (z. B. schweiz, ch)"),
-    ("n  i", "neue Route / Exit und IP jetzt prüfen"),
+    ("n  i  h", "neue Route / Exit + IP prüfen / Circuits, Relays"),
     ("s  v", "VPN-Server wechseln (auch „ohne VPN“) / Liste"),
     ("o  b r t", "Extras / Tor Browser, Programm über Tor, Tempo"),
     ("Karte", ""),
@@ -1463,7 +1485,7 @@ const HELP_EN: &[(&str, &str)] = &[
     ("c  d", "connect (or apply a VPN switch) / disconnect"),
     ("1–9  p", "load a profile / manage, save profiles"),
     ("/", "find a country: name or code (e.g. switzerland, ch)"),
-    ("n  i", "new route / check exit and IP now"),
+    ("n  i  h", "new route / check exit + IP / circuits, relays"),
     ("s  v", "switch VPN server (also “no VPN”) / list"),
     ("o  b r t", "extras / Tor Browser, program over Tor, speed"),
     ("Map", ""),
@@ -1497,6 +1519,294 @@ fn draw_help(f: &mut Frame, port: u16, http: Option<u16>) {
     f.render_widget(Paragraph::new(lines).block(block(t!("Hilfe", "Help"))), r);
 }
 
+// ---------------------------------------------------------------- Verbindungen
+
+/// „12 s“, „4 Min.“, „1 Std. 5 Min.“
+fn short_duration(secs: u64) -> String {
+    match secs {
+        0..=59 => format!("{secs} s"),
+        60..=3599 => tf!("{} Min.", "{} min", secs / 60),
+        _ => tf!("{} Std. {} Min.", "{} h {} min", secs / 3600, secs / 60 % 60),
+    }
+}
+
+/// Anteil eines Relays am gesamten Konsens-Gewicht: „0,21 %“.
+fn weight_share(bw: u32, total: u64) -> Option<String> {
+    if total == 0 || bw == 0 {
+        return None;
+    }
+    let pct = bw as f64 / total as f64 * 100.0;
+    let sp = t!(" ", "");
+    Some(if pct < 0.01 { format!("<{}{sp}%", crate::i18n::decimal(0.01, 2)) } else { format!("{}{sp}%", crate::i18n::decimal(pct, 2)) })
+}
+
+/// Fingerprint in Vierergruppen, wie Relay Search ihn zeigt.
+fn fp_groups(fp: &str) -> String {
+    fp.as_bytes().chunks(4).map(String::from_utf8_lossy).collect::<Vec<_>>().join(" ")
+}
+
+/// Kürzt auf `w` Zeichen, mit „…“ am Ende.
+fn ellipsize(s: &str, w: usize) -> String {
+    if s.chars().count() <= w {
+        return s.to_string();
+    }
+    let mut out: String = s.chars().take(w.saturating_sub(1)).collect();
+    out.push('…');
+    out
+}
+
+/// Rolle eines Hops nach seiner Lage im Circuit (vierstufige Circuits haben zwei Middles).
+fn hop_role(i: usize, n: usize) -> Role {
+    if i == 0 {
+        Role::Entry
+    } else if i + 1 == n {
+        Role::Exit
+    } else {
+        Role::Middle
+    }
+}
+
+/// „DE nick ➜ NL nick ➜ SE nick“ in den Farben der Rollen.
+fn route_spans(hops: &[(Option<&str>, &str)], nick_w: usize) -> Vec<Span<'static>> {
+    let mut v = Vec::new();
+    for (i, (cc, nick)) in hops.iter().enumerate() {
+        if i > 0 {
+            v.push(Span::styled(" ➜ ", Style::new().fg(DIM)));
+        }
+        let cc = cc.map(str::to_uppercase).unwrap_or("??".into());
+        let nick: String = nick.chars().take(nick_w).collect();
+        v.push(Span::styled(format!("{cc} {nick}"), Style::new().fg(role_color(hop_role(i, hops.len())))));
+    }
+    v
+}
+
+/// Zeile mit Text links und rechts, ohne Cursor-Spalte.
+fn spread(left: Vec<Span<'static>>, right: Vec<Span<'static>>, width: u16) -> Line<'static> {
+    let (lw, rw) = (spans_width(&left), spans_width(&right));
+    let mut l = left;
+    if lw + rw < width {
+        l.push(Span::raw(" ".repeat((width - lw - rw) as usize)));
+        l.extend(right);
+    }
+    Line::from(l)
+}
+
+fn draw_circuits_dialog(f: &mut Frame, app: &mut App, history: bool, cursor: usize) {
+    let area = f.area();
+    // So hoch wie der Inhalt (beide Reiter gleich, damit nichts springt), höchstens fast das Fenster.
+    let now_rows = app.insight.as_ref().map_or(1, |d| {
+        let list: usize = d.circuits.iter().map(|c| 1 + usize::from(!c.streams.is_empty())).sum();
+        list + 2 + 3 * d.circuits.iter().map(|c| c.hops.len()).max().unwrap_or(3)
+    });
+    let rows = now_rows.max(app.routes.len().max(1) + 2) as u16;
+    let h = (rows + 6).max(14).min(area.height.saturating_sub(2).min(36));
+    let inner = dialog_frame(f, app, area.width.saturating_sub(4).min(104), h, t!("Verbindungen", "Connections"));
+    if inner.height < 6 {
+        return;
+    }
+    let dim = Style::new().fg(DIM);
+    let mut tabs: Vec<Span<'static>> = Vec::new();
+    let mut x = inner.x;
+    for (label, which) in [(t!("Jetzt", "Now"), false), (t!("Verlauf", "History"), true)] {
+        let text = format!(" {label} ");
+        let w = Span::raw(text.as_str()).width() as u16;
+        let style = if which == history { Style::new().fg(Color::Black).bg(HILITE).bold() } else { Style::new().fg(FAINT) };
+        tabs.push(Span::styled(text, style));
+        tabs.push(Span::raw(" "));
+        app.dialog_buttons.push((Rect::new(x, inner.y, w, 1), Action::CircuitsTab(which)));
+        x += w + 1;
+    }
+    let summary = if history {
+        tf!("{} Routen in dieser Sitzung", "{} routes this session", app.routes.len())
+    } else {
+        match &app.insight {
+            Some(d) => {
+                let n: usize = d.circuits.iter().map(|c| c.stream_count()).sum();
+                let mut s = tf!("{} Circuits · {n} Verbindungen", "{} circuits · {n} connections", d.circuits.len());
+                if d.waiting > 0 {
+                    s.push_str(&tf!(" · {} warten", " · {} waiting", d.waiting));
+                }
+                s
+            }
+            None => String::new(),
+        }
+    };
+    f.render_widget(Paragraph::new(spread(tabs, vec![Span::styled(format!("{summary} "), dim)], inner.width)), Rect { height: 1, ..inner });
+
+    let body = Rect::new(inner.x, inner.y + 2, inner.width, inner.height.saturating_sub(3));
+    if history {
+        draw_route_history(f, app, body, cursor);
+    } else {
+        draw_circuits_now(f, app, body, cursor);
+    }
+    let keys = if history {
+        t!("↑↓ blättern · Tab: jetzt · Esc", "↑↓ scroll · Tab: now · Esc")
+    } else {
+        t!("↑↓ Circuit wählen · Tab: Verlauf · n: neue Route · Esc", "↑↓ pick a circuit · Tab: history · n: new route · Esc")
+    };
+    f.render_widget(Paragraph::new(Line::styled(keys, dim)), Rect::new(inner.x, inner.bottom() - 1, inner.width, 1));
+}
+
+fn draw_circuits_now(f: &mut Frame, app: &mut App, body: Rect, cursor: usize) {
+    let dim = Style::new().fg(DIM);
+    let msg = |f: &mut Frame, text: &str| f.render_widget(Paragraph::new(Line::styled(text.to_string(), dim)).wrap(Wrap { trim: true }), body);
+    if app.tor_live.is_none() {
+        return msg(f, t!("Tor läuft nicht – erst verbinden (c).", "Tor is not running – connect first (c)."));
+    }
+    let Some(data) = app.insight.clone() else {
+        return msg(f, t!("Frage Tor …", "Asking Tor …"));
+    };
+    if data.circuits.is_empty() {
+        return msg(f, t!("Noch kein fertiger Circuit – Tor baut gerade welche.", "No circuit ready yet – Tor is building some."));
+    }
+    let cursor = cursor.min(data.circuits.len() - 1);
+    let bridges = app.settings.bridges != BridgeMode::Off;
+    let total_bw = app.stats.as_ref().map_or(0, |s| s.bw_total());
+
+    // Oben je Circuit eine Zeile, darunter seine Ziele. Nach einer Leerzeile die Relays des
+    // gewählten Circuits: je nach Platz 3, 2 oder 1 Zeile pro Relay, die Liste behält mindestens 3.
+    let mut rows: Vec<(usize, bool)> = Vec::new();
+    for (i, c) in data.circuits.iter().enumerate() {
+        rows.push((i, false));
+        if !c.streams.is_empty() {
+            rows.push((i, true));
+        }
+    }
+    let sel = &data.circuits[cursor];
+    let n_hops = sel.hops.len() as u16;
+    let keep = rows.len().min(3) as u16;
+    let per_hop = (1..=3).rev().find(|p| keep + 2 + n_hops * p <= body.height).unwrap_or(1);
+    let details_h = (1 + n_hops * per_hop).min(body.height.saturating_sub(2));
+    let list_h = rows.len().min(body.height.saturating_sub(details_h + 1) as usize);
+    let cur_row = rows.iter().position(|&(i, s)| i == cursor && !s).unwrap_or(0);
+    let start = (cur_row + 2).saturating_sub(list_h).min(rows.len().saturating_sub(list_h));
+    for (k, &(i, targets)) in rows.iter().skip(start).take(list_h).enumerate() {
+        let r = Rect::new(body.x, body.y + k as u16, body.width, 1);
+        let c = &data.circuits[i];
+        if targets {
+            let mut text = String::new();
+            if let Some(iso) = &c.isolation {
+                text.push_str(iso);
+                text.push_str(" → ");
+            }
+            let list: Vec<String> = c.streams.iter().map(|(t, n)| if *n > 1 { format!("{t} ×{n}") } else { t.clone() }).collect();
+            text.push_str(&list.join(" · "));
+            let text = ellipsize(&text, r.width.saturating_sub(9) as usize);
+            f.render_widget(Paragraph::new(Line::from(vec![Span::raw("         "), Span::styled(text, Style::new().fg(FAINT))])), r);
+            app.dialog_buttons.push((r, Action::DialogPick(i)));
+            continue;
+        }
+        let hops: Vec<(Option<&str>, &str)> = c.hops.iter().map(|h| (data.relays.get(&h.fp).and_then(|r| r.cc), h.nick.as_str())).collect();
+        let mut left = vec![Span::styled(format!("#{:<6}", c.id), dim)];
+        left.extend(route_spans(&hops, 12));
+        if c.conflux {
+            left.push(Span::styled(" ⇉", dim));
+        }
+        let age = c.created.map(|t| short_duration(data.at.saturating_sub(t))).unwrap_or_default();
+        let n = c.stream_count();
+        let used = if n == 0 { "–".to_string() } else { tf!("{n} Verb.", "{n} conn.") };
+        let right = vec![
+            Span::styled(format!("{age:>10}  "), dim),
+            Span::styled(format!("{used:>9} "), if n > 0 { Style::new().fg(VPN_C) } else { dim }),
+        ];
+        dialog_row(f, app, r, left, right, i == cursor, Some(Action::DialogPick(i)));
+    }
+
+    let mut y = body.y + list_h as u16 + 1;
+    let head = tf!("── Relays in #{} ", "── Relays in #{} ", sel.id);
+    let fill = (body.width as usize).saturating_sub(head.chars().count());
+    f.render_widget(Paragraph::new(Line::styled(format!("{head}{}", "─".repeat(fill)), dim)), Rect::new(body.x, y, body.width, 1));
+    y += 1;
+    for (i, h) in sel.hops.iter().enumerate() {
+        if y + per_hop > body.bottom() {
+            break;
+        }
+        let info = data.relays.get(&h.fp);
+        let role = hop_role(i, sel.hops.len());
+        let tag = match role {
+            Role::Entry if bridges => "Bridge",
+            Role::Entry => "Guard",
+            Role::Middle => "Middle",
+            Role::Exit => "Exit",
+        };
+        let color = role_color(role);
+        let cc = info.and_then(|r| r.cc).map(str::to_uppercase).unwrap_or("??".into());
+        let nick = info.map(|r| r.nick.as_str()).filter(|n| !n.is_empty()).unwrap_or(&h.nick).to_string();
+        let mut left = vec![
+            Span::styled(format!("  {tag:<7}"), Style::new().fg(color).bold()),
+            Span::styled(format!("{cc}  "), Style::new().fg(color)),
+            Span::styled(nick, Style::new().fg(Color::White).bold()),
+        ];
+        if let Some(ip) = info.and_then(|r| r.ip.clone()) {
+            left.push(Span::styled(format!("  {ip}"), dim));
+        }
+        let mut right = Vec::new();
+        if let Some(share) = info.and_then(|r| weight_share(r.bw, total_bw)) {
+            right.push(Span::styled(tf!("{share} des Netzes", "{share} of the network"), dim));
+        }
+        if let Some(n) = info.map(|r| r.family).filter(|&n| n > 1) {
+            right.push(Span::styled(tf!(" · Familie: {n} Relays ", " · family: {n} relays "), dim));
+        } else if !right.is_empty() {
+            right.push(Span::raw(" "));
+        }
+        f.render_widget(Paragraph::new(spread(left, right, body.width)), Rect::new(body.x, y, body.width, 1));
+        if per_hop >= 2 {
+            let mut text = match info {
+                Some(r) if !r.flags.is_empty() => r.flags.join(" "),
+                _ if role == Role::Entry && bridges => t!("Bridge – steht nicht im öffentlichen Konsens", "bridge – not in the public consensus").into(),
+                _ => t!("keine Konsens-Daten", "no consensus data").into(),
+            };
+            if let Some(v) = info.and_then(|r| r.version.as_ref()) {
+                text.push_str(&format!("  ·  {v}"));
+            }
+            if role == Role::Exit {
+                if let Some(p) = info.and_then(|r| r.ports.as_ref()) {
+                    text.push_str(&tf!("  ·  Ports: {p}", "  ·  ports: {p}"));
+                }
+            }
+            let text = ellipsize(&text, body.width.saturating_sub(11) as usize);
+            f.render_widget(Paragraph::new(Line::styled(format!("           {text}"), Style::new().fg(FAINT))), Rect::new(body.x, y + 1, body.width, 1));
+        }
+        if per_hop >= 3 {
+            f.render_widget(Paragraph::new(Line::styled(format!("           {}", fp_groups(&h.fp)), dim)), Rect::new(body.x, y + 2, body.width, 1));
+        }
+        y += per_hop;
+    }
+}
+
+fn draw_route_history(f: &mut Frame, app: &mut App, body: Rect, cursor: usize) {
+    let dim = Style::new().fg(DIM);
+    let note = t!(
+        "Nur im Speicher: Der Verlauf verschwindet, wenn kaskade beendet wird.",
+        "Kept in memory only: the history is gone when kaskade exits."
+    );
+    f.render_widget(Paragraph::new(Line::styled(note, dim)), Rect::new(body.x, body.bottom().saturating_sub(1), body.width, 1));
+    if app.routes.is_empty() {
+        let text = t!("Noch keine Route in dieser Sitzung.", "No route yet in this session.");
+        f.render_widget(Paragraph::new(Line::styled(text, dim)), Rect { height: 1, ..body });
+        return;
+    }
+    let n = app.routes.len();
+    let rows = body.height.saturating_sub(2) as usize;
+    let cursor = cursor.min(n - 1);
+    let start = cursor.saturating_sub(rows.saturating_sub(1)).min(n.saturating_sub(rows));
+    let now = std::time::Instant::now();
+    for (k, idx) in (start..n).take(rows).enumerate() {
+        // Neueste zuerst.
+        let e = app.routes[n - 1 - idx].clone();
+        let ago = short_duration(now.duration_since(e.since).as_secs());
+        let (dur, dur_style) = match e.until {
+            None => (t!("aktuell", "current").to_string(), Style::new().fg(VPN_C)),
+            Some(u) => (short_duration(u.duration_since(e.since).as_secs()), dim),
+        };
+        let mut left = vec![Span::styled(format!("{:<15}", tf!("vor {ago}", "{ago} ago")), dim), Span::styled(format!("{dur:<13}"), dur_style)];
+        let hops: Vec<(Option<&str>, &str)> = e.hops.iter().map(|h| (h.country.as_deref(), h.nick.as_str())).collect();
+        left.extend(route_spans(&hops, 14));
+        let r = Rect::new(body.x, body.y + k as u16, body.width, 1);
+        dialog_row(f, app, r, left, vec![], idx == cursor, Some(Action::DialogPick(idx)));
+    }
+}
+
 fn no_relay_data() -> &'static str {
     t!("Relay-Daten nach dem Tor-Start", "Relay data once Tor has started")
 }
@@ -1506,12 +1816,12 @@ fn cancel_esc() -> &'static str {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use crate::app::ROLES_MIN;
     use crate::relays::{Counts, RelayStats};
     use crate::tor::Hop;
-    use crate::vpn::VpnConfig;
+    use crate::vpn::{VpnConfig, VpnKind};
     use ratatui::backend::TestBackend;
     use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use ratatui::Terminal;
@@ -1606,6 +1916,182 @@ mod tests {
         app.log(Level::Ok, "Tor läuft, SOCKS5 auf 127.0.0.1:9250");
         app.log(Level::Info, "Kein VPN eingerichtet.");
         app
+    }
+
+    pub fn insight_demo() -> crate::insight::Insight {
+        use crate::insight::{CircuitInfo, HopRef, Insight, RelayInfo};
+        let fp = |c: char| c.to_string().repeat(40);
+        let hop = |c: char, nick: &str| HopRef { fp: fp(c), nick: nick.into() };
+        let relay = |nick: &str, ip: &str, cc: &'static str, flags: &[&str], bw: u32, family: usize, ports: Option<&str>| RelayInfo {
+            nick: nick.into(),
+            ip: Some(ip.into()),
+            cc: Some(cc),
+            flags: flags.iter().map(|f| f.to_string()).collect(),
+            bw,
+            version: None,
+            family,
+            family_ids: vec![],
+            ports: ports.map(String::from),
+        };
+        let at = 1_797_446_401;
+        let mut relays = std::collections::HashMap::new();
+        relays.insert(fp('A'), relay("guardy", "91.66.1.2", "de", &["Fast", "Guard", "Stable"], 30_000, 2, None));
+        relays.insert(fp('B'), relay("midnode", "5.9.1.2", "de", &["Fast", "HSDir"], 12_000, 0, None));
+        relays.insert(fp('C'), relay("exitus", "185.220.1.2", "nl", &["Exit", "Fast", "Stable"], 60_000, 3, Some("accept 80,443")));
+        relays.insert(fp('D'), relay("schwede", "46.246.1.2", "se", &["Exit", "Fast"], 20_000, 0, Some("accept 1-65535")));
+        Insight {
+            circuits: vec![
+                CircuitInfo {
+                    id: 16,
+                    hops: vec![hop('A', "guardy"), hop('B', "midnode"), hop('C', "exitus")],
+                    created: Some(at - 240),
+                    conflux: false,
+                    isolation: Some("example.org".into()),
+                    streams: vec![("www.example.org:443".into(), 2), ("cdn.example.net:443".into(), 1)],
+                },
+                CircuitInfo {
+                    id: 21,
+                    hops: vec![hop('A', "guardy"), hop('B', "midnode"), hop('D', "schwede")],
+                    created: Some(at - 30),
+                    conflux: true,
+                    isolation: None,
+                    streams: vec![],
+                },
+            ],
+            relays,
+            waiting: 1,
+            at,
+        }
+    }
+
+    #[test]
+    fn circuits_dialog() {
+        for (w, h) in [(140, 45), (100, 30), (80, 24), (60, 16), (40, 12)] {
+            let mut app = app_live();
+            app.insight = Some(insight_demo());
+            app.dialog = Some(Dialog::Circuits { history: false, cursor: 0 });
+            let (s, _) = render(&mut app, w, h, "circuits");
+            check_dialog_buttons(&app);
+            if w >= 80 {
+                for t in [
+                    "Verbindungen",
+                    " Jetzt ",
+                    " Verlauf ",
+                    "2 Circuits · 3 Verbindungen · 1 warten",
+                    "#16",
+                    "DE guardy ➜ DE midnode ➜ NL exitus",
+                    "4 Min.",
+                    "3 Verb.",
+                    "example.org → www.example.org:443 ×2 · cdn.example.net:443",
+                    "30 s",
+                    "⇉",
+                    "Relays in #16",
+                    "Guard  DE  guardy  91.66.1.2",
+                    "0,05 % des Netzes",
+                    "Familie: 3 Relays",
+                ] {
+                    assert!(s.contains(t), "{t} fehlt bei {w}x{h}:\n{s}");
+                }
+            }
+            if h >= 30 {
+                for t in ["Exit Fast Stable  ·  Ports: accept 80,443", "Fast Guard Stable", "CCCC CCCC CCCC"] {
+                    assert!(s.contains(t), "{t} fehlt bei {w}x{h}:\n{s}");
+                }
+            }
+        }
+        let mut app = app_live();
+        app.insight = Some(insight_demo());
+        app.dialog = Some(Dialog::Circuits { history: false, cursor: 1 });
+        let (s, _) = render(&mut app, 100, 30, "circuits_second");
+        assert!(s.contains("Relays in #21") && s.contains("schwede") && s.contains("accept 1-65535"), "{s}");
+        // Klick auf eine Zeile wählt den Circuit, die Reiter schalten um.
+        let pick = app.dialog_buttons.iter().find(|(_, a)| *a == Action::DialogPick(0)).map(|(r, _)| *r).unwrap();
+        app.act(Action::DialogPick(0));
+        assert_eq!(app.dialog, Some(Dialog::Circuits { history: false, cursor: 0 }), "{pick:?}");
+        assert!(app.dialog_buttons.iter().any(|(_, a)| *a == Action::CircuitsTab(true)));
+
+        app.insight = None;
+        let (s, _) = render(&mut app, 100, 30, "circuits_wait");
+        assert!(s.contains("Frage Tor"), "{s}");
+        app.tor_live = None;
+        let (s, _) = render(&mut app, 100, 30, "circuits_off");
+        assert!(s.contains("Tor läuft nicht"), "{s}");
+
+        // Verlauf: neueste Route oben, die aktuelle ist markiert.
+        let now = std::time::Instant::now();
+        let hops = |exit: &str, cc: &str| {
+            vec![
+                Hop { nick: "guardy".into(), country: Some("de".into()), ip: None },
+                Hop { nick: "midnode".into(), country: Some("de".into()), ip: None },
+                Hop { nick: exit.into(), country: Some(cc.into()), ip: None },
+            ]
+        };
+        app.routes = vec![
+            crate::app::RouteEntry { hops: hops("alt", "ch"), since: now - std::time::Duration::from_secs(600), until: Some(now - std::time::Duration::from_secs(120)) },
+            crate::app::RouteEntry { hops: hops("exitus", "nl"), since: now - std::time::Duration::from_secs(120), until: None },
+        ];
+        app.dialog = Some(Dialog::Circuits { history: true, cursor: 0 });
+        let (s, _) = render(&mut app, 100, 30, "circuits_history");
+        check_dialog_buttons(&app);
+        for t in ["2 Routen in dieser Sitzung", "vor 2 Min.", "aktuell", "vor 10 Min.", "8 Min.", "NL exitus", "CH alt", "Nur im Speicher"] {
+            assert!(s.contains(t), "{t} fehlt:\n{s}");
+        }
+        assert!(s.find("NL exitus").unwrap() < s.find("CH alt").unwrap(), "neueste zuerst:\n{s}");
+        app.routes.clear();
+        let (s, _) = render(&mut app, 100, 30, "circuits_history_empty");
+        assert!(s.contains("Noch keine Route"), "{s}");
+    }
+
+    #[test]
+    fn tiny_windows_do_not_panic() {
+        let dialogs = [
+            None,
+            Some(Dialog::Extras { cursor: 0 }),
+            Some(Dialog::Profiles { cursor: 0, confirm: false }),
+            Some(Dialog::Search { query: "sch".into(), cursor: 0 }),
+            Some(Dialog::SaveProfile { name: "x".into() }),
+            Some(Dialog::LaunchApp { cmd: "firefox".into() }),
+            Some(Dialog::Circuits { history: false, cursor: 0 }),
+            Some(Dialog::Circuits { history: true, cursor: 0 }),
+        ];
+        for (w, h) in [(30, 8), (20, 5), (12, 3), (1, 1), (200, 6), (8, 60), (40, 12), (41, 13), (45, 15), (60, 12), (40, 40)] {
+            for d in &dialogs {
+                let mut app = app_live();
+                app.insight = Some(insight_demo());
+                app.dialog = d.clone();
+                let _ = render(&mut app, w, h, "tiny");
+                app.show_help = true;
+                let _ = render(&mut app, w, h, "tiny_help");
+            }
+        }
+    }
+
+    #[test]
+    fn small_helpers() {
+        assert_eq!(short_duration(42), "42 s");
+        assert_eq!(short_duration(240), "4 Min.");
+        assert_eq!(short_duration(3900), "1 Std. 5 Min.");
+        assert_eq!(weight_share(0, 100), None);
+        assert_eq!(weight_share(1, 0), None);
+        assert_eq!(weight_share(1, 1_000_000).as_deref(), Some("<0,01 %"));
+        assert_eq!(weight_share(2_500, 100_000).as_deref(), Some("2,50 %"));
+        assert_eq!(fp_groups("ABCDEFGH12"), "ABCD EFGH 12");
+        assert_eq!(ellipsize("abcdef", 4), "abc…");
+        assert_eq!(ellipsize("abc", 4), "abc");
+        assert_eq!(hop_role(0, 4), Role::Entry);
+        assert_eq!(hop_role(2, 4), Role::Middle);
+        assert_eq!(hop_role(3, 4), Role::Exit);
+    }
+
+    #[test]
+    fn route_click_opens_connections() {
+        let mut app = app_live();
+        let _ = render(&mut app, 120, 40, "route_click");
+        let r = app.buttons.iter().find(|(_, a)| *a == Action::OpenCircuits).map(|(r, _)| *r).expect("Route klickbar");
+        assert_eq!(r.height, 1);
+        check_buttons(&app, 120, 40);
+        let (s, _) = render(&mut app, 120, 40, "route_title");
+        assert!(s.contains("h: Details"), "{s}");
     }
 
     /// Keine zwei Klickflächen überlappen, alle liegen im Frame.
@@ -1866,6 +2352,7 @@ mod tests {
             name: n.into(),
             country: crate::countries::from_filename(n),
             path: n.into(),
+            kind: VpnKind::WireGuard,
         };
         let mut app = App::new(tx, vec!["mullvad".into()], vec![cfg("ch-zrh-wg-001"), cfg("de-fra-wg-001")]);
         let (s, _) = render(&mut app, 100, 30, "vpn");
@@ -1984,7 +2471,7 @@ mod tests {
     fn vpn_box_grows_into_list() {
         let (tx, _rx) = std::sync::mpsc::channel();
         std::mem::forget(_rx);
-        let cfg = |n: &str| VpnConfig { provider: "mullvad".into(), name: n.into(), country: crate::countries::from_filename(n), path: n.into() };
+        let cfg = |n: &str| VpnConfig { provider: "mullvad".into(), name: n.into(), country: crate::countries::from_filename(n), path: n.into(), kind: VpnKind::WireGuard };
         let mut app = App::new(tx, vec!["mullvad".into()], vec![cfg("ch-zrh-wg-001"), cfg("de-fra-wg-001"), cfg("se-sto-wg-001")]);
         app.is_root = true;
         render(&mut app, 100, 30, "vpn_drag");
@@ -2103,7 +2590,7 @@ mod tests {
         crate::i18n::set(crate::i18n::Lang::En);
         let (tx, _rx) = std::sync::mpsc::channel();
         std::mem::forget(_rx);
-        let cfg = |n: &str| VpnConfig { provider: "proton".into(), name: n.into(), country: crate::countries::from_filename(n), path: n.into() };
+        let cfg = |n: &str| VpnConfig { provider: "proton".into(), name: n.into(), country: crate::countries::from_filename(n), path: n.into(), kind: VpnKind::WireGuard };
         let mut app = App::new(tx, vec!["proton".into()], vec![cfg("NL-FREE-12"), cfg("CH-FREE-3")]);
         app.is_root = true;
         app.stats = Some(stats());

@@ -16,6 +16,10 @@ fn candidates(home: &Path) -> Vec<PathBuf> {
         home.join("tor-browser"),
         home.join("Downloads/tor-browser"),
         PathBuf::from("/opt/tor-browser"),
+        // macOS und Windows
+        PathBuf::from("/Applications/Tor Browser.app"),
+        home.join("Applications/Tor Browser.app"),
+        home.join("Desktop/Tor Browser"),
     ];
     // Auch tor-browser_de, tor-browser-linux-x86_64-14.0 …
     for dir in [home.to_path_buf(), home.join("Downloads"), home.join("Desktop"), home.join("Schreibtisch")] {
@@ -40,7 +44,11 @@ fn script_in(p: &Path) -> Option<PathBuf> {
     if p.is_file() {
         return Some(p.to_path_buf());
     }
-    ["Browser/start-tor-browser", "start-tor-browser"].iter().map(|s| p.join(s)).find(|s| s.is_file())
+    // Linux: das Startskript. macOS: firefox im App-Bundle. Windows: firefox.exe im Ordner.
+    ["Browser/start-tor-browser", "start-tor-browser", "Contents/MacOS/firefox", "Browser/firefox.exe"]
+        .iter()
+        .map(|s| p.join(s))
+        .find(|s| s.is_file())
 }
 
 /// Findet das Startskript. `explicit` (Option `--tor-browser`) hat Vorrang.
@@ -100,9 +108,12 @@ pub struct Launch<'a> {
 /// Der Befehl, ohne ihn zu starten (testbar).
 pub fn command(l: &Launch) -> Command {
     let mut c = Command::new(l.script);
-    c.arg("--detach");
+    // Nur das Linux-Startskript kennt --detach; firefox selbst läuft ohnehin eigenständig.
+    if l.script.file_name().is_some_and(|n| n == "start-tor-browser") {
+        c.arg("--detach");
+    }
     if let Some((uid, gid)) = l.run_as {
-        c.uid(uid).gid(gid);
+        crate::sys::run_as(&mut c, (uid, gid));
         c.env_clear();
         c.envs(desktop_env(uid, l.home, user_name(uid).as_deref()));
     }
@@ -136,8 +147,6 @@ pub fn launch(l: &Launch) -> Result<(), String> {
     });
     Ok(())
 }
-
-use std::os::unix::process::CommandExt;
 
 #[cfg(test)]
 mod tests {

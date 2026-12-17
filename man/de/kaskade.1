@@ -1,7 +1,7 @@
 .\" -*- coding: UTF-8 -*-
 .\" Manpage für kaskade (deutsch). Die englische liegt in man/kaskade.1.
 .\" Ansehen: man -l man/de/kaskade.1
-.TH KASKADE 1 "Dezember 2026" "kaskade 1.3.1" "Benutzerbefehle"
+.TH KASKADE 1 "Dezember 2026" "kaskade 1.4.0" "Benutzerbefehle"
 .SH NAME
 kaskade \- Tor mit frei wählbaren Entry-, Middle- und Exit-Ländern als Terminal-Oberfläche
 .SH ÜBERSICHT
@@ -9,6 +9,9 @@ kaskade \- Tor mit frei wählbaren Entry-, Middle- und Exit-Ländern als Termina
 .RI [ Optionen ]
 .br
 .B sudo kaskade
+.RI [ Optionen ]
+.br
+.B kaskade \-\-headless
 .RI [ Optionen ]
 .SH BESCHREIBUNG
 .B kaskade
@@ -27,11 +30,12 @@ Tor läuft immer als dein User, nie als root.
 .PP
 Mit
 .B sudo
-gestartet, kann kaskade Tor hinter ein WireGuard-VPN (Mullvad, Proton) in einen eigenen
-Netz-Namespace legen, dessen einziger Weg nach draußen das VPN ist (Kill Switch); der Rest des
-Systems bleibt unberührt.
+gestartet, kann kaskade Tor hinter ein VPN (WireGuard, AmneziaWG oder OpenVPN; z.\ B. Mullvad,
+Proton) in einen eigenen Netz-Namespace legen, dessen einziger Weg nach draußen das VPN ist
+(Kill Switch); der Rest des Systems bleibt unberührt.
 Außerdem kann es beliebige Programme in einem Netz-Namespace starten, der nur Tor erreicht.
 Ohne root sind diese Funktionen aus.
+Unter macOS und Windows läuft kaskade nur mit Tor: kein VPN, kein Programm über Tor, keine Benachrichtigungen.
 .PP
 Wer Relay-Länder einschränkt, ist leichter herauszufiltern.
 kaskade ist nicht anonymer als der Tor Browser; siehe die Datenschutz-Hinweise im README.
@@ -43,13 +47,43 @@ Gleich nach dem Start verbinden.
 .BI \-\-profile " name" \fR|\fI nr
 Mit einem gespeicherten Profil starten und verbinden, per Name oder Nummer (1 bis n).
 .TP
+\fB\-\-entry\fR, \fB\-\-middle\fR, \fB\-\-exit\fR \fIde,nl,...\fR
+Mit diesen Ländern je Rolle starten (ISO-Codes, durch Kommas getrennt) statt mit der letzten
+Auswahl. Rollen ohne Angabe sind automatisch. Nicht zusammen mit
+.BR \-\-profile .
+.TP
+.BI \-\-exclude " de,nl,..."
+Diese Länder nie benutzen, wie „Nie verwenden“ im Rollen-Menü.
+.TP
+.B \-\-headless
+Ohne Fenster laufen, z.\ B. als Dienst oder auf einem Raspberry Pi: sofort verbinden, mit dem Profil,
+den Ländern aus den Optionen oben oder der letzten Auswahl, und das Log auf die Standardausgabe
+schreiben (unter systemd mit der Journal-Priorität jeder Zeile).
+SIGTERM, SIGINT und SIGHUP trennen Tor und das VPN sauber; SIGUSR1 holt eine neue Route.
+Kann der Start so nicht klappen (kein Tor, VPN-Configs ohne root, kein VPN-Server gewählt), endet
+kaskade mit Status 2. Siehe
+.BR DIENST .
+.TP
+.BI \-\-user " name"
+Als root gestartet: Tor, die Dateien in
+.I ~/.config/kaskade
+und Benachrichtigungen gehören diesem User, wie unter sudo. Gedacht für den Dienst
+.BI kaskade@ name .service\fR.
+.TP
 .BI \-\-configs " ordner"
-WireGuard-Configs (Standard:
+VPN-Configs (Standard:
 .IR ~/.config/kaskade ),
-aufgeteilt in
+ein Ordner je Anbieter, z.\ B.
 .I ordner/mullvad/*.conf
 und
-.IR ordner/proton/*.conf .
+.IR ordner/proton/*.ovpn .
+WireGuard- und AmneziaWG-Configs enden auf
+.BR .conf ,
+OpenVPN-Configs auf
+.BR .ovpn .
+Zugangsdaten für OpenVPN stehen in
+.I ordner/<anbieter>/auth.txt
+(Benutzername und Passwort, je eine Zeile).
 .TP
 .BI \-\-socks\-port " port"
 Tor-SOCKS-Port (Standard: 9250).
@@ -77,6 +111,27 @@ Sprache der Oberfläche für diese Sitzung.
 .B \-\-allow\-tor\-without\-vpn
 Tor ohne VPN starten, obwohl VPN-Configs vorhanden sind.
 .TP
+.B \-\-setup\-mullvad
+Mullvad einrichten und beenden: fragt die Kontonummer (unsichtbar beim Tippen), meldet einen
+WireGuard-Schlüssel bei Mullvad an und schreibt je Server eine Config nach
+.IR configs /mullvad/
+(Rechte 600; unter sudo gehören sie dir).
+Ein Schlüssel, der schon in dem Ordner liegt, wird wiederverwendet, damit Mullvad kein weiteres Gerät zählt.
+Configs, die diese Option früher geschrieben hat und nicht mehr braucht, werden gelöscht; selbst geladene bleiben.
+Die Verbindung zu api.mullvad.net geht direkt, nicht über Tor.
+.TP
+.BI \-\-countries " de,ch,..."
+Mit
+.BR \-\-setup\-mullvad :
+nur Server in diesen Ländern (ISO-Codes). Standard: alle Länder.
+.TP
+.BI \-\-per\-country " n"
+Mit
+.BR \-\-setup\-mullvad :
+höchstens
+.I n
+Server je Land, verteilt auf seine Städte (Standard 2; 0 = alle).
+.TP
 .BR \-V ", " \-\-version
 Version anzeigen.
 .TP
@@ -101,6 +156,10 @@ Rollen-Menü für das Land / nächstes Land.
 .BR n " / " i
 Neue Tor-Route / Exit und IP jetzt prüfen.
 .TP
+.B h
+Verbindungen: Tors Circuits mit den Zielen, die sie nutzen, Details ihrer Relays (Flags, Anteil am
+Netz, Familie, Exit-Ports) und der Routenverlauf dieser Sitzung (nur im Speicher).
+.TP
 .BR s " / " v
 Nächster VPN-Server / VPN-Liste aufklappen.
 .TP
@@ -117,6 +176,30 @@ Beenden; trennt Tor und das VPN.
 .PP
 Die Maus geht auch: Land anklicken öffnet das Rollen-Menü, Karte ziehen oder scrollen,
 Ränder ziehen ändert die Größen.
+.SH DIENST
+Die Pakete bringen zwei systemd-Units mit (nicht aktiviert):
+.TP
+.B kaskade@.service
+Systemdienst mit VPN. Er läuft als root; Tor und die Dateien gehören dem User hinter dem @:
+.RS
+.B sudo systemctl enable \-\-now kaskade@$USER
+.RE
+.TP
+.B kaskade.service
+User-Dienst, nur Tor:
+.RS
+.B systemctl \-\-user enable \-\-now kaskade
+.RE
+.PP
+Länder, VPN-Server und Extras kommen aus der letzten Auswahl in der TUI. Für einen anderen Start
+ExecStart mit
+.B systemctl edit
+ändern, z.\ B. um
+.B \-\-profile 1
+ergänzen. Das Log steht im Journal:
+.BR "journalctl \-u kaskade@$USER" .
+Eine neue Route:
+.BR "systemctl kill \-s USR1 kaskade@$USER" .
 .SH DATEIEN
 .TP
 .I ~/.config/kaskade/ui.toml
@@ -129,7 +212,13 @@ Gespeicherte Profile: Länder je Rolle, VPN-Server, Bridges und Routen-Timer.
 Eigene Bridges, eine pro Zeile (obfs4, WebTunnel, Snowflake, meek).
 .TP
 .I ~/.config/kaskade/<anbieter>/*.conf
-WireGuard-Configs.
+WireGuard- und AmneziaWG-Configs.
+.TP
+.I ~/.config/kaskade/<anbieter>/*.ovpn
+OpenVPN-Configs.
+.TP
+.I ~/.config/kaskade/<anbieter>/auth.txt
+Zugangsdaten für OpenVPN (Benutzername, Passwort; chmod 600).
 .TP
 .I ~/.cache/kaskade/relays.tsv
 Relay-Zahlen je Land aus dem letzten Konsens.
@@ -137,6 +226,10 @@ Relay-Zahlen je Land aus dem letzten Konsens.
 .I /run/kaskade
 Tor-Daten und Laufzeitdateien beim Start mit sudo (sonst
 .IR $XDG_RUNTIME_DIR/kaskade ).
+.TP
+.IR /usr/lib/systemd/system/kaskade@.service ", " /usr/lib/systemd/user/kaskade.service
+Die Dienst-Units, siehe
+.BR DIENST .
 .SH UMGEBUNG
 .TP
 .BR LANGUAGE ", " LC_ALL ", " LC_MESSAGES ", " LANG
@@ -151,9 +244,16 @@ Gesetzt und nicht leer: kaskade zeichnet ohne Farben, solange in den Extras kein
 .TP
 .BR SUDO_UID ", " SUDO_GID ", " SUDO_USER
 Von sudo gesetzt: Tor, Tor Browser und Programme laufen als dieser User.
+.TP
+.B JOURNAL_STREAM
+Von systemd gesetzt: Mit
+.B \-\-headless
+tragen die Logzeilen dann Journal-Prioritäten.
 .SH RÜCKGABEWERT
-0 beim normalen Beenden, 1 bei Fehlern mit Terminal oder Dateien, 2 bei ungültigen Optionen oder
-unbekanntem Profil.
+0 beim normalen Beenden, 1 bei Fehlern mit Terminal oder Dateien, 2 bei ungültigen Optionen,
+unbekanntem Profil oder, mit
+.BR \-\-headless ,
+einem Start, der so nicht klappen kann.
 .SH SIEHE AUCH
 .BR tor (1),
 .BR torsocks (1),

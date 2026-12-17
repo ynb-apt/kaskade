@@ -8,18 +8,24 @@ mod browser;
 mod countries;
 mod fwd;
 mod geo;
+mod headless;
+mod insight;
+mod mullvad;
 mod notify;
 mod relays;
 #[cfg(test)]
 mod screenshots;
 mod selection;
+mod signals;
 mod store;
+mod sys;
 mod theme;
 mod tor;
 mod ui;
 mod vpn;
 mod worker;
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Duration;
@@ -31,21 +37,32 @@ use ratatui::crossterm::execute;
 use app::{App, MarkerStyle};
 use i18n::Lang;
 use relays::RelayStats;
+use selection::Selection;
 use tor::TorSettings;
 use worker::{Level, Worker};
 
 const HELP_DE: &str = "\
-kaskade – Tor mit frei wählbaren Entry-/Middle-/Exit-Ländern, optional hinter WireGuard-VPN
+kaskade – Tor mit frei wählbaren Entry-/Middle-/Exit-Ländern, optional hinter einem VPN
 
 Benutzung:  kaskade [Optionen]          (nur Tor)
-            sudo kaskade [Optionen]     (mit VPN aus ~/.config/kaskade/<anbieter>/*.conf,
-                                         das VPN gilt nur für Tor)
+            sudo kaskade [Optionen]     (mit VPN aus ~/.config/kaskade/<anbieter>/*.conf
+                                         oder *.ovpn, das VPN gilt nur für Tor)
+            kaskade --headless [...]    (ohne Fenster, z. B. als systemd-Dienst)
 
 Optionen:
   -c, --connect              Gleich nach dem Start verbinden
   --profile <name|nr>        Mit diesem gespeicherten Profil starten und verbinden
-  --configs <dir>            WireGuard-Configs (Standard: ~/.config/kaskade)
-                             Struktur: <dir>/mullvad/*.conf, <dir>/proton/*.conf
+  --entry, --middle, --exit <de,nl,…>
+                             Mit diesen Ländern je Rolle starten statt mit der letzten
+                             Auswahl; Rollen ohne Angabe sind automatisch
+  --exclude <de,nl,…>        Diese Länder nie benutzen
+  --headless                 Ohne Fenster: verbindet sofort, Log nach stdout (unter systemd
+                             ins Journal), Ende mit SIGTERM oder Strg+C, SIGUSR1 = neue Route
+  --user <name>              Als root gestartet: Tor und Dateien gehören diesem User wie
+                             unter sudo (für den systemd-Dienst kaskade@<name>)
+  --configs <dir>            VPN-Configs (Standard: ~/.config/kaskade); WireGuard und
+                             AmneziaWG als *.conf, OpenVPN als *.ovpn (Zugang: auth.txt)
+                             Struktur: <dir>/mullvad/*.conf, <dir>/proton/*.ovpn
   --socks-port <port>        Tor-SOCKS-Port (Standard: 9250)
   --control-port <port>      Tor-Control-Port (Standard: 9251)
   --http-port <port>         HTTP-Proxy (Standard: SOCKS-Port + 2, also 9252; abschaltbar mit o)
@@ -53,6 +70,10 @@ Optionen:
   --marker <stil>            Kartenstil: braille (Standard), halfblock, dot
   --lang <de|en>             Sprache (Standard: Systemsprache; umschaltbar mit o)
   --allow-tor-without-vpn    Tor ohne VPN starten, obwohl VPN-Configs vorhanden sind
+  --setup-mullvad            Mullvad einrichten: fragt die Kontonummer (unsichtbar), meldet
+                             einen Schlüssel an und schreibt Configs nach <configs>/mullvad/
+    --countries <de,ch,…>    dabei nur diese Länder (Standard: alle)
+    --per-country <n>        dabei Server je Land (Standard: 2, 0 = alle)
   -V, --version              Version anzeigen
   -h, --help                 Diese Hilfe
 
@@ -66,17 +87,27 @@ Ohne Farben: NO_COLOR=1. Mehr: man kaskade.
 ";
 
 const HELP_EN: &str = "\
-kaskade – Tor with selectable entry/middle/exit countries, optionally behind a WireGuard VPN
+kaskade – Tor with selectable entry/middle/exit countries, optionally behind a VPN
 
 Usage:  kaskade [options]          (Tor only)
-        sudo kaskade [options]     (with a VPN from ~/.config/kaskade/<provider>/*.conf,
-                                    the VPN applies to Tor only)
+        sudo kaskade [options]     (with a VPN from ~/.config/kaskade/<provider>/*.conf
+                                    or *.ovpn, the VPN applies to Tor only)
+        kaskade --headless [...]   (without a window, e.g. as a systemd service)
 
 Options:
   -c, --connect              Connect right after starting
   --profile <name|no>        Start and connect with this saved profile
-  --configs <dir>            WireGuard configs (default: ~/.config/kaskade)
-                             Layout: <dir>/mullvad/*.conf, <dir>/proton/*.conf
+  --entry, --middle, --exit <de,nl,…>
+                             Start with these countries per role instead of the last
+                             choice; roles not given are automatic
+  --exclude <de,nl,…>        Never use these countries
+  --headless                 No window: connects at once, log to stdout (into the journal
+                             under systemd), stop with SIGTERM or Ctrl+C, SIGUSR1 = new route
+  --user <name>              Started as root: Tor and files belong to this user, as under
+                             sudo (for the systemd service kaskade@<name>)
+  --configs <dir>            VPN configs (default: ~/.config/kaskade); WireGuard and
+                             AmneziaWG as *.conf, OpenVPN as *.ovpn (login: auth.txt)
+                             Layout: <dir>/mullvad/*.conf, <dir>/proton/*.ovpn
   --socks-port <port>        Tor SOCKS port (default: 9250)
   --control-port <port>      Tor control port (default: 9251)
   --http-port <port>         HTTP proxy (default: SOCKS port + 2, i.e. 9252; can be turned off with o)
@@ -84,6 +115,10 @@ Options:
   --marker <style>           Map style: braille (default), halfblock, dot
   --lang <de|en>             Language (default: system language; can be changed with o)
   --allow-tor-without-vpn    Start Tor without a VPN even though VPN configs exist
+  --setup-mullvad            Set up Mullvad: asks for the account number (hidden), registers
+                             a key and writes configs to <configs>/mullvad/
+    --countries <de,ch,…>    only these countries (default: all)
+    --per-country <n>        servers per country (default: 2, 0 = all)
   -V, --version              Show the version
   -h, --help                 This help
 
@@ -106,9 +141,27 @@ struct Args {
     profile: Option<String>,
     http_port: Option<u16>,
     tor_browser: Option<PathBuf>,
+    setup_mullvad: bool,
+    countries: Vec<&'static str>,
+    per_country: Option<usize>,
+    headless: bool,
+    user: Option<String>,
+    /// Länder von der Kommandozeile, je Rolle; None: nicht angegeben.
+    roles: [Option<Vec<&'static str>>; 4],
 }
 
-fn parse_args() -> Result<Args, String> {
+impl Args {
+    /// Auswahl aus --entry/--middle/--exit/--exclude, wenn mindestens eine davon da ist.
+    fn selection(&self) -> Option<Selection> {
+        if self.roles.iter().all(Option::is_none) {
+            return None;
+        }
+        let [entry, middle, exit, exclude] = self.roles.clone().map(Option::unwrap_or_default);
+        Some(Selection { entry, middle, exit, exclude })
+    }
+}
+
+fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
     let mut a = Args {
         configs: None,
         socks_port: 9250,
@@ -119,8 +172,14 @@ fn parse_args() -> Result<Args, String> {
         profile: None,
         http_port: None,
         tor_browser: None,
+        setup_mullvad: false,
+        countries: Vec::new(),
+        per_country: None,
+        headless: false,
+        user: None,
+        roles: Default::default(),
     };
-    let mut it = env::args().skip(1);
+    let mut it = args.into_iter();
     while let Some(arg) = it.next() {
         let mut val = |name: &str| it.next().ok_or(tf!("{name} braucht einen Wert", "{name} needs a value"));
         match arg.as_str() {
@@ -150,8 +209,45 @@ fn parse_args() -> Result<Args, String> {
             "--profile" | "--profil" => a.profile = Some(val("--profile")?),
             "--http-port" => a.http_port = Some(val("--http-port")?.parse().map_err(|_| bad_port())?),
             "--tor-browser" => a.tor_browser = Some(PathBuf::from(val("--tor-browser")?)),
+            "--setup-mullvad" => a.setup_mullvad = true,
+            "--countries" => a.countries = country_list(&val("--countries")?)?,
+            "--per-country" => {
+                let v = val("--per-country")?;
+                a.per_country = Some(v.parse().map_err(|_| tf!("--per-country: keine Zahl: {v}", "--per-country: not a number: {v}"))?);
+            }
+            "--headless" => a.headless = true,
+            "--user" => a.user = Some(val("--user")?),
+            role @ ("--entry" | "--middle" | "--exit" | "--exclude") => {
+                let i = ["--entry", "--middle", "--exit", "--exclude"].iter().position(|r| *r == role).unwrap_or(0);
+                a.roles[i] = Some(country_list(&val(role)?)?);
+            }
             other => return Err(tf!("Unbekannte Option: {other} (--help)", "Unknown option: {other} (--help)")),
         }
+    }
+    if !a.setup_mullvad && (!a.countries.is_empty() || a.per_country.is_some()) {
+        return Err(t!("--countries und --per-country gehören zu --setup-mullvad.", "--countries and --per-country belong to --setup-mullvad.").into());
+    }
+    if let Some(sel) = a.selection() {
+        if a.profile.is_some() {
+            return Err(t!(
+                "--profile und --entry/--middle/--exit/--exclude schließen sich aus.",
+                "--profile and --entry/--middle/--exit/--exclude exclude each other."
+            )
+            .into());
+        }
+        if let Some(cc) = sel.exclude.iter().find(|cc| sel.entry.contains(cc) || sel.middle.contains(cc) || sel.exit.contains(cc)) {
+            return Err(tf!(
+                "{cc} steht in --exclude und zugleich in einer Rolle.",
+                "{cc} is in --exclude and in a role at the same time."
+            ));
+        }
+    }
+    if a.setup_mullvad && !cfg!(target_os = "linux") {
+        // Würde ein Gerät im Mullvad-Konto belegen, für Configs, die hier nie benutzt werden.
+        return Err(t!("VPN vor Tor gibt es nur unter Linux – --setup-mullvad auch.", "A VPN in front of Tor is Linux only – so is --setup-mullvad.").into());
+    }
+    if a.headless && a.setup_mullvad {
+        return Err(t!("--headless und --setup-mullvad passen nicht zusammen.", "--headless and --setup-mullvad don't go together.").into());
     }
     let ports = [a.socks_port, a.control_port, a.http_port.unwrap_or(a.socks_port.wrapping_add(2))];
     if ports[0] == ports[1] || ports[0] == ports[2] || ports[1] == ports[2] {
@@ -166,6 +262,18 @@ fn parse_args() -> Result<Args, String> {
     Ok(a)
 }
 
+/// „de, ch se“ → [de, ch, se]; ein unbekannter Code ist ein Fehler, kein stilles Weglassen.
+fn country_list(v: &str) -> Result<Vec<&'static str>, String> {
+    let mut out = Vec::new();
+    for t in v.split([',', ' ', ';']).filter(|t| !t.is_empty()) {
+        let cc = countries::normalize(t).ok_or(tf!("unbekanntes Land: {t} (ISO-Code wie de, ch, se)", "unknown country: {t} (ISO code like de, ch, se)"))?;
+        if !out.contains(&cc) {
+            out.push(cc);
+        }
+    }
+    Ok(out)
+}
+
 fn bad_port() -> String {
     t!("ungültiger Port", "invalid port").to_string()
 }
@@ -173,38 +281,61 @@ fn bad_port() -> String {
 /// Sprache vor allem anderen, damit schon --help und Fehlermeldungen passen:
 /// `--lang`, sonst die gemerkte Wahl aus ui.toml, sonst die Systemsprache.
 fn pick_lang(args: &[String], saved: Option<Lang>) -> Lang {
-    let flag = args.iter().position(|a| a == "--lang").and_then(|i| args.get(i + 1)).and_then(|v| Lang::parse(v));
+    let flag = early_value(args, "--lang").and_then(|v| Lang::parse(&v));
     flag.or(saved).unwrap_or_else(|| Lang::from_env(|k| env::var(k).ok()))
 }
 
-/// Effektive UID aus /proc (spart eine libc-Abhängigkeit).
+/// Effektive UID (ohne libc-Crate; libc selbst ist immer gelinkt). Ohne Unix: u32::MAX, nie root.
 pub fn euid() -> u32 {
-    fs::read_to_string("/proc/self/status")
-        .ok()
-        .and_then(|s| {
-            s.lines()
-                .find(|l| l.starts_with("Uid:"))
-                .and_then(|l| l.split_whitespace().nth(2))
-                .and_then(|v| v.parse().ok())
-        })
-        .unwrap_or(u32::MAX)
+    #[cfg(unix)]
+    {
+        extern "C" {
+            fn geteuid() -> u32;
+        }
+        // SAFETY: geteuid hat keine Vorbedingungen und kann nicht fehlschlagen.
+        unsafe { geteuid() }
+    }
+    #[cfg(not(unix))]
+    {
+        u32::MAX
+    }
+}
+
+/// Laufzeitordner für Tors Daten: mit sudo unter Linux /run/kaskade, sonst der des Users.
+fn runtime_dir(is_root: bool, uid: u32, xdg_runtime: Option<String>) -> PathBuf {
+    if is_root && cfg!(target_os = "linux") {
+        return PathBuf::from("/run/kaskade");
+    }
+    match xdg_runtime.filter(|d| !d.is_empty()) {
+        Some(d) => PathBuf::from(d).join("kaskade"),
+        None if uid == u32::MAX => env::temp_dir().join("kaskade"),
+        None => env::temp_dir().join(format!("kaskade-{uid}")),
+    }
+}
+
+/// UID, GID und Home eines Users laut /etc/passwd.
+fn passwd_user(passwd: &str, name: &str) -> Option<(u32, u32, PathBuf)> {
+    let f: Vec<&str> = passwd.lines().map(|l| l.split(':').collect::<Vec<_>>()).find(|f| f.first() == Some(&name))?;
+    Some((f.get(2)?.parse().ok()?, f.get(3)?.parse().ok()?, PathBuf::from(f.get(5)?)))
 }
 
 /// Home des aufrufenden Users – auch unter sudo.
 fn user_home() -> PathBuf {
     if let Ok(user) = env::var("SUDO_USER") {
-        if let Ok(passwd) = fs::read_to_string("/etc/passwd") {
-            if let Some(home) = passwd
-                .lines()
-                .map(|l| l.split(':').collect::<Vec<_>>())
-                .find(|f| f.first() == Some(&user.as_str()))
-                .and_then(|f| f.get(5).map(|h| h.to_string()))
-            {
-                return PathBuf::from(home);
-            }
+        if let Some((_, _, home)) = fs::read_to_string("/etc/passwd").ok().and_then(|p| passwd_user(&p, &user)) {
+            return home;
         }
     }
-    env::var("HOME").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from("/root"))
+    // Windows kennt kein HOME, nur USERPROFILE.
+    env::var_os("HOME")
+        .or_else(|| env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/root"))
+}
+
+/// Wert einer Option schon vor dem eigentlichen Parsen (Sprache, Dienst-User).
+fn early_value(args: &[String], name: &str) -> Option<String> {
+    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned()
 }
 
 /// Schreibt eine Datei im Home des Users. Unter sudo gehören Datei und neue Ordner dem User.
@@ -212,14 +343,14 @@ pub fn write_user_file(path: &Path, content: &str, owner: Option<(u32, u32)>) ->
     if let Some(dir) = path.parent() {
         if !dir.exists() {
             fs::create_dir_all(dir)?;
-            if let Some((u, g)) = owner {
-                std::os::unix::fs::chown(dir, Some(u), Some(g))?;
+            if let Some(ids) = owner {
+                sys::chown(dir, ids)?;
             }
         }
     }
     fs::write(path, content)?;
-    if let Some((u, g)) = owner {
-        std::os::unix::fs::chown(path, Some(u), Some(g))?;
+    if let Some(ids) = owner {
+        sys::chown(path, ids)?;
     }
     Ok(())
 }
@@ -233,11 +364,20 @@ fn find_profile(list: &[store::Profile], want: &str) -> Option<usize> {
 }
 
 fn main() -> io::Result<()> {
-    let home = user_home();
+    let raw: Vec<String> = env::args().collect();
+    // Als Dienst (--user): Dateien, Tor und Benachrichtigungen gehören diesem User, wie unter sudo.
+    let service_user = early_value(&raw, "--user").map(|name| {
+        let entry = fs::read_to_string("/etc/passwd").ok().and_then(|p| passwd_user(&p, &name));
+        (name, entry)
+    });
+    let home = match &service_user {
+        Some((_, Some((_, _, home)))) => home.clone(),
+        _ => user_home(),
+    };
     let ui_path = home.join(".config/kaskade/ui.toml");
     let state = fs::read_to_string(&ui_path).map(|t| store::parse_state(&t)).unwrap_or_default();
-    i18n::set(pick_lang(&env::args().collect::<Vec<_>>(), state.settings.lang));
-    let args = match parse_args() {
+    i18n::set(pick_lang(&raw, state.settings.lang));
+    let args = match parse_args(raw.iter().skip(1).cloned()) {
         Ok(a) => a,
         Err(e) => {
             eprintln!("{e}");
@@ -247,20 +387,43 @@ fn main() -> io::Result<()> {
 
     let uid = euid();
     let is_root = uid == 0;
-    let sudo_ids: Option<(u32, u32)> = match (env::var("SUDO_UID"), env::var("SUDO_GID")) {
-        (Ok(u), Ok(g)) => u.parse().ok().zip(g.parse().ok()),
+    if let Some((name, entry)) = &service_user {
+        let why = match entry {
+            _ if !is_root => t!(
+                "--user geht nur als root (z. B. im systemd-Dienst kaskade@.service).",
+                "--user only works as root (e.g. in the systemd service kaskade@.service)."
+            )
+            .to_string(),
+            None => tf!("--user: unbekannter User {name}", "--user: unknown user {name}"),
+            Some(_) => String::new(),
+        };
+        if !why.is_empty() {
+            eprintln!("{why}");
+            std::process::exit(2);
+        }
+    }
+    let sudo_ids: Option<(u32, u32)> = match (&service_user, env::var("SUDO_UID"), env::var("SUDO_GID")) {
+        (Some((_, Some((u, g, _)))), _, _) => Some((*u, *g)),
+        (_, Ok(u), Ok(g)) => u.parse().ok().zip(g.parse().ok()),
         _ => None,
     };
-    let run_dir = if is_root {
-        PathBuf::from("/run/kaskade")
-    } else {
-        env::var("XDG_RUNTIME_DIR")
-            .map(|d| PathBuf::from(d).join("kaskade"))
-            .unwrap_or_else(|_| PathBuf::from(format!("/tmp/kaskade-{uid}")))
-    };
+    let run_dir = runtime_dir(is_root, uid, env::var("XDG_RUNTIME_DIR").ok());
+    let owner = if is_root { sudo_ids } else { None };
+    if args.setup_mullvad {
+        let config_dir = args.configs.clone().unwrap_or_else(|| home.join(".config/kaskade"));
+        match mullvad::setup(&config_dir, owner, &args.countries, args.per_country.unwrap_or(mullvad::PER_COUNTRY)) {
+            Ok(summary) => {
+                println!("{summary}");
+                std::process::exit(0);
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
+        }
+    }
     fs::create_dir_all(&run_dir)?;
 
-    let owner = if is_root { sudo_ids } else { None };
     let profiles_path = home.join(".config/kaskade/profiles.conf");
     let profiles = fs::read_to_string(&profiles_path).map(|t| store::parse_profiles(&t)).unwrap_or_default();
     // Unbekanntes Profil: noch vor der TUI abbrechen, mit der Liste der vorhandenen.
@@ -288,7 +451,17 @@ fn main() -> io::Result<()> {
     };
     let cache_path = home.join(".cache/kaskade/relays.tsv");
     let config_dir = args.configs.clone().unwrap_or_else(|| home.join(".config/kaskade"));
-    let (providers, configs, warnings) = vpn::discover(&config_dir);
+    let (mut providers, mut configs, mut warnings) = vpn::discover(&config_dir);
+    // Das VPN braucht Netz-Namespaces, die gibt es nur unter Linux. Sonst nur Tor.
+    if !cfg!(target_os = "linux") && !configs.is_empty() {
+        let dir = config_dir.display();
+        warnings = vec![tf!(
+            "VPN vor Tor gibt es nur unter Linux – die Configs in {dir} bleiben unbenutzt.",
+            "A VPN in front of Tor is Linux only – the configs in {dir} stay unused."
+        )];
+        providers.clear();
+        configs.clear();
+    }
     let has_configs = !configs.is_empty();
 
     let middle = tor::supports_option("MiddleNodes");
@@ -304,6 +477,7 @@ fn main() -> io::Result<()> {
             // Tor nie als root laufen lassen.
             run_as: if is_root { sudo_ids } else { None },
             middle_supported: middle.unwrap_or(true),
+            geoip: tor::bundle_geoip(),
         },
         run_dir: run_dir.clone(),
         is_root,
@@ -325,7 +499,9 @@ fn main() -> io::Result<()> {
     app.settings = state.settings.clone();
     app.is_root = is_root;
     app.env_theme = theme::Theme::effective(None, env::var("NO_COLOR").ok().as_deref());
-    app.notifier = notify::Notifier::new(notify::find_tool(bridges::BIN_DIRS), owner, home.clone());
+    // notify-send/gdbus sprechen den Linux-Desktop an; ein gdbus aus Homebrew hätte unter macOS niemanden.
+    let tool = if cfg!(target_os = "linux") { notify::find_tool(bridges::BIN_DIRS) } else { None };
+    app.notifier = notify::Notifier::new(tool, owner, home.clone());
     app.middle_supported = middle.unwrap_or(true);
     app.marker = args
         .marker
@@ -342,15 +518,25 @@ fn main() -> io::Result<()> {
     if args.allow_tor_without_vpn {
         app.vpn_sel = None;
     }
-    // Letzte Auswahl wiederherstellen. „Ohne VPN“ wird bewusst nicht übernommen: Wer ohne VPN
-    // will, wählt das pro Sitzung (s, Profil) oder startet mit --allow-tor-without-vpn.
-    let mut restored = state.sel;
+    // Länder von der Kommandozeile, sonst die letzte Auswahl. „Ohne VPN“ wird bewusst nicht
+    // übernommen: Wer ohne VPN will, wählt das pro Sitzung (s, Profil) oder startet mit
+    // --allow-tor-without-vpn.
+    let from_args = args.selection();
+    let mut restored = from_args.clone().unwrap_or(state.sel);
     if !app.middle_supported {
         restored.middle.clear();
     }
-    let restored_note = (!restored.is_empty() && start_profile.is_none())
-        .then(|| tf!("Letzte Auswahl: {} (a: alles automatisch).", "Last selection: {} (a: all automatic).", worker::summary(&restored)));
-    if restored_note.is_some() {
+    let restored_note = (!restored.is_empty() && start_profile.is_none()).then(|| {
+        let s = worker::summary(&restored);
+        if from_args.is_some() || args.headless {
+            tf!("Auswahl: {s}", "Selection: {s}")
+        } else {
+            tf!("Letzte Auswahl: {s} (a: alles automatisch).", "Last selection: {s} (a: all automatic).")
+        }
+    });
+    if from_args.is_some() {
+        app.take_sel(restored);
+    } else if restored_note.is_some() {
         app.sel = restored;
     }
     if !args.allow_tor_without_vpn && matches!(state.vpn, store::VpnChoice::Server(_)) {
@@ -358,7 +544,7 @@ fn main() -> io::Result<()> {
     }
 
     match middle {
-        None => app.log(Level::Err, t!("tor nicht gefunden – sudo apt install tor", "tor not found – sudo apt install tor")),
+        None => app.log(Level::Err, tor::install_hint()),
         Some(false) => app.log(
             Level::Warn,
             t!(
@@ -368,10 +554,19 @@ fn main() -> io::Result<()> {
         ),
         Some(true) => {}
     }
+    if is_root && !cfg!(target_os = "linux") {
+        app.log(
+            Level::Warn,
+            t!(
+                "sudo ist hier unnötig: Ohne Linux gibt es kein VPN, und Tor sollte nicht als root laufen.",
+                "sudo is not needed here: without Linux there is no VPN, and Tor should not run as root."
+            ),
+        );
+    }
     if has_configs {
         let (n, dir) = (app.configs.len(), config_dir.display());
         app.log(Level::Info, tf!("{n} VPN-Configs aus {dir}", "{n} VPN configs from {dir}"));
-        if args.allow_tor_without_vpn {
+        if args.allow_tor_without_vpn && !args.headless {
             app.log(
                 Level::Info,
                 t!(
@@ -380,6 +575,8 @@ fn main() -> io::Result<()> {
                 ),
             );
         }
+    } else if args.headless {
+        app.log(Level::Info, t!("Kein VPN eingerichtet: Tor verbindet direkt über deinen ISP.", "No VPN set up: Tor connects directly through your ISP."));
     } else {
         app.log(
             Level::Info,
@@ -401,11 +598,15 @@ fn main() -> io::Result<()> {
             ),
         );
     }
-    if app.stats.is_some() {
+    if app.stats.is_some() && !args.headless {
         app.log(Level::Info, t!("Relay-Länder aus dem Cache; frische Daten nach dem Tor-Start.", "Relay countries from the cache; fresh data once Tor has started."));
     }
     if let Some(n) = restored_note {
         app.log(Level::Info, n);
+    }
+    signals::install_stop();
+    if args.headless {
+        return run_headless(app, start_profile, middle.is_some(), &cmd_tx, &ev_rx, worker);
     }
     if app.profiles.is_empty() {
         app.log(Level::Info, t!("Land anklicken oder / zum Suchen · c verbindet · ? zeigt alle Tasten.", "Click a country or / to search · c connects · ? shows all keys."));
@@ -434,9 +635,15 @@ fn main() -> io::Result<()> {
 
     let res = (|| -> io::Result<()> {
         while !app.quit {
+            // SIGTERM, SIGHUP (Terminal zu): wie q, damit Tor und VPN sauber getrennt werden.
+            if signals::stop_requested() {
+                app.quit = true;
+                break;
+            }
             while let Ok(ev) = ev_rx.try_recv() {
                 app.on_event(ev);
             }
+            app.tick();
             terminal.draw(|f| ui::draw(f, &mut app))?;
             if event::poll(Duration::from_millis(100))? {
                 match event::read()? {
@@ -451,26 +658,135 @@ fn main() -> io::Result<()> {
 
     let _ = execute!(io::stdout(), DisableMouseCapture);
     ratatui::restore();
-    println!("{}", t!("kaskade: trenne Tor und VPN …", "kaskade: disconnecting Tor and VPN …"));
+    // Nach SIGHUP ist das Terminal weg: Schreibfehler dürfen das Aufräumen nicht verhindern.
+    let mut out = io::stdout();
+    let _ = writeln!(out, "{}", t!("kaskade: trenne Tor und VPN …", "kaskade: disconnecting Tor and VPN …"));
     let _ = cmd_tx.send(worker::Cmd::Quit);
     let _ = worker.join();
-    println!("{}", t!("kaskade: fertig.", "kaskade: done."));
+    let _ = writeln!(out, "{}", t!("kaskade: fertig.", "kaskade: done."));
     res
+}
+
+/// Ohne Fenster: prüfen, verbinden, bis zum Signal laufen, dann trennen.
+fn run_headless(
+    mut app: App,
+    profile: Option<usize>,
+    tor_found: bool,
+    cmd_tx: &mpsc::Sender<worker::Cmd>,
+    ev_rx: &mpsc::Receiver<worker::Event>,
+    worker: std::thread::JoinHandle<()>,
+) -> io::Result<()> {
+    let mut out = io::stdout();
+    let journal = headless::journal_stdout(env::var("JOURNAL_STREAM").ok().as_deref());
+    if let Some(i) = profile {
+        app.load_profile(i);
+    }
+    let ports = if app.settings.http_proxy {
+        format!("SOCKS 127.0.0.1:{} · HTTP 127.0.0.1:{}", app.socks_port, app.http_port)
+    } else {
+        format!("SOCKS 127.0.0.1:{}", app.socks_port)
+    };
+    let v = env!("CARGO_PKG_VERSION");
+    let hello = tf!(
+        "kaskade {v} ohne Fenster: {ports} · Ende mit SIGTERM oder Strg+C, neue Route mit SIGUSR1",
+        "kaskade {v} without a window: {ports} · stop with SIGTERM or Ctrl+C, new route with SIGUSR1"
+    );
+    app.logs.insert(0, (Level::Info, hello));
+    // Status 2 wie bei falschen Optionen: Die systemd-Units starten dann nicht endlos neu.
+    if let Some(why) = headless::problem(&app, tor_found) {
+        app.log(Level::Err, why);
+        headless::flush_log(&mut app, &mut out, journal);
+        std::process::exit(2);
+    }
+    signals::install_new_route();
+    headless::run(&mut app, ev_rx, &mut out, journal);
+
+    app.log(Level::Info, t!("Trenne Tor und VPN …", "Disconnecting Tor and VPN …"));
+    headless::flush_log(&mut app, &mut out, journal);
+    let _ = cmd_tx.send(worker::Cmd::Quit);
+    let _ = worker.join();
+    // Was der Worker beim Trennen noch gemeldet hat.
+    while let Ok(ev) = ev_rx.try_recv() {
+        app.on_event(ev);
+    }
+    app.log(Level::Ok, t!("Getrennt.", "Disconnected."));
+    headless::flush_log(&mut app, &mut out, journal);
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Lange Optionen aus einem Hilfetext („  -c, --connect  …“ → „--connect“).
+    /// Lange Optionen aus einem Hilfetext („  -c, --connect  …“ → „--connect“). Die Spalte mit den
+    /// Optionen endet am ersten doppelten Leerzeichen; eine Zeile kann mehrere nennen.
     fn long_options(help: &str) -> Vec<&str> {
         help.lines()
             .map(str::trim_start)
             .filter(|l| l.starts_with('-'))
-            .flat_map(|l| l.split_whitespace().take(2))
+            .flat_map(|l| l.split("  ").next().unwrap_or("").split_whitespace())
             .map(|w| w.trim_end_matches(','))
             .filter(|w| w.starts_with("--"))
             .collect()
+    }
+
+    fn parse(s: &str) -> Result<Args, String> {
+        parse_args(s.split_whitespace().map(String::from))
+    }
+
+    #[test]
+    fn country_options_and_headless() {
+        let a = parse("--headless --exit ch,uk --exclude ru").unwrap();
+        assert!(a.headless && a.user.is_none());
+        let sel = a.selection().unwrap();
+        assert_eq!((sel.exit.as_slice(), sel.exclude.as_slice()), (["ch", "gb"].as_slice(), ["ru"].as_slice()));
+        assert!(sel.entry.is_empty() && sel.middle.is_empty(), "Rollen ohne Angabe: automatisch");
+        assert_eq!(parse("--entry de --middle se").unwrap().selection().unwrap().middle, ["se"]);
+        assert!(parse("-c").unwrap().selection().is_none());
+        assert!(parse("--exit xx").is_err(), "unbekanntes Land");
+        assert!(parse("--exit de --exclude de").is_err(), "zugleich Rolle und gesperrt");
+        assert!(parse("--profile 1 --exit de").is_err());
+        assert!(parse("--headless --setup-mullvad").is_err());
+        assert_eq!(parse("--setup-mullvad").is_ok(), cfg!(target_os = "linux"));
+        assert_eq!(parse("--headless --user bob").unwrap().user.as_deref(), Some("bob"));
+        assert!(parse("--user").is_err());
+        let opts = long_options(HELP_DE);
+        for o in ["--entry", "--middle", "--exit", "--exclude", "--headless", "--user"] {
+            assert!(opts.contains(&o), "{o} fehlt in der Hilfe");
+        }
+    }
+
+    #[test]
+    fn passwd_lookup() {
+        let p = "root:x:0:0:root:/root:/bin/bash\nbob:x:1001:1002:Bob,,,:/home/bob:/bin/zsh\nkaputt\n";
+        assert_eq!(passwd_user(p, "bob"), Some((1001, 1002, PathBuf::from("/home/bob"))));
+        assert_eq!(passwd_user(p, "alice"), None);
+        assert_eq!(passwd_user(p, "kaputt"), None);
+        let args = |s: &str| s.split_whitespace().map(String::from).collect::<Vec<_>>();
+        assert_eq!(early_value(&args("kaskade --headless --user bob"), "--user").as_deref(), Some("bob"));
+        assert_eq!(early_value(&args("kaskade --user"), "--user"), None);
+    }
+
+    /// Die systemd-Units rufen kaskade mit Optionen auf, die es gibt, und starten nach einem
+    /// Einrichtungsfehler (Status 2) nicht endlos neu.
+    #[test]
+    fn systemd_units() {
+        let opts = long_options(HELP_EN);
+        let units = [
+            ("systemd/kaskade.service", include_str!("../systemd/kaskade.service")),
+            ("systemd/kaskade@.service", include_str!("../systemd/kaskade@.service")),
+        ];
+        for (name, unit) in units {
+            let exec = unit.lines().find_map(|l| l.strip_prefix("ExecStart=")).expect(name);
+            assert!(exec.starts_with("/usr/bin/kaskade --headless"), "{name}: {exec}");
+            for w in exec.split_whitespace().filter(|w| w.starts_with("--")) {
+                assert!(opts.contains(&w), "{name}: {w} gibt es nicht");
+            }
+            for want in ["[Unit]", "[Service]", "[Install]", "RestartPreventExitStatus=2", "Documentation=man:kaskade(1)"] {
+                assert!(unit.contains(want), "{name}: {want} fehlt");
+            }
+        }
+        assert!(units[1].1.contains("--user %i"), "Systemdienst: Tor als der User hinter dem @");
     }
 
     #[test]
@@ -496,17 +812,27 @@ mod tests {
         assert!(files[2].1.contains(v) && files[3].1.contains(v), "Version in den Manpages: {v}");
     }
 
-    /// Das Debian- und das AUR-Paket bringen jede Manpage und jede Vervollständigung mit.
+    /// Das Debian- und das AUR-Paket bringen jede Manpage, jede Vervollständigung und die
+    /// systemd-Units mit; das Release-Archiv (Quelle des AUR-Pakets) enthält ihre Ordner.
     #[test]
     fn packages_ship_man_pages_and_completions() {
-        let scripts = [("tools/deb.sh", include_str!("../tools/deb.sh")), ("tools/aur.sh", include_str!("../tools/aur.sh"))];
+        let scripts = [
+            ("tools/deb.sh", include_str!("../tools/deb.sh")),
+            ("tools/rpm.sh", include_str!("../tools/rpm.sh")),
+            ("tools/aur.sh", include_str!("../tools/aur.sh")),
+        ];
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        // Im crates.io-Paket fehlt .github/, dort entfällt diese Prüfung.
+        if let Ok(release) = fs::read_to_string(root.join(".github/workflows/release.yml")) {
+            assert!(release.contains("cp -r completions man systemd"), "Release-Archiv ohne systemd/");
+        }
         let mut files = Vec::new();
-        for dir in ["completions", "man", "man/de"] {
+        for dir in ["completions", "man", "man/de", "systemd"] {
             for entry in fs::read_dir(root.join(dir)).unwrap() {
                 let path = entry.unwrap().path();
                 if path.is_file() {
-                    files.push(path.strip_prefix(root).unwrap().to_string_lossy().into_owned());
+                    // Mit / wie in den Skripten, auch unter Windows.
+                    files.push(path.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/"));
                 }
             }
         }
@@ -515,6 +841,20 @@ mod tests {
             for (name, text) in scripts {
                 assert!(text.contains(f.as_str()), "{name} packt {f} nicht ein");
             }
+        }
+    }
+
+    #[test]
+    fn runtime_dirs() {
+        let linux = cfg!(target_os = "linux");
+        assert_eq!(runtime_dir(true, 0, None) == Path::new("/run/kaskade"), linux);
+        assert_eq!(runtime_dir(false, 1000, Some("/run/user/1000".into())), Path::new("/run/user/1000/kaskade"));
+        assert_eq!(runtime_dir(false, 1000, Some(String::new())), env::temp_dir().join("kaskade-1000"));
+        assert_eq!(runtime_dir(false, u32::MAX, None), env::temp_dir().join("kaskade"));
+        #[cfg(unix)]
+        {
+            let id = std::process::Command::new("id").arg("-u").output().expect("id -u");
+            assert_eq!(String::from_utf8_lossy(&id.stdout).trim(), euid().to_string());
         }
     }
 

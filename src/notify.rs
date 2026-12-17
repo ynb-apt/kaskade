@@ -5,7 +5,6 @@
 //! fast jedem Desktop da) direkt an org.freedesktop.Notifications. Unter sudo läuft das als der
 //! aufrufende User mit seinem D-Bus, nie als root.
 
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -50,6 +49,18 @@ pub enum Tool {
 pub fn find_tool(dirs: &[&str]) -> Option<Tool> {
     let find = |name: &str| dirs.iter().map(|d| Path::new(d).join(name)).find(|p| p.is_file());
     find("notify-send").map(Tool::NotifySend).or_else(|| find("gdbus").map(Tool::Gdbus))
+}
+
+/// Warum es keine Benachrichtigungen gibt.
+pub fn missing_hint() -> &'static str {
+    if cfg!(target_os = "linux") {
+        t!(
+            "Weder notify-send noch gdbus gefunden: sudo apt install libnotify-bin",
+            "Neither notify-send nor gdbus found: sudo apt install libnotify-bin"
+        )
+    } else {
+        t!("Desktop-Benachrichtigungen gibt es nur unter Linux.", "Desktop notifications are Linux only.")
+    }
 }
 
 /// String im GVariant-Textformat für gdbus: in '…', mit \ und ' maskiert.
@@ -121,7 +132,7 @@ impl Notifier {
             }
         };
         if let Some((uid, gid)) = self.run_as {
-            c.uid(uid).gid(gid);
+            crate::sys::run_as(&mut c, (uid, gid));
             c.env_clear();
             c.envs(browser::desktop_env(uid, &self.home, browser::user_name(uid).as_deref()));
         }

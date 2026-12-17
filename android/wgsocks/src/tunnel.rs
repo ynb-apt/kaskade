@@ -1,0 +1,521 @@
+//! Die Ereignisschleife: UDP zum WireGuard-Server (boringtun ver- und entschlüsselt), ein
+//! TCP/IP-Stack im Programm (smoltcp) und die SOCKS-Clients (Tor). Alles in einem Thread,
+//! gewartet wird mit poll(2) auf alle Sockets.
+
+use std::collections::{HashSet, VecDeque};
+use std::io::{self, Read, Write};
+use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream, UdpSocket};
+use std::os::fd::AsRawFd;
+use std::time::{Duration, Instant};
+
+use boringtun::noise::{Tunn, TunnResult};
+use boringtun::x25519::{PublicKey, StaticSecret};
+use smoltcp::iface::{Config, Interface, SocketHandle, SocketSet};
+use smoltcp::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
+use smoltcp::socket::tcp;
+use smoltcp::time::Instant as SmolInstant;
+use smoltcp::wire::{HardwareAddress, IpAddress, IpCidr};
+
+use crate::conf::Conf;
+use crate::socks::{self, Parsed};
+
+/// Puffer je Verbindung im Stack (Empfangsfenster und Sendepuffer).
+const TCP_BUF: usize = 256 * 1024;
+/// Höchstens so viel liest wgsocks von Tor, bevor der Stack es abnimmt, und umgekehrt.
+const CLIENT_BUF: usize = 256 * 1024;
+/// SOCKS-Begrüßung bis zur Anfrage.
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+/// TCP-Verbindungsaufbau durch den Tunnel (Tor wartet selbst kürzer und versucht ein anderes Relay).
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+/// So oft bekommt boringtun seine Timer (Handshake-Wiederholung alle 5 s, Keepalive, Rekey).
+/// Genauer muss es nicht sein, und seltener aufwachen schont den Akku.
+const TIMER_TICK: Duration = Duration::from_secs(1);
+
+/// Der UDP-Socket zum Server, absichtlich nicht verbunden: Android markiert einen Socket beim
+/// connect() mit dem gerade aktiven Netz, nach einem Wechsel zwischen WLAN und Mobilfunk hinge er
+/// am alten. Unverbunden geht jedes Paket über das Netz, das gerade aktiv ist, und der Server
+/// lernt die neue Adresse aus dem nächsten Paket (Roaming gehört zu WireGuard).
+struct Udp {
+    socket: UdpSocket,
+    endpoint: SocketAddr,
+}
+
+impl Udp {
+    /// Die erste Adresse des Servers, zu der es eine Route gibt (geprüft mit einem Wegwerf-Socket).
+    fn open(endpoints: &[SocketAddr]) -> Option<Udp> {
+        let any = |ep: &SocketAddr| -> SocketAddr { if ep.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" }.parse().expect("Adresse") };
+        let endpoint = *endpoints.iter().find(|ep| UdpSocket::bind(any(ep)).and_then(|s| s.connect(ep)).is_ok())?;
+        let socket = UdpSocket::bind(any(&endpoint)).ok()?;
+        socket.set_nonblocking(true).ok()?;
+        Some(Udp { socket, endpoint })
+    }
+
+    /// Ohne Netz (Flugmodus, gerade beim Wechsel) geht nichts raus; boringtun versucht es wieder.
+    fn send(&self, packet: &[u8]) {
+        let _ = self.socket.send_to(packet, self.endpoint);
+    }
+}
+
+/// Die Netzwerkschnittstelle für smoltcp: zwei Warteschlangen mit IP-Paketen.
+struct Queues {
+    rx: VecDeque<Vec<u8>>,
+    tx: VecDeque<Vec<u8>>,
+    mtu: usize,
+}
+
+struct Rx(Vec<u8>);
+struct Tx<'a>(&'a mut VecDeque<Vec<u8>>);
+
+impl RxToken for Rx {
+    fn consume<R, F: FnOnce(&[u8]) -> R>(self, f: F) -> R {
+        f(&self.0)
+    }
+}
+
+impl TxToken for Tx<'_> {
+    fn consume<R, F: FnOnce(&mut [u8]) -> R>(self, len: usize, f: F) -> R {
+        let mut packet = vec![0; len];
+        let r = f(&mut packet);
+        self.0.push_back(packet);
+        r
+    }
+}
+
+impl Device for Queues {
+    type RxToken<'a> = Rx;
+    type TxToken<'a> = Tx<'a>;
+
+    fn receive(&mut self, _: SmolInstant) -> Option<(Rx, Tx<'_>)> {
+        let packet = self.rx.pop_front()?;
+        Some((Rx(packet), Tx(&mut self.tx)))
+    }
+
+    fn transmit(&mut self, _: SmolInstant) -> Option<Tx<'_>> {
+        Some(Tx(&mut self.tx))
+    }
+
+    fn capabilities(&self) -> DeviceCapabilities {
+        let mut caps = DeviceCapabilities::default();
+        caps.medium = Medium::Ip;
+        caps.max_transmission_unit = self.mtu;
+        caps
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Phase {
+    Greeting,
+    Auth,
+    Request,
+    Connecting(Instant),
+    Relay,
+    /// Fertig: nur noch ausstehende Antworten schreiben, dann schließen.
+    Done,
+}
+
+/// Eine Verbindung von Tor.
+struct Client {
+    stream: TcpStream,
+    phase: Phase,
+    since: Instant,
+    /// Von Tor gelesen, noch nicht im Stack.
+    inbuf: Vec<u8>,
+    /// Für Tor bestimmt (SOCKS-Antworten, Daten vom Ziel), noch nicht geschrieben.
+    outbuf: Vec<u8>,
+    socket: Option<(SocketHandle, u16)>,
+    /// Tor hat seine Senderichtung geschlossen.
+    client_eof: bool,
+    fin_sent: bool,
+    /// Das Ziel hat seine Senderichtung geschlossen (oder die Verbindung ist weg).
+    remote_eof: bool,
+    shut_write: bool,
+}
+
+impl Client {
+    fn new(stream: TcpStream, now: Instant) -> Self {
+        Client {
+            stream,
+            phase: Phase::Greeting,
+            since: now,
+            inbuf: Vec::new(),
+            outbuf: Vec::new(),
+            socket: None,
+            client_eof: false,
+            fin_sent: false,
+            remote_eof: false,
+            shut_write: false,
+        }
+    }
+
+    fn wants_read(&self) -> bool {
+        !self.client_eof && self.phase != Phase::Done && self.inbuf.len() < CLIENT_BUF
+    }
+
+    fn read(&mut self) {
+        let mut tmp = [0u8; 16 * 1024];
+        while self.wants_read() {
+            match self.stream.read(&mut tmp) {
+                Ok(0) => self.client_eof = true,
+                Ok(n) => self.inbuf.extend_from_slice(&tmp[..n]),
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
+                Err(_) => self.broken(),
+            }
+        }
+    }
+
+    fn write(&mut self) {
+        while !self.outbuf.is_empty() {
+            match self.stream.write(&self.outbuf) {
+                Ok(0) => return self.broken(),
+                Ok(n) => {
+                    self.outbuf.drain(..n);
+                }
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => return,
+                Err(_) => return self.broken(),
+            }
+        }
+        if self.remote_eof && self.phase == Phase::Relay && !self.shut_write {
+            let _ = self.stream.shutdown(Shutdown::Write);
+            self.shut_write = true;
+        }
+    }
+
+    /// Tor ist weg oder die Verbindung kaputt: nichts mehr schreiben.
+    fn broken(&mut self) {
+        self.phase = Phase::Done;
+        self.outbuf.clear();
+        self.client_eof = true;
+    }
+
+    fn fail(&mut self, code: u8) {
+        self.outbuf.extend_from_slice(&socks::reply(code));
+        self.phase = Phase::Done;
+    }
+
+    /// SOCKS-Begrüßung, Anmeldung und Anfrage; liefert das Ziel, sobald die Anfrage da ist.
+    fn handshake(&mut self, login: Option<&(String, String)>, now: Instant) -> Option<SocketAddr> {
+        if matches!(self.phase, Phase::Greeting | Phase::Auth | Phase::Request) && now - self.since > HANDSHAKE_TIMEOUT {
+            self.phase = Phase::Done;
+            return None;
+        }
+        loop {
+            match self.phase {
+                Phase::Greeting => match socks::greeting(&self.inbuf) {
+                    Parsed::Need => return None,
+                    Parsed::Bad => self.broken(),
+                    Parsed::Ok(methods, n) => {
+                        self.inbuf.drain(..n);
+                        let want = if login.is_some() { socks::METHOD_USERPASS } else { socks::METHOD_NONE };
+                        if methods.contains(&want) {
+                            self.outbuf.extend_from_slice(&[5, want]);
+                            self.phase = if login.is_some() { Phase::Auth } else { Phase::Request };
+                        } else {
+                            self.outbuf.extend_from_slice(&[5, socks::NO_ACCEPTABLE]);
+                            self.phase = Phase::Done;
+                        }
+                    }
+                },
+                Phase::Auth => match socks::auth(&self.inbuf) {
+                    Parsed::Need => return None,
+                    Parsed::Bad => self.broken(),
+                    Parsed::Ok((user, pass), n) => {
+                        self.inbuf.drain(..n);
+                        let (u, p) = login.expect("Anmeldung nur mit Zugangsdaten");
+                        // Beides prüfen, auch wenn der Name schon falsch ist (gleiche Dauer).
+                        let ok = socks::same(&user, u.as_bytes()) & socks::same(&pass, p.as_bytes());
+                        self.outbuf.extend_from_slice(&[1, if ok { 0 } else { 1 }]);
+                        self.phase = if ok { Phase::Request } else { Phase::Done };
+                    }
+                },
+                Phase::Request => match socks::request(&self.inbuf) {
+                    Parsed::Need => return None,
+                    Parsed::Bad => self.broken(),
+                    Parsed::Ok(target, n) => {
+                        self.inbuf.drain(..n);
+                        match target {
+                            Ok(addr) => {
+                                self.phase = Phase::Connecting(now);
+                                return Some(addr);
+                            }
+                            Err(code) => self.fail(code),
+                        }
+                    }
+                },
+                _ => return None,
+            }
+        }
+    }
+
+    /// Verbindungsaufbau verfolgen und Daten zwischen Tor und dem Stack schieben.
+    fn pump(&mut self, sockets: &mut SocketSet<'_>, now: Instant) {
+        let Some((handle, _)) = self.socket else { return };
+        let s = sockets.get_mut::<tcp::Socket>(handle);
+        match self.phase {
+            Phase::Connecting(started) => match s.state() {
+                tcp::State::Established | tcp::State::CloseWait => {
+                    self.outbuf.extend_from_slice(&socks::reply(socks::REP_OK));
+                    self.phase = Phase::Relay;
+                }
+                tcp::State::Closed => return self.fail(socks::REP_REFUSED),
+                _ if now - started > CONNECT_TIMEOUT => {
+                    s.abort();
+                    return self.fail(socks::REP_HOST_UNREACHABLE);
+                }
+                _ => return,
+            },
+            Phase::Relay => {}
+            _ => {
+                s.abort();
+                return;
+            }
+        }
+        // Tor → Ziel
+        if !self.inbuf.is_empty() && s.can_send() {
+            if let Ok(n) = s.send_slice(&self.inbuf) {
+                self.inbuf.drain(..n);
+            }
+        }
+        if self.client_eof && self.inbuf.is_empty() && !self.fin_sent {
+            s.close();
+            self.fin_sent = true;
+        }
+        // Ziel → Tor
+        while self.outbuf.len() < CLIENT_BUF && s.can_recv() {
+            let room = CLIENT_BUF - self.outbuf.len();
+            let out = &mut self.outbuf;
+            let got = s.recv(|data| {
+                let n = data.len().min(room);
+                out.extend_from_slice(&data[..n]);
+                (n, n)
+            });
+            if !matches!(got, Ok(n) if n > 0) {
+                break;
+            }
+        }
+        if !s.may_recv() && !s.can_recv() {
+            self.remote_eof = true;
+        }
+    }
+
+    /// Fertig, wenn alles geschrieben ist und keine Seite mehr etwas schicken kann.
+    fn finished(&self, sockets: &mut SocketSet<'_>) -> bool {
+        let state = self.socket.map(|(h, _)| sockets.get_mut::<tcp::Socket>(h).state());
+        match self.phase {
+            Phase::Done => self.outbuf.is_empty(),
+            Phase::Relay => {
+                self.outbuf.is_empty()
+                    && self.remote_eof
+                    && (matches!(state, Some(tcp::State::Closed | tcp::State::TimeWait)) || self.client_eof && self.fin_sent)
+            }
+            _ => false,
+        }
+    }
+}
+
+/// Zufall ohne eigene Abhängigkeit: RandomState hat Schlüssel vom Betriebssystem.
+fn random_u64() -> u64 {
+    use std::hash::{BuildHasher, Hasher};
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    h.write_u128(Instant::now().elapsed().as_nanos());
+    h.finish()
+}
+
+/// Ein Datagramm vom Server entschlüsseln; Pakete für den Stack landen in `rx`.
+fn decapsulate(tunn: &mut Tunn, udp: &Udp, from: IpAddr, dgram: &[u8], buf: &mut [u8], rx: &mut VecDeque<Vec<u8>>) {
+    let mut first = true;
+    loop {
+        let res = if first { tunn.decapsulate(Some(from), dgram, buf) } else { tunn.decapsulate(None, &[], buf) };
+        first = false;
+        match res {
+            // Handshake-Antworten, Cookies und wartende Pakete: raus, dann weiter fragen.
+            TunnResult::WriteToNetwork(p) => udp.send(p),
+            TunnResult::WriteToTunnelV4(p, _) | TunnResult::WriteToTunnelV6(p, _) => {
+                if !p.is_empty() {
+                    rx.push_back(p.to_vec());
+                }
+                return;
+            }
+            TunnResult::Done | TunnResult::Err(_) => return,
+        }
+    }
+}
+
+/// Lokale Ports für Verbindungen im Tunnel: reihum, nie einer, der gerade benutzt wird.
+struct Ports {
+    next: u16,
+    used: HashSet<u16>,
+}
+
+impl Ports {
+    const FIRST: u16 = 40_000;
+    const COUNT: u16 = 20_000;
+
+    fn take(&mut self) -> u16 {
+        loop {
+            let p = Self::FIRST + self.next % Self::COUNT;
+            self.next = self.next.wrapping_add(1) % Self::COUNT;
+            if self.used.insert(p) {
+                return p;
+            }
+        }
+    }
+}
+
+fn say(line: &str) {
+    let mut out = io::stdout().lock();
+    let _ = writeln!(out, "{line}");
+    let _ = out.flush();
+}
+
+fn pollfd(fd: i32, events: i16) -> libc::pollfd {
+    libc::pollfd { fd, events, revents: 0 }
+}
+
+pub fn run(conf: &Conf, listen: SocketAddr, login: Option<(String, String)>, watch_stdin: bool) -> Result<(), String> {
+    let endpoints = conf.resolve_endpoint()?;
+    let udp = Udp::open(&endpoints).ok_or_else(|| format!("no route to {}:{}", conf.endpoint.0, conf.endpoint.1))?;
+    let listener = TcpListener::bind(listen).map_err(|e| format!("listen {listen}: {e}"))?;
+    listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+    say(&format!("LISTEN {}", listener.local_addr().map_err(|e| e.to_string())?.port()));
+
+    let index = (random_u64() as u32) & 0x00ff_ffff;
+    let mut tunn = Tunn::new(
+        StaticSecret::from(conf.private_key),
+        PublicKey::from(conf.peer_public),
+        conf.preshared,
+        conf.keepalive,
+        index,
+        None,
+    );
+    let mut dev = Queues { rx: VecDeque::new(), tx: VecDeque::new(), mtu: conf.mtu as usize };
+    let mut config = Config::new(HardwareAddress::Ip);
+    config.random_seed = random_u64();
+    let mut iface = Interface::new(config, &mut dev, SmolInstant::now());
+    iface.update_ip_addrs(|addrs| {
+        for (ip, prefix) in &conf.addresses {
+            let _ = addrs.push(IpCidr::new(IpAddress::from(*ip), *prefix));
+        }
+    });
+    // Alles geht durch den Tunnel. Als „Gateway“ dient die eigene Adresse: Auf einer reinen
+    // IP-Schnittstelle gibt es keine Nachbarn, die smoltcp auflösen müsste.
+    for (ip, _) in &conf.addresses {
+        let _ = match ip {
+            IpAddr::V4(a) => iface.routes_mut().add_default_ipv4_route(*a).map(|_| ()),
+            IpAddr::V6(a) => iface.routes_mut().add_default_ipv6_route(*a).map(|_| ()),
+        };
+    }
+    let mut sockets = SocketSet::new(vec![]);
+    let mut clients: Vec<Client> = Vec::new();
+    let mut ports = Ports { next: (random_u64() % Ports::COUNT as u64) as u16, used: HashSet::new() };
+    let mut buf = vec![0u8; 65_536 + 64];
+    let mut dgram = vec![0u8; 65_536];
+    let mut up = false;
+    let mut next_tick = Instant::now();
+
+    // Handshake gleich anstoßen: Die App will wissen, ob der Server antwortet, bevor Tor startet.
+    if let TunnResult::WriteToNetwork(p) = tunn.format_handshake_initiation(&mut buf, false) {
+        udp.send(p);
+    }
+
+    loop {
+        let now = Instant::now();
+        loop {
+            match listener.accept() {
+                Ok((stream, _)) => {
+                    let _ = stream.set_nonblocking(true);
+                    let _ = stream.set_nodelay(true);
+                    clients.push(Client::new(stream, now));
+                }
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                Err(_) => break,
+            }
+        }
+        loop {
+            match udp.socket.recv_from(&mut dgram) {
+                Ok((n, from)) => decapsulate(&mut tunn, &udp, from.ip(), &dgram[..n], &mut buf, &mut dev.rx),
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                // WouldBlock oder eine gemeldete ICMP-Fehlermeldung: später wieder.
+                Err(_) => break,
+            }
+        }
+        for c in clients.iter_mut() {
+            c.read();
+            if let Some(target) = c.handshake(login.as_ref(), now) {
+                let mut s = tcp::Socket::new(tcp::SocketBuffer::new(vec![0; TCP_BUF]), tcp::SocketBuffer::new(vec![0; TCP_BUF]));
+                // Tor schickt Zellen von 514 Bytes: nicht auf mehr warten.
+                s.set_nagle_enabled(false);
+                let port = ports.take();
+                match s.connect(iface.context(), (IpAddress::from(target.ip()), target.port()), port) {
+                    Ok(()) => c.socket = Some((sockets.add(s), port)),
+                    Err(_) => {
+                        ports.used.remove(&port);
+                        c.fail(socks::REP_NET_UNREACHABLE);
+                    }
+                }
+            }
+        }
+        iface.poll(SmolInstant::now(), &mut dev, &mut sockets);
+        for c in clients.iter_mut() {
+            c.pump(&mut sockets, now);
+            c.write();
+        }
+        clients.retain(|c| {
+            if !c.finished(&mut sockets) {
+                return true;
+            }
+            if let Some((handle, port)) = c.socket {
+                sockets.remove(handle);
+                ports.used.remove(&port);
+            }
+            false
+        });
+        iface.poll(SmolInstant::now(), &mut dev, &mut sockets);
+        while let Some(packet) = dev.tx.pop_front() {
+            if let TunnResult::WriteToNetwork(p) = tunn.encapsulate(&packet, &mut buf) {
+                udp.send(p);
+            }
+        }
+        if now >= next_tick {
+            next_tick = now + TIMER_TICK;
+            if let TunnResult::WriteToNetwork(p) = tunn.update_timers(&mut buf) {
+                udp.send(p);
+            }
+        }
+        let handshake = tunn.time_since_last_handshake().is_some();
+        if handshake != up {
+            up = handshake;
+            say(if up { "HANDSHAKE" } else { "EXPIRED" });
+        }
+
+        // Warten, bis ein Socket etwas hat oder ein Timer abläuft.
+        let mut wait = next_tick.saturating_duration_since(Instant::now());
+        if let Some(d) = iface.poll_delay(SmolInstant::now(), &sockets) {
+            wait = wait.min(Duration::from_micros(d.total_micros()));
+        }
+        let mut fds = vec![pollfd(udp.socket.as_raw_fd(), libc::POLLIN), pollfd(listener.as_raw_fd(), libc::POLLIN)];
+        if watch_stdin {
+            fds.push(pollfd(0, libc::POLLIN));
+        }
+        for c in &clients {
+            let mut events = 0;
+            if c.wants_read() {
+                events |= libc::POLLIN;
+            }
+            if !c.outbuf.is_empty() {
+                events |= libc::POLLOUT;
+            }
+            fds.push(pollfd(c.stream.as_raw_fd(), events));
+        }
+        // SAFETY: fds ist ein gültiges, zusammenhängendes Feld von pollfd mit passender Länge.
+        let ready = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, wait.as_millis().min(1000) as i32) };
+        if ready > 0 && watch_stdin && fds[2].revents != 0 {
+            // Die App schreibt nie etwas; lesbar heißt: Sie ist weg (Pipe zu).
+            let mut b = [0u8; 64];
+            if matches!(io::stdin().read(&mut b), Ok(0) | Err(_)) {
+                return Ok(());
+            }
+        }
+    }
+}

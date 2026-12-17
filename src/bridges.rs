@@ -89,13 +89,27 @@ impl BridgeMode {
     }
 }
 
-/// Wo nach den Transport-Programmen gesucht wird.
-pub const BIN_DIRS: &[&str] = &["/usr/bin", "/usr/local/bin", "/usr/sbin", "/usr/local/sbin"];
+/// Wo nach den Transport-Programmen gesucht wird (unter sudo ist PATH ein anderer).
+/// /opt/homebrew/bin: Homebrew auf Macs mit Apple-Chip.
+pub const BIN_DIRS: &[&str] = &["/usr/bin", "/usr/local/bin", "/usr/sbin", "/usr/local/sbin", "/opt/homebrew/bin"];
+
+/// Ordner aus PATH, dazu `pluggable_transports` neben tor(.exe) wie im Tor Expert Bundle (Windows).
+pub fn path_dirs() -> Vec<String> {
+    let mut v = Vec::new();
+    for d in std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()) {
+        if d.join(format!("tor{}", std::env::consts::EXE_SUFFIX)).is_file() {
+            v.push(d.join("pluggable_transports").display().to_string());
+        }
+        v.push(d.display().to_string());
+    }
+    v
+}
 
 /// Ordner der Transport-Programme im Tor Browser (zum Startskript von `browser::find`).
 pub fn tor_browser_dir(script: &Path) -> Option<PathBuf> {
     let base = script.parent()?;
-    ["TorBrowser/Tor/PluggableTransports", "Browser/TorBrowser/Tor/PluggableTransports"]
+    // Linux und Windows: …/Browser/TorBrowser/Tor/…, macOS: Tor Browser.app/Contents/MacOS/Tor/….
+    ["TorBrowser/Tor/PluggableTransports", "Browser/TorBrowser/Tor/PluggableTransports", "Tor/PluggableTransports"]
         .iter()
         .map(|d| base.join(d))
         .find(|d| d.is_dir())
@@ -113,7 +127,12 @@ fn plugins(transport: &str) -> Option<(&'static [&'static str], &'static str)> {
 }
 
 fn find_in(dirs: &[&str], names: &[&str]) -> Option<PathBuf> {
-    names.iter().flat_map(|n| dirs.iter().map(move |d| Path::new(d).join(n))).find(|p| p.is_file())
+    // Unter Windows heißen die Programme lyrebird.exe usw.
+    let exe = std::env::consts::EXE_SUFFIX;
+    names
+        .iter()
+        .flat_map(|n| dirs.iter().flat_map(move |d| [Path::new(d).join(n), Path::new(d).join(format!("{n}{exe}"))]))
+        .find(|p| p.is_file())
 }
 
 /// Zeilen einer bridges.txt: Kommentare und Leerzeilen weg, ein vorangestelltes `Bridge` auch.
@@ -164,6 +183,12 @@ pub fn torrc(mode: BridgeMode, custom: Option<&str>, dirs: &[&str]) -> Result<Op
         };
         let Some(bin) = find_in(dirs, names) else {
             let alt = names.join(t!(" oder ", " or "));
+            if !cfg!(target_os = "linux") {
+                return Err(tf!(
+                    "{t}-Bridges brauchen {alt}: liegt im Tor Expert Bundle (Ordner pluggable_transports neben tor) und im Tor Browser.",
+                    "{t} bridges need {alt}: it comes with the Tor Expert Bundle (folder pluggable_transports next to tor) and with Tor Browser."
+                ));
+            }
             return Err(tf!(
                 "{t}-Bridges brauchen {alt}: sudo apt install {pkg} – oder den Tor Browser installieren, kaskade nimmt dann dessen lyrebird.",
                 "{t} bridges need {alt}: sudo apt install {pkg} – or install Tor Browser, kaskade then uses its lyrebird."
@@ -219,19 +244,27 @@ mod tests {
         assert_eq!(tor_browser_dir(&browser.join("start-tor-browser")), Some(pt.clone()));
         // Startskript eine Ebene höher (tor-browser/start-tor-browser).
         assert_eq!(tor_browser_dir(&base.join("tor-browser/start-tor-browser")), Some(pt));
+        // macOS: firefox in Tor Browser.app/Contents/MacOS, die Transporte in …/MacOS/Tor.
+        let macos = base.join("Tor Browser.app/Contents/MacOS");
+        let pt = macos.join("Tor/PluggableTransports");
+        std::fs::create_dir_all(&pt).unwrap();
+        assert_eq!(tor_browser_dir(&macos.join("firefox")), Some(pt));
         std::fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]
     fn torrc_lines() {
+        // Pfade wie im Code gebaut (Windows trennt mit \), Hinweise je System.
+        let bin = |d: &str, n: &str| Path::new(d).join(n).display().to_string();
+        let hint = |pkg: &str| if cfg!(target_os = "linux") { format!("sudo apt install {pkg}") } else { "Tor Expert Bundle".into() };
         let (dir, d) = fake_bins(&["obfs4proxy", "snowflake-client"]);
         let dirs = [d.as_str()];
         assert_eq!(torrc(BridgeMode::Off, None, &dirs), Ok(None));
         let t = torrc(BridgeMode::Obfs4, None, &dirs).unwrap().unwrap();
-        assert!(t.starts_with(&format!("UseBridges 1\nClientTransportPlugin obfs4 exec {d}/obfs4proxy\nBridge obfs4 ")), "{t}");
+        assert!(t.starts_with(&format!("UseBridges 1\nClientTransportPlugin obfs4 exec {}\nBridge obfs4 ", bin(&d, "obfs4proxy"))), "{t}");
         assert_eq!(t.matches("\nBridge ").count(), OBFS4.len());
         let t = torrc(BridgeMode::Snowflake, None, &dirs).unwrap().unwrap();
-        assert!(t.contains(&format!("ClientTransportPlugin snowflake exec {d}/snowflake-client\n")), "{t}");
+        assert!(t.contains(&format!("ClientTransportPlugin snowflake exec {}\n", bin(&d, "snowflake-client"))), "{t}");
         // Eigene: gemischt, mit Kommentaren und „Bridge“-Präfix; einfache Bridges brauchen kein Programm.
         let custom = "# meine\nBridge obfs4 1.2.3.4:443 AAAA cert=x iat-mode=0\n\n5.6.7.8:9001 BBBB\nobfs4 9.9.9.9:80 CCCC cert=y iat-mode=0\n";
         let t = torrc(BridgeMode::Custom, Some(custom), &dirs).unwrap().unwrap();
@@ -240,27 +273,27 @@ mod tests {
         assert!(torrc(BridgeMode::Custom, Some("# nichts\n"), &dirs).unwrap_err().contains("bridges.txt"));
         // webtunnel braucht webtunnel-client oder lyrebird.
         let e = torrc(BridgeMode::Custom, Some("webtunnel 1.2.3.4:443 FP url=https://x\n"), &dirs).unwrap_err();
-        assert!(e.contains("webtunnel-client oder lyrebird: sudo apt install webtunnel") && e.contains("Tor Browser"), "{e}");
+        assert!(e.contains("webtunnel-client oder lyrebird: ") && e.contains(&hint("webtunnel")) && e.contains("Tor Browser"), "{e}");
         // meek läuft über obfs4proxy (meek_lite), eine Bridge.
         let t = torrc(BridgeMode::Meek, None, &dirs).unwrap().unwrap();
-        assert!(t.contains(&format!("ClientTransportPlugin meek_lite exec {d}/obfs4proxy\nBridge meek_lite ")), "{t}");
+        assert!(t.contains(&format!("ClientTransportPlugin meek_lite exec {}\nBridge meek_lite ", bin(&d, "obfs4proxy"))), "{t}");
         assert_eq!(t.matches("\nBridge ").count(), 1);
         std::fs::remove_dir_all(&dir).unwrap();
         let (dir, d) = fake_bins(&["webtunnel-client"]);
         let t = torrc(BridgeMode::Custom, Some("webtunnel [2001:db8::1]:443 FP url=https://x ver=0.0.1\n"), &[d.as_str()]).unwrap().unwrap();
-        assert!(t.contains(&format!("ClientTransportPlugin webtunnel exec {d}/webtunnel-client\n")), "{t}");
+        assert!(t.contains(&format!("ClientTransportPlugin webtunnel exec {}\n", bin(&d, "webtunnel-client"))), "{t}");
         std::fs::remove_dir_all(&dir).unwrap();
         // Ohne Programme: klare Ansage.
         let (dir, d) = fake_bins(&[]);
         let e = torrc(BridgeMode::Snowflake, None, &[d.as_str()]).unwrap_err();
-        assert!(e.contains("sudo apt install snowflake-client"), "{e}");
+        assert!(e.contains(&hint("snowflake-client")), "{e}");
         let e = torrc(BridgeMode::Obfs4, None, &[d.as_str()]).unwrap_err();
-        assert!(e.contains("sudo apt install obfs4proxy"), "{e}");
+        assert!(e.contains(&hint("obfs4proxy")), "{e}");
         std::fs::remove_dir_all(&dir).unwrap();
         // lyrebird kann beides.
         let (dir, d) = fake_bins(&["lyrebird"]);
         let t = torrc(BridgeMode::Custom, Some("obfs4 1.1.1.1:1 A cert=x\nwebtunnel 2.2.2.2:443 B url=https://y\n"), &[d.as_str()]).unwrap().unwrap();
-        assert!(t.contains(&format!("ClientTransportPlugin obfs4,webtunnel exec {d}/lyrebird\n")), "{t}");
+        assert!(t.contains(&format!("ClientTransportPlugin obfs4,webtunnel exec {}\n", bin(&d, "lyrebird"))), "{t}");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

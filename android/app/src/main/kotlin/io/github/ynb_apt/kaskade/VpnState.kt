@@ -21,6 +21,8 @@ data class Status(
     /** Bytes pro Sekunde der letzten [HISTORY] Sekunden, neueste zuletzt. */
     val rxRates: List<Long> = emptyList(),
     val txRates: List<Long> = emptyList(),
+    /** Letzte Prüfung über check.torproject.org; null = noch keine. */
+    val exitCheck: ExitCheck? = null,
 )
 
 /** So viele Sekunden zeigt die Verkehrskurve. */

@@ -1,0 +1,111 @@
+{
+  "repo": {
+    "timestamp": 1797685094000,
+    "version": 20002,
+    "name": "kaskade",
+    "icon": "kaskade.png",
+    "address": "https://ynb-apt.github.io/kaskade/fdroid/repo",
+    "description": "The F-Droid repository of kaskade: Tor with hand-picked entry, middle and exit countries. The APKs are the same files as in the GitHub releases, signed by the developer."
+  },
+  "requests": {
+    "install": [],
+    "uninstall": []
+  },
+  "apps": [
+    {
+      "authorName": "ynb-apt",
+      "categories": [
+        "Internet",
+        "Security",
+        "VPN & Proxy"
+      ],
+      "changelog": "https://github.com/ynb-apt/kaskade/releases",
+      "suggestedVersionCode": "10400",
+      "issueTracker": "https://github.com/ynb-apt/kaskade/issues",
+      "license": "GPL-3.0-or-later",
+      "sourceCode": "https://github.com/ynb-apt/kaskade",
+      "webSite": "https://github.com/ynb-apt/kaskade",
+      "added": 1797685085000,
+      "packageName": "io.github.ynb_apt.kaskade",
+      "lastUpdated": 1797685085000,
+      "localized": {
+        "de-DE": {
+          "description": "<p>kaskade schickt den Verkehr deiner Apps durch Tor, und du bestimmst, in welchen L\u00e4ndern die drei Relays jedes Pfads stehen: Entry, Middle und Exit. L\u00e4nder w\u00e4hlst du auf einer Weltkarte oder in einer durchsuchbaren Liste mit aktuellen Relay-Zahlen. L\u00e4nder, die Tor nie benutzen soll, sperrst du, zum Beispiel die Five, Nine oder Fourteen Eyes.</p>\n\n<p><b>Funktionen</b></p>\n<ul>\n<li>VPN f\u00fcr das ganze Handy: jede App geht durch Tor, auch DNS und IPv6</li>\n<li>L\u00e4nder f\u00fcr Entry, Middle und Exit; \u00c4nderungen gelten sofort, ohne neu zu verbinden</li>\n<li>Der aktuelle Pfad auf der Karte und als Kaskade, Live-Verkehr, neue Identit\u00e4t mit einem Tipp</li>\n<li>Bridges, wo Tor gesperrt ist: obfs4, Snowflake, meek oder eigene (z. B. WebTunnel)</li>\n<li>WireGuard vor Tor: eine Config deines VPN-Anbieters importieren, dann sieht dein Netz nur WireGuard</li>\n<li>Einzelne Apps ausnehmen (z. B. Banking-Apps, die Tor sperren) oder nur gew\u00e4hlte Apps durch Tor schicken</li>\n<li>Exit-Pr\u00fcfung \u00fcber check.torproject.org mit Warnung, wenn der Exit im falschen Land steht</li>\n<li>Profile im Format der Desktop-Version, zum Austausch zwischen Rechner und Handy</li>\n<li>Schnellkachel und \u201eDurchgehend aktives VPN\u201c</li>\n<li>Eigenes Tor (tor-android), kein Orbot n\u00f6tig; kein Konto, kein Tracking, keine Werbung</li>\n<li>Deutsch und Englisch</li>\n</ul>\n\n<p><b>Gut zu wissen</b></p>\n<ul>\n<li>Das ist eine Vorschau.</li>\n<li>Tor macht dich privater, nicht unsichtbar: Apps erkennen dich weiter an deinen Konten und ihren eigenen Daten.</li>\n<li>Zum Surfen sch\u00fctzt der Tor Browser viel besser als jede App \u00fcber ein VPN.</li>\n<li>Wer L\u00e4nder einschr\u00e4nkt, verkleinert die Auswahl an Relays und ist leichter zu unterscheiden.</li>\n</ul>\n\n<p>Quellcode, die Desktop-Version f\u00fcr Linux und mehr: https://github.com/ynb-apt/kaskade</p>\n",
+          "name": "kaskade",
+          "phoneScreenshots": [
+            "1_connected.png",
+            "2_countries.png",
+            "3_profiles.png",
+            "4_bridges.png",
+            "5_apps.png",
+            "6_connecting.png",
+            "7_log.png",
+            "8_wireguard.png"
+          ],
+          "summary": "Tor-VPN f\u00fcr alle Apps mit selbst gew\u00e4hlten Entry-, Middle- und Exit-L\u00e4ndern",
+          "whatsNew": "\u2022 WireGuard vor Tor direkt in der App: Config von Proton VPN, Mullvad oder anderen importieren\n\u2022 Bridges: obfs4, Snowflake, meek oder eigene (z. B. WebTunnel)\n\u2022 Einzelne Apps von Tor ausnehmen oder nur gew\u00e4hlte Apps durchschicken\n\u2022 Exit-Pr\u00fcfung mit Warnung bei falschem Land\n\u2022 Profile, austauschbar mit der Desktop-Version\n\u2022 Schnellkachel\n\u2022 APKs f\u00fcr 32-Bit-ARM und x86_64\n\u2022 Lizenzen aller enthaltenen Bibliotheken in der App\n"
+        },
+        "en-US": {
+          "description": "<p>kaskade sends the traffic of your apps through Tor, and you decide which countries the three relays of each path are in: entry, middle and exit. Pick countries on a world map or in a searchable list with live relay counts, and exclude countries Tor should never use, for example the Five, Nine or Fourteen Eyes.</p>\n\n<p><b>Features</b></p>\n<ul>\n<li>System-wide VPN: every app goes through Tor, including DNS and IPv6</li>\n<li>Entry, middle and exit countries; changes apply at once, without reconnecting</li>\n<li>The current path on a map and as a cascade, live traffic, a new identity with one tap</li>\n<li>Bridges where Tor is blocked: obfs4, Snowflake, meek or your own (e.g. WebTunnel)</li>\n<li>WireGuard before Tor: import a config from your VPN provider, then your network only sees WireGuard</li>\n<li>Exclude single apps (e.g. banking apps that block Tor), or send only chosen apps through Tor</li>\n<li>Exit check via check.torproject.org, with a warning if the exit is in the wrong country</li>\n<li>Profiles in the format of the desktop version, to share between computer and phone</li>\n<li>Quick settings tile and always-on VPN</li>\n<li>Its own Tor (tor-android), no Orbot needed; no account, no tracking, no ads</li>\n<li>English and German</li>\n</ul>\n\n<p><b>Good to know</b></p>\n<ul>\n<li>This is a preview.</li>\n<li>Tor makes you more private, not invisible: apps can still recognize you by your accounts and their own data.</li>\n<li>For browsing, Tor Browser protects you much better than any app over a VPN.</li>\n<li>Restricting countries shrinks the pool of relays Tor can choose from and can make you easier to tell apart.</li>\n</ul>\n\n<p>Source code, the desktop version for Linux and more: https://github.com/ynb-apt/kaskade</p>\n",
+          "icon": "icon_QosZnzaueWtMSiKpT_AYPWZIqBHemsVNqRhB5-JYN0E=.png",
+          "name": "kaskade",
+          "phoneScreenshots": [
+            "1_connected.png",
+            "2_countries.png",
+            "3_profiles.png",
+            "4_bridges.png",
+            "5_apps.png",
+            "6_connecting.png",
+            "7_log.png",
+            "8_wireguard.png"
+          ],
+          "summary": "Tor VPN for all apps with hand-picked entry, middle and exit countries",
+          "whatsNew": "\u2022 WireGuard before Tor, inside the app: import a config from Proton VPN, Mullvad or others\n\u2022 Bridges: obfs4, Snowflake, meek or your own (e.g. WebTunnel)\n\u2022 Exclude single apps from Tor, or send only chosen apps through it\n\u2022 Exit check with a warning for the wrong country\n\u2022 Profiles, shareable with the desktop version\n\u2022 Quick settings tile\n\u2022 APKs for 32-bit ARM and x86_64\n\u2022 Licenses of all bundled libraries in the app\n"
+        }
+      }
+    }
+  ],
+  "packages": {
+    "io.github.ynb_apt.kaskade": [
+      {
+        "added": 1797685085000,
+        "apkName": "kaskade-android-arm64.apk",
+        "hash": "ac56eb8090ee3c83a82abd0eec5c129ff2247be5152eafdb2258c3c88f1b6a39",
+        "hashType": "sha256",
+        "minSdkVersion": 29,
+        "nativecode": [
+          "arm64-v8a"
+        ],
+        "packageName": "io.github.ynb_apt.kaskade",
+        "sig": "6917e5fd546c08c60ae5a61ee3899619",
+        "signer": "e11f6de07cda1b749bd58bec7dbca8d4cb14e63e3c98ff4762f7c6c6d3520d46",
+        "size": 19758085,
+        "targetSdkVersion": 36,
+        "uses-permission": [
+          [
+            "android.permission.INTERNET",
+            null
+          ],
+          [
+            "android.permission.FOREGROUND_SERVICE",
+            null
+          ],
+          [
+            "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
+            null
+          ],
+          [
+            "android.permission.POST_NOTIFICATIONS",
+            null
+          ],
+          [
+            "io.github.ynb_apt.kaskade.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+            null
+          ]
+        ],
+        "versionCode": 10400,
+        "versionName": "1.4.0"
+      }
+    ]
+  }
+}

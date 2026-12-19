@@ -1,0 +1,206 @@
+{
+  "repo": {
+    "name": {
+      "en-US": "kaskade"
+    },
+    "description": {
+      "en-US": "The F-Droid repository of kaskade: Tor with hand-picked entry, middle and exit countries. The APKs are the same files as in the GitHub releases, signed by the developer."
+    },
+    "icon": {
+      "en-US": {
+        "name": "/icons/kaskade.png",
+        "sha256": "eeefacf5a9df0564c60432fce98937a88dc6c7fc11a62f1110a2270fb8661b13",
+        "size": 27859
+      }
+    },
+    "address": "https://ynb-apt.github.io/kaskade/fdroid/repo",
+    "timestamp": 1797685094000,
+    "categories": {
+      "Internet": {
+        "name": {
+          "en-US": "Internet"
+        }
+      },
+      "Security": {
+        "name": {
+          "en-US": "Security"
+        }
+      },
+      "VPN & Proxy": {
+        "name": {
+          "en-US": "VPN & Proxy"
+        }
+      }
+    }
+  },
+  "packages": {
+    "io.github.ynb_apt.kaskade": {
+      "metadata": {
+        "added": 1797685085000,
+        "categories": [
+          "Internet",
+          "Security",
+          "VPN & Proxy"
+        ],
+        "changelog": "https://github.com/ynb-apt/kaskade/releases",
+        "issueTracker": "https://github.com/ynb-apt/kaskade/issues",
+        "lastUpdated": 1797685085000,
+        "license": "GPL-3.0-or-later",
+        "sourceCode": "https://github.com/ynb-apt/kaskade",
+        "webSite": "https://github.com/ynb-apt/kaskade",
+        "screenshots": {
+          "phone": {
+            "de-DE": [
+              {
+                "name": "/io.github.ynb_apt.kaskade/de-DE/phoneScreenshots/1_connected.png",
+                "sha256": "ee0d6720426edf6d3ff28f18acaa2d789a260fad9c5739c0d4eeccefba74f1b7",
+                "size": 337219
+              },
+              {
+                "name": "/io.github.ynb_apt.kaskade/de-DE/phoneScreenshots/2_countries.png",
+                "sha256": "da0b9d48f8561ba3825ad5b39af8317d186c9a2b4cd8f4be60251f6b8a835ee7",
+                "size": 319640
+              },
+              {
+                "name": "/io.github.ynb_apt.kaskade/de-DE/phoneScreenshots/3_profiles.png",
+                "sha256": "8d03a8de483facf5cc3932b3c71463db37d1a3dbf8b84b7b677e0de817414bf6",
+                "size": 182756
+              },
+              {
+                "name": "/io.github.ynb_apt.kaskade/de-DE/phoneScreenshots/4_bridges.png",
+                "sha256": "d1d2915dcd20b751eba8f651107bade411450cdedb44528c71f663155816ba28",
+                "size": 166798
+              },
+              {
+                "name": "/io.github.ynb_apt.kaskade/de-DE/phoneScreenshots/5_apps.png",
+                "sha256": "9269406d7c8aee7d13140fc88bf75a7c5bc5f194388ea6c9398fc62bbcc602f4",
+                "size": 281952
+              },
+              {
+                "name": "/io.github.ynb_apt.kaskade/de-DE/phoneScreenshots/6_connecting.png",
+                "sha256": "94e0e5e1d47bf25e335f7573a06284a808ce6bd1c14f78c40b45996e8a1e44a0",
+                "size": 283400
+              },
+              {
+                "name": "/io.github.ynb_apt.kaskade/de-DE/phoneScreenshots/7_log.png",
+                "sha256": "54b110a4200e3ab27ca008c3535a9ff32e0aeb569e5202205b67857912ce8e6b",
+                "size": 217460
+              },
+              {
+                "name": "/io.github.ynb_apt.kaskade/de-DE/phoneScreenshots/8_wireguard.png",
+                "sha256": "ae49d09ef006e591aab853e0c0b4d0a16d33e6c9802283bd5c3fb91683f0a74f",
+                "size": 189113
+              }
+            ],
+            "en-US": [
+              {
+                "name": "/io.github.ynb_apt.kaskade/en-US/phoneScreenshots/1_connected.png",
+                "sha256": "3ba99a6937d8707448853378219cf2ff42806cb231a12f4c5c43d55e7d12d6ee",
+                "size": 340544
+              },
+              {
+                "name": "/io.github.ynb_apt.kaskade/en-US/phoneScreenshots/2_countries.png",
+                "sha256": "18859020f5cea310a2d2bcd6d72c7f547977747c680ff50282e6e31b2b10e3c0",
+                "size": 322453
+              },
+              {
+                "name": "/io.github.ynb_apt.kaskade/en-US/phoneScreenshots/3_profiles.png",
+                "sha256": "0b8bfbb2648415ef6509734a1a1904e60289ec020eb8625bb9387aae95452316",
+                "size": 179137
+              },
+              {
+                "name": "/io.github.ynb_apt.kaskade/en-US/phoneScreenshots/4_bridges.png",
+                "sha256": "cbab6c98f341a56b40002b8f6800e28222a5a8a13120069e0929b8a2ad5176c4",
+                "size": 164449
+              },
+              {
+                "name": "/io.github.ynb_apt.kaskade/en-US/phoneScreenshots/5_apps.png",
+                "sha256": "317a368f76d8202d5064bfb5d64b0515b8d67ec1c06b980dc80933a0783ff951",
+                "size": 280183
+              },
+              {
+                "name": "/io.github.ynb_apt.kaskade/en-US/phoneScreenshots/6_connecting.png",
+                "sha256": "cecd1905d98fd1aaf573dbb7dfb7cd87260fbfa2ed79720fc8631da2a7d98132",
+                "size": 286283
+              },
+              {
+                "name": "/io.github.ynb_apt.kaskade/en-US/phoneScreenshots/7_log.png",
+                "sha256": "59c19f87f61d98ba6c0a50121a0f296d07494e4b5524813ea2a2a0fde98dca33",
+                "size": 220930
+              },
+              {
+                "name": "/io.github.ynb_apt.kaskade/en-US/phoneScreenshots/8_wireguard.png",
+                "sha256": "717ca1568f03f147c717f8bd71d4cacf16f97fc5356120a3384a30e436919ee4",
+                "size": 184635
+              }
+            ]
+          }
+        },
+        "authorName": "ynb-apt",
+        "name": {
+          "de-DE": "kaskade",
+          "en-US": "kaskade"
+        },
+        "summary": {
+          "de-DE": "Tor-VPN für alle Apps mit selbst gewählten Entry-, Middle- und Exit-Ländern",
+          "en-US": "Tor VPN for all apps with hand-picked entry, middle and exit countries"
+        },
+        "description": {
+          "de-DE": "<p>kaskade schickt den Verkehr deiner Apps durch Tor, und du bestimmst, in welchen Ländern die drei Relays jedes Pfads stehen: Entry, Middle und Exit. Länder wählst du auf einer Weltkarte oder in einer durchsuchbaren Liste mit aktuellen Relay-Zahlen. Länder, die Tor nie benutzen soll, sperrst du, zum Beispiel die Five, Nine oder Fourteen Eyes.</p>\n\n<p><b>Funktionen</b></p>\n<ul>\n<li>VPN für das ganze Handy: jede App geht durch Tor, auch DNS und IPv6</li>\n<li>Länder für Entry, Middle und Exit; Änderungen gelten sofort, ohne neu zu verbinden</li>\n<li>Der aktuelle Pfad auf der Karte und als Kaskade, Live-Verkehr, neue Identität mit einem Tipp</li>\n<li>Bridges, wo Tor gesperrt ist: obfs4, Snowflake, meek oder eigene (z. B. WebTunnel)</li>\n<li>WireGuard vor Tor: eine Config deines VPN-Anbieters importieren, dann sieht dein Netz nur WireGuard</li>\n<li>Einzelne Apps ausnehmen (z. B. Banking-Apps, die Tor sperren) oder nur gewählte Apps durch Tor schicken</li>\n<li>Exit-Prüfung über check.torproject.org mit Warnung, wenn der Exit im falschen Land steht</li>\n<li>Profile im Format der Desktop-Version, zum Austausch zwischen Rechner und Handy</li>\n<li>Schnellkachel und „Durchgehend aktives VPN“</li>\n<li>Eigenes Tor (tor-android), kein Orbot nötig; kein Konto, kein Tracking, keine Werbung</li>\n<li>Deutsch und Englisch</li>\n</ul>\n\n<p><b>Gut zu wissen</b></p>\n<ul>\n<li>Das ist eine Vorschau.</li>\n<li>Tor macht dich privater, nicht unsichtbar: Apps erkennen dich weiter an deinen Konten und ihren eigenen Daten.</li>\n<li>Zum Surfen schützt der Tor Browser viel besser als jede App über ein VPN.</li>\n<li>Wer Länder einschränkt, verkleinert die Auswahl an Relays und ist leichter zu unterscheiden.</li>\n</ul>\n\n<p>Quellcode, die Desktop-Version für Linux und mehr: https://github.com/ynb-apt/kaskade</p>\n",
+          "en-US": "<p>kaskade sends the traffic of your apps through Tor, and you decide which countries the three relays of each path are in: entry, middle and exit. Pick countries on a world map or in a searchable list with live relay counts, and exclude countries Tor should never use, for example the Five, Nine or Fourteen Eyes.</p>\n\n<p><b>Features</b></p>\n<ul>\n<li>System-wide VPN: every app goes through Tor, including DNS and IPv6</li>\n<li>Entry, middle and exit countries; changes apply at once, without reconnecting</li>\n<li>The current path on a map and as a cascade, live traffic, a new identity with one tap</li>\n<li>Bridges where Tor is blocked: obfs4, Snowflake, meek or your own (e.g. WebTunnel)</li>\n<li>WireGuard before Tor: import a config from your VPN provider, then your network only sees WireGuard</li>\n<li>Exclude single apps (e.g. banking apps that block Tor), or send only chosen apps through Tor</li>\n<li>Exit check via check.torproject.org, with a warning if the exit is in the wrong country</li>\n<li>Profiles in the format of the desktop version, to share between computer and phone</li>\n<li>Quick settings tile and always-on VPN</li>\n<li>Its own Tor (tor-android), no Orbot needed; no account, no tracking, no ads</li>\n<li>English and German</li>\n</ul>\n\n<p><b>Good to know</b></p>\n<ul>\n<li>This is a preview.</li>\n<li>Tor makes you more private, not invisible: apps can still recognize you by your accounts and their own data.</li>\n<li>For browsing, Tor Browser protects you much better than any app over a VPN.</li>\n<li>Restricting countries shrinks the pool of relays Tor can choose from and can make you easier to tell apart.</li>\n</ul>\n\n<p>Source code, the desktop version for Linux and more: https://github.com/ynb-apt/kaskade</p>\n"
+        },
+        "icon": {
+          "en-US": {
+            "name": "/io.github.ynb_apt.kaskade/en-US/icon_QosZnzaueWtMSiKpT_AYPWZIqBHemsVNqRhB5-JYN0E=.png",
+            "sha256": "428b199f36ae796b4c4a22a94ff0183d6648a811de9ac54da91841e7e2583741",
+            "size": 26491
+          }
+        },
+        "preferredSigner": "e11f6de07cda1b749bd58bec7dbca8d4cb14e63e3c98ff4762f7c6c6d3520d46"
+      },
+      "versions": {
+        "ac56eb8090ee3c83a82abd0eec5c129ff2247be5152eafdb2258c3c88f1b6a39": {
+          "added": 1797685085000,
+          "file": {
+            "name": "/kaskade-android-arm64.apk",
+            "sha256": "ac56eb8090ee3c83a82abd0eec5c129ff2247be5152eafdb2258c3c88f1b6a39",
+            "size": 19758085
+          },
+          "manifest": {
+            "nativecode": [
+              "arm64-v8a"
+            ],
+            "versionName": "1.4.0",
+            "versionCode": 10400,
+            "usesSdk": {
+              "minSdkVersion": 29,
+              "targetSdkVersion": 36
+            },
+            "signer": {
+              "sha256": [
+                "e11f6de07cda1b749bd58bec7dbca8d4cb14e63e3c98ff4762f7c6c6d3520d46"
+              ]
+            },
+            "usesPermission": [
+              {
+                "name": "android.permission.INTERNET"
+              },
+              {
+                "name": "android.permission.FOREGROUND_SERVICE"
+              },
+              {
+                "name": "android.permission.FOREGROUND_SERVICE_SPECIAL_USE"
+              },
+              {
+                "name": "android.permission.POST_NOTIFICATIONS"
+              },
+              {
+                "name": "io.github.ynb_apt.kaskade.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

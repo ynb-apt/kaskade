@@ -34,8 +34,8 @@ restarting Tor. It feels like a VPN app: pick a profile, connect, see where your
   country choice, and any program over Tor in a network that only knows Tor.
 - **[Android app](#android-app-preview) (preview):** sends all apps through Tor, with the same country choice,
   bridges and WireGuard in front of Tor, no root needed. From kaskade's own F-Droid repository or with Obtainium.
-- English and German, static Linux binaries, builds for macOS and Windows (Tor only), Debian and RPM packages
-  with an apt repository, signed and attested releases.
+- English and German, static Linux binaries, builds for macOS and Windows (Tor only), Debian and RPM packages,
+  signed and attested releases.
 
 ```
 Tor:             You ➜ [VPN (optional)] ➜ [Bridge] / Entry ➜ Middle ➜ Exit
@@ -83,19 +83,7 @@ Tor only, without the VPN. For phones see the [Android app](#android-app-preview
 
 ### Debian and Ubuntu package
 
-From kaskade's own apt repository (amd64 and arm64), so updates come with `sudo apt upgrade`:
-
-```bash
-sudo curl -fsSLo /usr/share/keyrings/kaskade.gpg https://ynb-apt.github.io/kaskade/apt/kaskade.gpg
-echo "deb [signed-by=/usr/share/keyrings/kaskade.gpg] https://ynb-apt.github.io/kaskade/apt stable main" \
-  | sudo tee /etc/apt/sources.list.d/kaskade.list
-sudo apt update
-sudo apt install kaskade
-```
-
-The repository carries the latest regular release (no previews) and is signed with its own key. The package
-contains the static binary, both man pages, tab completion and the systemd units (not enabled); `apt`
-installs `tor` along with it. Without the repository, install the `.deb` of a release directly:
+Install the `.deb` of the newest release:
 
 ```bash
 curl -LO https://github.com/ynb-apt/kaskade/releases/latest/download/kaskade-x86_64-linux.deb
@@ -104,8 +92,10 @@ sha256sum -c kaskade-x86_64-linux.deb.sha256
 sudo apt install ./kaskade-x86_64-linux.deb
 ```
 
-For 64-bit ARM (e.g. Raspberry Pi 4/5) replace `x86_64` with `aarch64`. The optional tools for VPN,
-bridges and Tor Browser are listed [below](#runtime-dependencies-debianubuntu).
+The package contains the static binary, both man pages, tab completion and the systemd units (not enabled);
+`apt` installs `tor` along with it. For an update, install the `.deb` of the new release the same way. For
+64-bit ARM (e.g. Raspberry Pi 4/5) replace `x86_64` with `aarch64`. The optional tools for VPN, bridges and
+Tor Browser are listed [below](#runtime-dependencies-debianubuntu).
 
 ### RPM package (Fedora, openSUSE)
 
@@ -845,7 +835,7 @@ public issue. Details in [`SECURITY.md`](SECURITY.md).
 | `completions/`, `man/` | bash and zsh completion, man pages in English and German |
 | `systemd/` | units for the headless mode: system service with VPN, user service with Tor only |
 | `tools/deb.sh`, `tools/rpm.sh` | Debian and RPM package from a built binary |
-| `tools/apt-repo.sh` | signed apt repository for GitHub Pages (how to create the signing key is in the script) |
+| `tools/apt-repo.sh` | signed apt repository for GitHub Pages; the release workflow builds it only once the secret `APT_GPG_PRIVATE_KEY` exists (how to create the key is in the script) |
 | `tools/fdroid-repo.sh` | F-Droid repository for GitHub Pages from the APKs of a release (signing key: see the script) |
 | `tools/aur.sh` | `PKGBUILD` and `.SRCINFO` for an AUR package `kaskade-tor-bin` |
 | `tools/ne_to_bin.py` | builds `assets/world.bin` from the Natural Earth shapefiles |
@@ -885,7 +875,7 @@ package, an install of the Debian package, macOS, Windows, the Android app and `
 WireGuard (`.github/workflows/ci.yml`).
 Publishing a GitHub release builds the static Linux binaries, Debian and RPM packages, the macOS and Windows
 binaries and the signed APKs and attests them; a regular release, including one that started as a pre-release,
-also updates the signed apt and F-Droid repositories on GitHub Pages (`.github/workflows/release.yml`). Code
+also updates the signed F-Droid repository on GitHub Pages (`.github/workflows/release.yml`). Code
 comments are in German, the interface is English and German (new texts need both). Issues and pull requests in
 English or German are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md); questions and ideas go to the
 [Discussions](https://github.com/ynb-apt/kaskade/discussions).

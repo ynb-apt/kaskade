@@ -7,8 +7,10 @@
 # Die APKs bleiben, wie sie sind (vom Entwickler signiert); signiert wird nur das Verzeichnis der
 # Quelle, mit dem Schlüssel aus $FDROID_KEYSTORE (PKCS12-Datei, Alias kaskade-fdroid) und dem Passwort
 # aus $FDROID_KEYSTORE_PASSWORD (für Keystore und Schlüssel). Texte, Symbol, Bildschirmfotos und
-# Änderungshinweise kommen aus fastlane/metadata/android. Braucht fdroidserver (Debian/Ubuntu: Paket
-# fdroidserver), keytool aus einem JDK und aapt2 aus dem Android-SDK ($ANDROID_HOME). Ergebnis:
+# Änderungshinweise kommen aus fastlane/metadata/android. Braucht fdroidserver mit androguard 4 (Ubuntu
+# ab 26.04: Paket fdroidserver, sonst pip install fdroidserver; ältere wie in Ubuntu 24.04 lesen die
+# resources.arsc heutiger APKs nicht), keytool aus einem JDK und aapt2 aus dem Android-SDK
+# ($ANDROID_HOME). Ergebnis:
 #
 #   repo/       die Quelle (index-v1.jar, index-v2.json, entry.jar, die APKs, Symbole und Bilder)
 #   index.html  Seite mit Adresse, Fingerabdruck und Link zum Hinzufügen
@@ -36,7 +38,7 @@ fi
 out=$1
 shift
 for c in fdroid keytool python3; do
-    command -v "$c" >/dev/null || { echo "$c fehlt (Debian/Ubuntu: sudo apt install fdroidserver)" >&2; exit 1; }
+    command -v "$c" >/dev/null || { echo "$c fehlt (Ubuntu ab 26.04: sudo apt install fdroidserver)" >&2; exit 1; }
 done
 [[ -f ${FDROID_KEYSTORE:-} ]] || { echo "FDROID_KEYSTORE: Keystore-Datei fehlt" >&2; exit 1; }
 [[ -n ${FDROID_KEYSTORE_PASSWORD:-} ]] || { echo "FDROID_KEYSTORE_PASSWORD fehlt" >&2; exit 1; }
@@ -127,7 +129,11 @@ keypass: {env: FDROID_KEYSTORE_PASSWORD}
 EOF
 chmod 600 "$work/config.yml"
 
-(cd "$work" && fdroid update --pretty)
+if ! (cd "$work" && fdroid update --pretty); then
+    echo "fdroid update ist gescheitert. Steht oben „res1 must be zero!“, ist androguard zu alt für die APKs:" \
+        "Es braucht androguard 4 (fdroidserver aus Ubuntu ab 26.04 oder pip install fdroidserver)." >&2
+    exit 1
+fi
 
 # Stimmt das Ergebnis? Jede APK mit eigenem Versionscode und Prozessor, Texte und Bilder in jeder Sprache.
 locales=$(cd "$fastlane" && ls -d -- */ | tr -d /)
@@ -145,7 +151,7 @@ for loc in locales:
     for key in ("summary", "description"):
         assert meta.get(key, {}).get(loc), f"{key} fehlt für {loc}"
     assert meta.get("screenshots", {}).get("phone", {}).get(loc), f"Bildschirmfotos fehlen für {loc}"
-# Den Änderungshinweis zum höchsten Versionscode legt fdroidserver 2.2 nur im index-v1 ab.
+# Den Änderungshinweis zum höchsten Versionscode legt fdroidserver (2.2 bis 2.4) nur im index-v1 ab.
 app = next(a for a in json.load(open(f"{repo}/index-v1.json"))["apps"] if a["packageName"] == appid)
 missing = [loc for loc in locales if not app.get("localized", {}).get(loc, {}).get("whatsNew")]
 if missing:

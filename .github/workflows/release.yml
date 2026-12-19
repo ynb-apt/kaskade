@@ -141,7 +141,8 @@ jobs:
     name: Paketquellen (apt, F-Droid)
     needs: [build, android]
     if: ${{ !cancelled() && ((github.event_name == 'release' && !github.event.release.prerelease && ((needs.build.result == 'success' && needs.android.result == 'success') || (github.event.action == 'released' && needs.build.result == 'skipped' && needs.android.result == 'skipped'))) || (github.event_name == 'workflow_dispatch' && inputs.pages_tag != '')) }}
-    runs-on: ubuntu-24.04
+    # Ubuntu 26.04: Erst dessen fdroidserver (2.4 mit androguard 4) liest die resources.arsc heutiger APKs.
+    runs-on: ubuntu-26.04
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.event.release.tag_name || inputs.pages_tag }}

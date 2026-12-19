@@ -117,9 +117,10 @@ jobs:
 
   android:
     name: Android-App
-    # Wie im Release-Workflow: Dort baut dasselbe Ubuntu die APKs und mit seinem fdroidserver die
-    # F-Droid-Paketquelle.
-    runs-on: ubuntu-24.04
+    # Ubuntu 26.04 wie der Job pages im Release-Workflow: Dessen fdroidserver (2.4 mit androguard 4)
+    # baut hier wie dort die F-Droid-Paketquelle. Das aus Ubuntu 24.04 (2.2 mit androguard 3.4) liest
+    # die resources.arsc heutiger APKs nicht („res1 must be zero!“).
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v5
         with:

@@ -33,7 +33,7 @@ ohne Tor neu zu starten. Bedient sich wie eine VPN-App: Profil wählen, verbinde
 - **Alles drumherum:** Bridges (obfs4, Snowflake, meek, WebTunnel), HTTP-Proxy, Tor Browser mit deiner
   Länderwahl und beliebige Programme über Tor, in einem Netz, das nur Tor kennt.
 - **[Android-App](#android-app-vorschau) (Vorschau):** schickt alle Apps durch Tor, mit derselben Länderwahl,
-  Bridges und WireGuard vor Tor, ohne Root.
+  Bridges und WireGuard vor Tor, ohne Root. Aus kaskades eigener F-Droid-Paketquelle oder mit Obtainium.
 - Deutsch und Englisch, statische Linux-Binärdateien, Versionen für macOS und Windows (nur Tor), Debian- und
   RPM-Pakete mit apt-Repository, signierte und bescheinigte Releases.
 
@@ -270,17 +270,30 @@ Braucht Android 10 oder neuer. Kein Root und keine Google-Play-Dienste. Es gibt 
 `kaskade-android-arm64.apk` für jedes aktuelle Handy, `kaskade-android-armv7.apk` für ältere 32-Bit-Handys und
 `kaskade-android-x86_64.apk` für Chromebooks und Emulatoren.
 
-- **Mit [Obtainium](https://obtainium.imranr.dev/)** (empfohlen, bringt Updates):
-  **[kaskade zu Obtainium hinzufügen](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22io.github.ynb_apt.kaskade%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fynb-apt%2Fkaskade%22%2C%22author%22%3A%22ynb-apt%22%2C%22name%22%3A%22kaskade%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Atrue%7D%22%7D)**
-  öffnet Obtainium mit fertig eingerichtetem kaskade. Von Hand: `https://github.com/ynb-apt/kaskade` eintragen
-  und *Include prereleases* einschalten, weil die App vorerst nur als Vorabversion erscheint.
-- **Direkt:** die APK für dein Handy und die zugehörige `.sha256` aus dem neuesten Release mit dem
-  Vermerk *Pre-release* auf der [Release-Seite](https://github.com/ynb-apt/kaskade/releases) laden, Prüfsumme
-  prüfen und die APK auf dem Handy öffnen (einmalig die Installation aus Browser oder Dateimanager erlauben).
+- **Mit F-Droid** oder einem anderen F-Droid-Client wie Droid-ify (bringt Updates der regulären Releases):
+  **[kaskade-Paketquelle hinzufügen](https://fdroid.link/#https://ynb-apt.github.io/kaskade/fdroid/repo?fingerprint=CA9EFFA0C571ED5764A0C3F99BB915A41D75519436CEF008C9D84B885657CC97)**
+  öffnet eine Seite mit dem Knopf *Add to F-Droid* auf dem Handy und einem QR-Code zum Scannen mit F-Droid am
+  Rechner. Von Hand diese Adresse in F-Droid unter *Einstellungen → Paketquellen* eintragen; am Fingerabdruck am
+  Ende prüft F-Droid, dass die Paketquelle wirklich die von kaskade ist:
 
-Signiert ist jede Version mit demselben Schlüssel, Updates überschreiben die App also ohne Datenverlust. Zum
-Prüfen der Signatur, zum Beispiel mit [AppVerifier](https://github.com/soupslurpr/AppVerifier), den SHA-256
-des Signaturzertifikats vergleichen:
+  ```
+  https://ynb-apt.github.io/kaskade/fdroid/repo?fingerprint=CA9EFFA0C571ED5764A0C3F99BB915A41D75519436CEF008C9D84B885657CC97
+  ```
+
+  Die Paketquelle enthält dieselben APKs wie die Releases: bei 1.4.0 nur die für arm64, ab der nächsten Version
+  alle drei.
+- **Mit [Obtainium](https://obtainium.imranr.dev/)** (bringt Updates):
+  **[kaskade zu Obtainium hinzufügen](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22io.github.ynb_apt.kaskade%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fynb-apt%2Fkaskade%22%2C%22author%22%3A%22ynb-apt%22%2C%22name%22%3A%22kaskade%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Atrue%7D%22%7D)**
+  öffnet Obtainium mit fertig eingerichtetem kaskade, samt Vorabversionen. Von Hand:
+  `https://github.com/ynb-apt/kaskade` eintragen; mit *Include prereleases* kommen neue Versionen schon, während
+  sie noch getestet werden.
+- **Direkt:** die APK für dein Handy und die zugehörige `.sha256` aus dem
+  [neuesten Release](https://github.com/ynb-apt/kaskade/releases/latest) laden, Prüfsumme prüfen und die APK auf
+  dem Handy öffnen (einmalig die Installation aus Browser oder Dateimanager erlauben).
+
+Signiert ist jede Version mit demselben Schlüssel, egal auf welchem Weg installiert, Updates überschreiben die App
+also ohne Datenverlust. Zum Prüfen der Signatur, zum Beispiel mit
+[AppVerifier](https://github.com/soupslurpr/AppVerifier), den SHA-256 des Signaturzertifikats vergleichen:
 
 ```
 io.github.ynb_apt.kaskade

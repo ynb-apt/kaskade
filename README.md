@@ -33,7 +33,7 @@ restarting Tor. It feels like a VPN app: pick a profile, connect, see where your
 - **Everything around it:** bridges (obfs4, Snowflake, meek, WebTunnel), an HTTP proxy, Tor Browser with your
   country choice, and any program over Tor in a network that only knows Tor.
 - **[Android app](#android-app-preview) (preview):** sends all apps through Tor, with the same country choice,
-  bridges and WireGuard in front of Tor, no root needed.
+  bridges and WireGuard in front of Tor, no root needed. From kaskade's own F-Droid repository or with Obtainium.
 - English and German, static Linux binaries, builds for macOS and Windows (Tor only), Debian and RPM packages
   with an apt repository, signed and attested releases.
 
@@ -266,17 +266,29 @@ Needs Android 10 or newer. No root and no Google Play services. There is one APK
 `kaskade-android-arm64.apk` for every current phone, `kaskade-android-armv7.apk` for older 32-bit phones and
 `kaskade-android-x86_64.apk` for Chromebooks and emulators.
 
-- **With [Obtainium](https://obtainium.imranr.dev/)** (recommended, brings updates):
-  **[Add kaskade to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22io.github.ynb_apt.kaskade%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fynb-apt%2Fkaskade%22%2C%22author%22%3A%22ynb-apt%22%2C%22name%22%3A%22kaskade%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Atrue%7D%22%7D)**
-  opens Obtainium with kaskade already set up. By hand: add `https://github.com/ynb-apt/kaskade` and turn on
-  *Include prereleases*, because the app is only published as a pre-release for now.
-- **Directly:** download the APK for your phone and its `.sha256` from the newest release marked
-  *Pre-release* on the [releases page](https://github.com/ynb-apt/kaskade/releases), check the checksum and
-  open the APK on the phone (allow installing from your browser or file manager once).
+- **With F-Droid** or another F-Droid client such as Droid-ify (brings updates of the regular releases):
+  **[Add the kaskade repository](https://fdroid.link/#https://ynb-apt.github.io/kaskade/fdroid/repo?fingerprint=CA9EFFA0C571ED5764A0C3F99BB915A41D75519436CEF008C9D84B885657CC97)**
+  opens a page with an *Add to F-Droid* button on the phone and a QR code to scan with F-Droid on a computer. By
+  hand, add this address in F-Droid under *Settings → Repositories*; with the fingerprint at its end, F-Droid checks
+  that the repository really is kaskade's:
 
-Every version is signed with the same key, so updates replace the app and keep its settings. To check the
-signature, for example with [AppVerifier](https://github.com/soupslurpr/AppVerifier), compare the SHA-256 of
-the signing certificate:
+  ```
+  https://ynb-apt.github.io/kaskade/fdroid/repo?fingerprint=CA9EFFA0C571ED5764A0C3F99BB915A41D75519436CEF008C9D84B885657CC97
+  ```
+
+  The repository holds the same APKs as the releases: for 1.4.0 only the one for arm64, from the next version on
+  all three.
+- **With [Obtainium](https://obtainium.imranr.dev/)** (brings updates):
+  **[Add kaskade to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22io.github.ynb_apt.kaskade%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fynb-apt%2Fkaskade%22%2C%22author%22%3A%22ynb-apt%22%2C%22name%22%3A%22kaskade%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Atrue%7D%22%7D)**
+  opens Obtainium with kaskade already set up, pre-releases included. By hand: add
+  `https://github.com/ynb-apt/kaskade`; with *Include prereleases* new versions arrive while they are still being tested.
+- **Directly:** download the APK for your phone and its `.sha256` from the
+  [newest release](https://github.com/ynb-apt/kaskade/releases/latest), check the checksum and open the APK on the
+  phone (allow installing from your browser or file manager once).
+
+Every version is signed with the same key, whichever way you install it, so updates replace the app and keep its
+settings. To check the signature, for example with [AppVerifier](https://github.com/soupslurpr/AppVerifier),
+compare the SHA-256 of the signing certificate:
 
 ```
 io.github.ynb_apt.kaskade

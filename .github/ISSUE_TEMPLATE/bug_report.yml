@@ -1,0 +1,74 @@
+name: Bug report
+description: Something in kaskade does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time! English or German, both are fine – Deutsch ist auch willkommen.
+
+        **Security problems** please report privately, see [SECURITY.md](https://github.com/ynb-apt/kaskade/blob/main/SECURITY.md).
+        Before you post a log, remove your **IP address**, **WireGuard keys** (`PrivateKey`), **bridge lines you got privately** and anything else that points to you.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Linux – terminal UI
+        - Linux – headless or systemd service
+        - macOS
+        - Windows
+        - Android app
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: "Desktop: output of `kaskade --version`. Android: the version at the top of the app."
+      placeholder: kaskade 1.4.0
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Operating system and device
+      placeholder: "Debian 13, Ubuntu 24.04, macOS 16, Windows 11, Android 16 on a Pixel 8a …"
+  - type: checkboxes
+    id: setup
+    attributes:
+      label: What was turned on?
+      options:
+        - label: VPN in front of Tor (WireGuard, AmneziaWG or OpenVPN)
+        - label: Bridges (obfs4, Snowflake, meek, WebTunnel or your own)
+        - label: Countries chosen for entry, middle or exit, or countries set to "never"
+        - label: Desktop started with `sudo`
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: And what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. …
+        2. …
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: "Desktop: the log panel in the window (`l` expands it) or the output of `kaskade --headless`. Android: Log → Share. Remove private data first."
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched the existing issues.
+          required: true
+        - label: I removed private data (IP address, keys, private bridge lines) from what I posted.
+          required: true

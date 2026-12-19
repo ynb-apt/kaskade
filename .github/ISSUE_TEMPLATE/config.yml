@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/ynb-apt/kaskade/discussions
+    about: Ask questions and discuss ideas in English or German.
+  - name: Security vulnerability
+    url: https://github.com/ynb-apt/kaskade/security/advisories/new
+    about: Please report security problems privately, never in a public issue.
+  - name: Tor itself
+    url: https://support.torproject.org/
+    about: Questions about Tor, the Tor network or Tor Browser that are not about kaskade.

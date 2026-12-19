@@ -1,3 +1,4 @@
+import com.android.build.api.variant.FilterConfiguration
 import java.io.ByteArrayOutputStream
 import javax.inject.Inject
 import org.gradle.process.ExecOperations
@@ -13,6 +14,13 @@ val cargoVersion: String = providers.fileContents(rootProject.layout.projectDire
     .first { it.startsWith("version = ") }
     .substringAfter('"').substringBefore('"')
 val versionParts = cargoVersion.split('.').map { it.toInt() }
+
+// Versionscode: 1.4.1 → 10401, dahinter hängt jede APK eine Ziffer für ihren Prozessor (104011, 104012,
+// 104014). So hat jede APK ihren eigenen Code, wie ihn F-Droid-Paketquellen brauchen, und ein Handy, das
+// beides kann, bekommt die 64-Bit-APK. Die Ziffern dürfen sich nie ändern. Die Änderungshinweise in
+// fastlane/metadata/android/*/changelogs/ heißen nach dem Code ohne Ziffer (10401.txt).
+val baseVersionCode = versionParts[0] * 10000 + versionParts[1] * 100 + versionParts[2]
+val abiVersionDigits = mapOf("armeabi-v7a" to 1, "arm64-v8a" to 2, "x86_64" to 4)
 
 // Signierschlüssel für Releases kommt aus Umgebungsvariablen (GitHub-Secrets), nie aus dem Repo.
 val keystorePath: String? = providers.environmentVariable("KASKADE_KEYSTORE").orNull
@@ -184,6 +192,9 @@ abstract class BuildWgsocks : DefaultTask() {
                 environment("CC_$env", clang)
                 environment("AR_$env", File(bin, "llvm-ar$exe").absolutePath)
                 environment("CARGO_TARGET_DIR", targetDir.get().asFile.absolutePath)
+                // Dasselbe rustc wie oben: Sonst nimmt cargo das erste im PATH, etwa Debians rustc
+                // ohne Android-Ziele, wenn rustup nicht im PATH steht.
+                environment("RUSTC", rustc)
                 environment("CARGO_ENCODED_RUSTFLAGS", rustflags)
             }
             targetDir.get().asFile.resolve("$triple/release/wgsocks$exe")
@@ -206,7 +217,8 @@ android {
         applicationId = "io.github.ynb_apt.kaskade"
         minSdk = 29
         targetSdk = 36
-        versionCode = versionParts[0] * 10000 + versionParts[1] * 100 + versionParts[2]
+        // Gilt nur für eine APK ohne Prozessor (die es mit den Splits unten nicht gibt).
+        versionCode = baseVersionCode * 10
         versionName = cargoVersion
 
         externalNativeBuild {
@@ -336,6 +348,12 @@ androidComponents {
         variant.sources.jniLibs?.addGeneratedSourceDirectory(buildWgsocks, BuildWgsocks::outputDir)
         // Dieselbe Weltkarte wie in der Desktop-Version.
         variant.sources.assets?.addStaticSourceDirectory("../../assets")
+        // Eigener Versionscode je APK, siehe abiVersionDigits.
+        for (output in variant.outputs) {
+            val abi = output.filters.find { it.filterType == FilterConfiguration.FilterType.ABI }?.identifier ?: continue
+            val digit = abiVersionDigits[abi] ?: throw GradleException("Keine Versionsziffer für $abi in abiVersionDigits")
+            output.versionCode.set(baseVersionCode * 10 + digit)
+        }
     }
 }
 

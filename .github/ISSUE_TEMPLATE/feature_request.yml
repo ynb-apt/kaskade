@@ -1,0 +1,36 @@
+name: Feature request
+description: An idea for something kaskade should do.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks! English or German, both are fine – Deutsch ist auch willkommen.
+        Rough ideas and open questions are also welcome in the [Discussions](https://github.com/ynb-apt/kaskade/discussions).
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      multiple: true
+      options:
+        - Desktop (Linux, macOS, Windows)
+        - Android app
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: Describe the situation and what is missing, not only the solution you have in mind.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How could kaskade help here? Screenshots or sketches are welcome.
+  - type: textarea
+    id: anonymity
+    attributes:
+      label: Effect on anonymity
+      description: Could this make kaskade users easier to tell apart from other Tor users, or send anything outside Tor? Leave it empty if you are not sure.

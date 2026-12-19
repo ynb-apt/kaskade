@@ -2,7 +2,7 @@
 
 <p align="center">
   <b>Tor with hand-picked entry, middle and exit countries.</b><br>
-  A terminal UI with a world map for Linux, and a VPN app for Android.
+  A terminal UI with a world map for Linux, macOS and Windows, and a VPN app for Android.
 </p>
 
 <p align="center">
@@ -10,7 +10,7 @@
   <a href="https://github.com/ynb-apt/kaskade/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/ynb-apt/kaskade"></a>
   <a href="https://crates.io/crates/kaskade"><img alt="crates.io" src="https://img.shields.io/crates/v/kaskade?logo=rust"></a>
   <img alt="Rust 1.85+" src="https://img.shields.io/badge/Rust-1.85%2B-orange?logo=rust">
-  <img alt="Linux and Android" src="https://img.shields.io/badge/platform-Linux%20%7C%20Android-informational?logo=linux&logoColor=white">
+  <img alt="Linux, macOS, Windows and Android" src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows%20%7C%20Android-informational">
   <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-blue"></a>
 </p>
 
@@ -34,8 +34,8 @@ restarting Tor. It feels like a VPN app: pick a profile, connect, see where your
   country choice, and any program over Tor in a network that only knows Tor.
 - **[Android app](#android-app-preview) (preview):** sends all apps through Tor, with the same country choice,
   bridges and WireGuard in front of Tor, no root needed.
-- English and German, static binaries, Debian and RPM packages with an apt repository, signed and attested
-  releases.
+- English and German, static Linux binaries, builds for macOS and Windows (Tor only), Debian and RPM packages
+  with an apt repository, signed and attested releases.
 
 ```
 Tor:             You ➜ [VPN (optional)] ➜ [Bridge] / Entry ➜ Middle ➜ Exit
@@ -834,6 +834,7 @@ public issue. Details in [`SECURITY.md`](SECURITY.md).
 | `systemd/` | units for the headless mode: system service with VPN, user service with Tor only |
 | `tools/deb.sh`, `tools/rpm.sh` | Debian and RPM package from a built binary |
 | `tools/apt-repo.sh` | signed apt repository for GitHub Pages (how to create the signing key is in the script) |
+| `tools/fdroid-repo.sh` | F-Droid repository for GitHub Pages from the APKs of a release (signing key: see the script) |
 | `tools/aur.sh` | `PKGBUILD` and `.SRCINFO` for an AUR package `kaskade-tor-bin` |
 | `tools/ne_to_bin.py` | builds `assets/world.bin` from the Natural Earth shapefiles |
 
@@ -856,7 +857,7 @@ country table is generated from `countries.rs` and the map is the same `assets/w
 | `tools/android-licenses.py` | collects the licenses of all bundled libraries into `assets/licenses.txt` |
 
 ```bash
-cargo test                          # 124 unit and layout tests (140×45, 100×30, 80×24, both languages, all color schemes)
+cargo test                          # 125 unit and layout tests (140×45, 100×30, 80×24, both languages, all color schemes)
 cargo test -- --ignored --nocapture # live tests: real tor, built-in bridges, a desktop notification, README images
 cargo clippy --all-targets -- -W clippy::incompatible_msrv
 tools/screenshots.sh                # regenerate README images in both languages (needs Chrome/Chromium and ffmpeg)
@@ -872,9 +873,10 @@ package, an install of the Debian package, macOS, Windows, the Android app and `
 WireGuard (`.github/workflows/ci.yml`).
 Publishing a GitHub release builds the static Linux binaries, Debian and RPM packages, the macOS and Windows
 binaries and the signed APKs and attests them; a regular release, including one that started as a pre-release,
-also updates the signed apt repository on GitHub Pages (`.github/workflows/release.yml`). Code comments are in
-German, the interface is English and German (new texts need both); issues and pull requests in English or
-German are welcome.
+also updates the signed apt and F-Droid repositories on GitHub Pages (`.github/workflows/release.yml`). Code
+comments are in German, the interface is English and German (new texts need both). Issues and pull requests in
+English or German are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md); questions and ideas go to the
+[Discussions](https://github.com/ynb-apt/kaskade/discussions).
 
 ## License
 

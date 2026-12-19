@@ -117,7 +117,9 @@ jobs:
 
   android:
     name: Android-App
-    runs-on: ubuntu-latest
+    # Wie im Release-Workflow: Dort baut dasselbe Ubuntu die APKs und mit seinem fdroidserver die
+    # F-Droid-Paketquelle.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
         with:
@@ -145,6 +147,25 @@ jobs:
             ls -l "$apk"
             test "$(unzip -l "$apk" | grep -cE "lib/$abi/lib(tor|hev-socks5-tunnel|gojni|wgsocks)\.so")" = 4
           done
+          # Jede APK hat ihren eigenen Versionscode, 64 Bit über 32 Bit: Ein Handy, das beides kann,
+          # bekommt aus einer F-Droid-Paketquelle so die 64-Bit-APK.
+          aapt2="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/aapt2"
+          code() { "$aapt2" dump badging "android/app/build/outputs/apk/debug/app-$1-debug.apk" | sed -n "s/^package: .* versionCode='\([0-9]*\)'.*/\1/p"; }
+          echo "Versionscodes: $(code armeabi-v7a) $(code arm64-v8a) $(code x86_64)"
+          test "$(code armeabi-v7a)" -lt "$(code arm64-v8a)"
+          test "$(code arm64-v8a)" -lt "$(code x86_64)"
+      - name: F-Droid-Paketquelle aus den Debug-APKs
+        # Wie im Release-Workflow (tools/fdroid-repo.sh mit fdroidserver aus Ubuntu), nur mit einem
+        # Wegwerf-Schlüssel. Das Skript prüft selbst, ob jede APK mit eigenem Versionscode und alle
+        # Texte und Bildschirmfotos aus fastlane in der Quelle stehen.
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends fdroidserver
+          export FDROID_KEYSTORE="$RUNNER_TEMP/fdroid-test.p12" FDROID_KEYSTORE_PASSWORD="$(openssl rand -hex 16)"
+          keytool -genkeypair -keystore "$FDROID_KEYSTORE" -storetype PKCS12 -alias kaskade-fdroid -keyalg RSA \
+            -keysize 2048 -validity 1 -dname "CN=kaskade CI" -storepass:env FDROID_KEYSTORE_PASSWORD
+          tools/fdroid-repo.sh "$RUNNER_TEMP/fdroid" android/app/build/outputs/apk/debug/app-*-debug.apk
+          find "$RUNNER_TEMP/fdroid" -type f | sort
 
   wgsocks:
     name: wgsocks (WireGuard der Android-App)

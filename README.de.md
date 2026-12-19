@@ -2,7 +2,7 @@
 
 <p align="center">
   <b>Tor mit frei wählbaren Entry-, Middle- und Exit-Ländern.</b><br>
-  Als TUI mit Weltkarte für Linux und als VPN-App für Android.
+  Als TUI mit Weltkarte für Linux, macOS und Windows und als VPN-App für Android.
 </p>
 
 <p align="center">
@@ -10,7 +10,7 @@
   <a href="https://github.com/ynb-apt/kaskade/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/ynb-apt/kaskade"></a>
   <a href="https://crates.io/crates/kaskade"><img alt="crates.io" src="https://img.shields.io/crates/v/kaskade?logo=rust"></a>
   <img alt="Rust 1.85+" src="https://img.shields.io/badge/Rust-1.85%2B-orange?logo=rust">
-  <img alt="Linux und Android" src="https://img.shields.io/badge/Plattform-Linux%20%7C%20Android-informational?logo=linux&logoColor=white">
+  <img alt="Linux, macOS, Windows und Android" src="https://img.shields.io/badge/Plattform-Linux%20%7C%20macOS%20%7C%20Windows%20%7C%20Android-informational">
   <a href="LICENSE"><img alt="Lizenz: GPL-3.0" src="https://img.shields.io/badge/Lizenz-GPL--3.0-blue"></a>
 </p>
 
@@ -34,8 +34,8 @@ ohne Tor neu zu starten. Bedient sich wie eine VPN-App: Profil wählen, verbinde
   Länderwahl und beliebige Programme über Tor, in einem Netz, das nur Tor kennt.
 - **[Android-App](#android-app-vorschau) (Vorschau):** schickt alle Apps durch Tor, mit derselben Länderwahl,
   Bridges und WireGuard vor Tor, ohne Root.
-- Deutsch und Englisch, statische Binärdateien, Debian- und RPM-Pakete mit apt-Repository, signierte und
-  bescheinigte Releases.
+- Deutsch und Englisch, statische Linux-Binärdateien, Versionen für macOS und Windows (nur Tor), Debian- und
+  RPM-Pakete mit apt-Repository, signierte und bescheinigte Releases.
 
 ```
 Tor:              Du ➜ [VPN (optional)] ➜ [Bridge] / Entry ➜ Middle ➜ Exit
@@ -896,6 +896,7 @@ nicht in einem öffentlichen Issue. Details in [`SECURITY.md`](SECURITY.md).
 | `systemd/` | Units für den Betrieb ohne Fenster: Systemdienst mit VPN, User-Dienst nur mit Tor |
 | `tools/deb.sh`, `tools/rpm.sh` | Debian- und RPM-Paket aus einer fertigen Binärdatei |
 | `tools/apt-repo.sh` | signierte apt-Paketquelle für GitHub Pages (wie man den Signierschlüssel anlegt, steht im Skript) |
+| `tools/fdroid-repo.sh` | F-Droid-Paketquelle für GitHub Pages aus den APKs eines Releases (Signierschlüssel: siehe Skript) |
 | `tools/aur.sh` | `PKGBUILD` und `.SRCINFO` für ein AUR-Paket `kaskade-tor-bin` |
 | `tools/ne_to_bin.py` | erzeugt `assets/world.bin` aus den Natural-Earth-Shapefiles |
 
@@ -918,7 +919,7 @@ Ländertabelle erzeugt Gradle aus `countries.rs`, und die Karte ist dieselbe `as
 | `tools/android-licenses.py` | sammelt die Lizenzen aller enthaltenen Bibliotheken in `assets/licenses.txt` |
 
 ```bash
-cargo test                          # 124 Unit- und Layout-Tests (140×45, 100×30, 80×24, beide Sprachen, alle Farbschemata)
+cargo test                          # 125 Unit- und Layout-Tests (140×45, 100×30, 80×24, beide Sprachen, alle Farbschemata)
 cargo test -- --ignored --nocapture # Live-Tests: echtes tor inkl. SETCONF Entry/Middle/Exit, eingebaute Bridges, eine Desktop-Meldung, README-Bilder
 cargo clippy --all-targets -- -W clippy::incompatible_msrv   # braucht: sudo apt install rust-clippy
 tools/screenshots.sh                # Bilder und GIFs für beide READMEs neu erzeugen (braucht Chrome/Chromium und ffmpeg)
@@ -936,9 +937,10 @@ Probe-Installation des Debian-Pakets, macOS, Windows, der Android-App und `wgsoc
 (`.github/workflows/ci.yml`). Ein neuer
 Release auf GitHub baut die statischen Linux-Binärdateien, Debian- und RPM-Pakete, die Dateien für macOS und
 Windows und die signierten APKs und bescheinigt ihre Herkunft; ein regulärer Release, auch einer, der zuerst
-Vorabversion war, erneuert außerdem die signierte apt-Paketquelle auf GitHub Pages
+Vorabversion war, erneuert außerdem die signierten Paketquellen für apt und F-Droid auf GitHub Pages
 (`.github/workflows/release.yml`). Code-Kommentare sind deutsch; Issues und Pull Requests auf Deutsch oder
-Englisch sind willkommen.
+Englisch sind willkommen, siehe [CONTRIBUTING.md](CONTRIBUTING.md); Fragen und Ideen gehören in die
+[Discussions](https://github.com/ynb-apt/kaskade/discussions).
 
 ## Lizenz
 

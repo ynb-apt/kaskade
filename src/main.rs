@@ -846,7 +846,7 @@ mod tests {
 
     /// Wird eine Vorabversion zur regulären, meldet GitHub nur „released“. Dann darf kein Job neu bauen
     /// und hochladen (die Dateien hätten andere Prüfsummen als die schon geladenen), nur die
-    /// apt-Paketquelle entsteht aus den angehängten Paketen.
+    /// Paketquellen (apt, F-Droid) entstehen aus den angehängten Dateien.
     #[test]
     fn release_workflow_keeps_files_when_prerelease_becomes_regular() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -876,12 +876,20 @@ mod tests {
         assert!(uploading.len() >= 4, "{:?}", jobs.iter().map(|(n, _)| n).collect::<Vec<_>>());
         for (name, body) in uploading {
             assert!(
-                body.contains("if: github.event.action != 'released' && !inputs.apt_tag"),
+                body.contains("if: github.event.action != 'released' && !inputs.pages_tag"),
                 "Job {name} baut auch bei „released“ neu"
             );
         }
-        let apt = &jobs.iter().find(|(n, _)| *n == "apt-repo").expect("Job apt-repo").1;
-        assert!(apt.contains("github.event.action == 'released' && needs.build.result == 'skipped'"), "{apt}");
+        // Die Paketquellen warten auf die Jobs, deren Dateien sie brauchen (Debian-Pakete und APKs), und
+        // laufen bei „released“ auch, wenn beide übersprungen wurden.
+        let pages = &jobs.iter().find(|(n, _)| *n == "pages").expect("Job pages").1;
+        assert!(pages.contains("needs: [build, android]"), "{pages}");
+        assert!(
+            pages.contains(
+                "github.event.action == 'released' && needs.build.result == 'skipped' && needs.android.result == 'skipped'"
+            ),
+            "{pages}"
+        );
     }
 
     #[test]

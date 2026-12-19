@@ -4,19 +4,20 @@ name: Release
 # als Archiv, Debian- und RPM-Paket, eine für macOS (Apple-Chip und Intel in einer Datei) und eine für
 # Windows (nur Tor), dazu die Android-App (APK), jeweils mit Prüfsumme und einer
 # Build-Attestierung von GitHub (prüfen mit: gh attestation verify <datei> --repo ynb-apt/kaskade).
+# Reguläre Releases kommen außerdem in die Paketquellen auf GitHub Pages (apt und F-Droid, Job pages).
 # Von Hand gestartet (workflow_dispatch) wird nur gebaut, die Dateien liegen dann als Artefakte am Lauf;
-# mit apt_tag entsteht stattdessen nur die apt-Paketquelle aus den Paketen dieses regulären Releases.
+# mit pages_tag entstehen stattdessen nur die Paketquellen aus den Dateien dieses regulären Releases.
 # Wird eine Vorabversion später zur regulären (gh release edit vX --prerelease=false --latest), meldet
-# GitHub nur „released“: Dann entsteht allein die apt-Paketquelle aus den schon angehängten Paketen.
+# GitHub nur „released“: Dann entstehen allein die Paketquellen aus den schon angehängten Dateien.
 # Achtung: GitHub nimmt dabei diese Datei aus dem Commit des Tags; für Tags von vor dieser Regel
-# (bis v1.4.0) deshalb von Hand: gh workflow run release.yml -f apt_tag=vX
+# (bis v1.4.0) deshalb von Hand: gh workflow run release.yml -f pages_tag=vX
 on:
   release:
     types: [published, released]
   workflow_dispatch:
     inputs:
-      apt_tag:
-        description: "Nur die apt-Paketquelle bauen, aus diesem regulären Release (z. B. v1.4.0); leer = alles bauen"
+      pages_tag:
+        description: "Nur die Paketquellen (apt, F-Droid) bauen, aus diesem regulären Release (z. B. v1.4.0); leer = alles bauen"
         required: false
         default: ""
 
@@ -34,7 +35,7 @@ jobs:
   build:
     name: Binärdatei ${{ matrix.arch }}
     # Wird eine Vorabversion zur regulären (nur „released“), hängen die Dateien schon am Release.
-    if: github.event.action != 'released' && !inputs.apt_tag
+    if: github.event.action != 'released' && !inputs.pages_tag
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -124,50 +125,68 @@ jobs:
           gh release upload "${{ github.event.release.tag_name }}" --clobber \
             "$ASSET.tar.gz" "$ASSET.tar.gz.sha256" "$ASSET.deb" "$ASSET.deb.sha256" "$ASSET.rpm" "$ASSET.rpm.sha256"
 
-  apt-repo:
-    # Signierte apt-Paketquelle auf GitHub Pages (Zweig gh-pages, https://ynb-apt.github.io/kaskade/apt),
-    # nur bei regulären Releases. Braucht das Secret APT_GPG_PRIVATE_KEY (Signierschlüssel, anlegen wie
-    # in tools/apt-repo.sh beschrieben) und Pages mit der Quelle „Deploy from a branch“, Zweig gh-pages.
-    # Der Zweig hat nur einen Commit: jedes Mal neu, damit sich keine alten Pakete ansammeln.
+  pages:
+    # Paketquellen auf GitHub Pages (Zweig gh-pages), nur aus regulären Releases: die signierte
+    # apt-Paketquelle (https://ynb-apt.github.io/kaskade/apt) und die F-Droid-Paketquelle
+    # (https://ynb-apt.github.io/kaskade/fdroid/repo). Jede braucht ihren Signierschlüssel als Secret,
+    # sonst fehlt sie: APT_GPG_PRIVATE_KEY (anlegen wie in tools/apt-repo.sh beschrieben) und
+    # FDROID_KEYSTORE mit FDROID_KEYSTORE_PASSWORD (wie in tools/fdroid-repo.sh). Dazu Pages mit der
+    # Quelle „Deploy from a branch“, Zweig gh-pages.
+    # Der Zweig hat nur einen Commit: jedes Mal neu, damit sich keine alten Pakete ansammeln. Geschoben
+    # wird deshalb nur, wenn jede Quelle mit Secret ihre Dateien am Release findet, sonst verschwände sie.
     # Zwei Wege hierher: Ein regulärer Release wird direkt veröffentlicht (dann nach dem Bauen im Lauf
     # zu „published“), oder eine Vorabversion wird zur regulären (Lauf zu „released“, gebaut wird
     # nichts). Ein direkt veröffentlichter Release löst beides aus; im Lauf zu „released“ hängen die
-    # Pakete dann noch nicht am Release, und er überlässt es dem anderen. Von Hand: mit apt_tag.
-    name: apt-Repository
-    needs: build
-    if: ${{ !cancelled() && ((github.event_name == 'release' && !github.event.release.prerelease && (needs.build.result == 'success' || (github.event.action == 'released' && needs.build.result == 'skipped'))) || (github.event_name == 'workflow_dispatch' && inputs.apt_tag != '')) }}
+    # Dateien dann noch nicht am Release, und er überlässt es dem anderen. Von Hand: mit pages_tag.
+    name: Paketquellen (apt, F-Droid)
+    needs: [build, android]
+    if: ${{ !cancelled() && ((github.event_name == 'release' && !github.event.release.prerelease && ((needs.build.result == 'success' && needs.android.result == 'success') || (github.event.action == 'released' && needs.build.result == 'skipped' && needs.android.result == 'skipped'))) || (github.event_name == 'workflow_dispatch' && inputs.pages_tag != '')) }}
     runs-on: ubuntu-24.04
     env:
-      APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.release.tag_name || inputs.pages_tag }}
     steps:
-      - name: Ohne Signierschlüssel keine Paketquelle
-        if: env.APT_GPG_PRIVATE_KEY == ''
-        run: echo "::warning::Secret APT_GPG_PRIVATE_KEY fehlt – die apt-Paketquelle bleibt, wie sie ist."
-      - name: Pakete am Release?
-        id: debs
-        if: env.APT_GPG_PRIVATE_KEY != ''
+      - name: Was kommt auf die Seiten?
+        id: plan
         env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name || inputs.apt_tag }}
+          # Nur ob es die Secrets gibt; die Schlüssel selbst bekommen allein die Schritte, die signieren.
+          HAVE_APT_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY != '' }}
+          HAVE_FDROID_KEY: ${{ secrets.FDROID_KEYSTORE != '' && secrets.FDROID_KEYSTORE_PASSWORD != '' }}
         run: |
-          # Die Paketquelle hat nur reguläre Releases (von Hand ließe sich sonst eine Vorabversion angeben).
+          # Nur reguläre Releases (von Hand ließe sich sonst eine Vorabversion angeben).
           if [ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq .isPrerelease)" != false ]; then
             echo "::error::$TAG ist kein regulärer Release."
             exit 1
           fi
-          n=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name | select(test("^kaskade-.*-linux\\.deb$"))] | length')
-          if [ "$n" -ge 2 ]; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
+          assets=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          parts=0 missing=""
+          if [ "$HAVE_APT_KEY" = true ]; then
+            parts=$((parts + 1))
+            echo "apt=true" >> "$GITHUB_OUTPUT"
+            [ "$(grep -cE '^kaskade-.*-linux\.deb$' <<< "$assets")" -ge 2 ] || missing="${missing:+$missing, }Debian-Pakete"
           else
-            echo "::notice::Noch keine Debian-Pakete am Release: Die Paketquelle baut der Lauf, der sie anhängt."
+            echo "::warning::Secret APT_GPG_PRIVATE_KEY fehlt – ohne apt-Paketquelle."
+          fi
+          if [ "$HAVE_FDROID_KEY" = true ]; then
+            parts=$((parts + 1))
+            echo "fdroid=true" >> "$GITHUB_OUTPUT"
+            [ "$(grep -cE '^kaskade-android-.*\.apk$' <<< "$assets")" -ge 1 ] || missing="${missing:+$missing, }APKs"
+          else
+            echo "::warning::Secrets FDROID_KEYSTORE und FDROID_KEYSTORE_PASSWORD fehlen – ohne F-Droid-Paketquelle."
+          fi
+          if [ "$parts" = 0 ]; then
+            echo "::warning::Keine Paketquelle hat einen Signierschlüssel: gh-pages bleibt, wie es ist."
+          elif [ -n "$missing" ]; then
+            echo "::notice::Noch nicht am Release: $missing. Die Paketquellen baut der Lauf, der sie anhängt."
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/checkout@v5
-        if: steps.debs.outputs.ready == 'true'
-      - name: Paketquelle bauen und nach gh-pages schieben
-        if: steps.debs.outputs.ready == 'true'
+        if: steps.plan.outputs.ready == 'true'
+      - name: apt-Paketquelle
+        if: steps.plan.outputs.ready == 'true' && steps.plan.outputs.apt == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name || inputs.apt_tag }}
+          APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
         run: |
           gh release download "$TAG" --pattern 'kaskade-*-linux.deb' --dir debs
           sudo apt-get update -q
@@ -175,27 +194,51 @@ jobs:
           export GNUPGHOME=$(mktemp -d)
           gpg --batch --import <<< "$APT_GPG_PRIVATE_KEY"
           tools/apt-repo.sh site/apt debs/*.deb
-          # Startseite: weiter zur Anleitung im README; .nojekyll: Pages liefert die Dateien unverändert aus.
-          cat > site/index.html <<'EOF'
-          <!DOCTYPE html>
-          <meta charset="utf-8">
-          <title>kaskade apt repository</title>
-          <meta http-equiv="refresh" content="0; url=https://github.com/ynb-apt/kaskade#debian-and-ubuntu-package">
-          <a href="https://github.com/ynb-apt/kaskade#debian-and-ubuntu-package">kaskade on GitHub</a>
-          EOF
+      - name: F-Droid-Paketquelle
+        if: steps.plan.outputs.ready == 'true' && steps.plan.outputs.fdroid == 'true'
+        env:
+          FDROID_KEYSTORE_B64: ${{ secrets.FDROID_KEYSTORE }}
+          FDROID_KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
+        run: |
+          # Dieselben APKs wie am Release, vom Entwickler signiert; der Schlüssel signiert nur den Index.
+          gh release download "$TAG" --pattern 'kaskade-android-*.apk' --dir apks
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends fdroidserver
+          export FDROID_KEYSTORE="$RUNNER_TEMP/fdroid.p12"
+          trap 'rm -f "$FDROID_KEYSTORE"' EXIT
+          base64 -d <<< "$FDROID_KEYSTORE_B64" > "$FDROID_KEYSTORE"
+          tools/fdroid-repo.sh site/fdroid apks/*.apk
+      - name: Nach gh-pages schieben
+        if: steps.plan.outputs.ready == 'true'
+        run: |
+          # Startseite mit Links zu den Quellen; .nojekyll: Pages liefert die Dateien unverändert aus.
+          {
+            echo '<!DOCTYPE html>'
+            echo '<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+            echo '<title>kaskade package repositories</title>'
+            echo '<style>body{font-family:sans-serif;max-width:40em;margin:2em auto;padding:0 1em;line-height:1.5}</style>'
+            echo '<h1>kaskade package repositories</h1><ul>'
+            if [ -d site/apt ]; then
+              echo '<li><a href="https://github.com/ynb-apt/kaskade#debian-and-ubuntu-package">apt repository</a> for Debian and Ubuntu</li>'
+            fi
+            if [ -d site/fdroid ]; then
+              echo '<li><a href="fdroid/">F-Droid repository</a> for Android</li>'
+            fi
+            echo '</ul><p><a href="https://github.com/ynb-apt/kaskade">kaskade on GitHub</a></p></html>'
+          } > site/index.html
           touch site/.nojekyll
           cd site
           git init -q -b gh-pages
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -q -m "apt-Paketquelle für $TAG"
+          git commit -q -m "Paketquellen für $TAG"
           git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
 
   macos:
     name: Binärdatei macOS
     # Wird eine Vorabversion zur regulären (nur „released“), hängen die Dateien schon am Release.
-    if: github.event.action != 'released' && !inputs.apt_tag
+    if: github.event.action != 'released' && !inputs.pages_tag
     runs-on: macos-latest
     env:
       ASSET: kaskade-macos
@@ -241,7 +284,7 @@ jobs:
   windows:
     name: Binärdatei Windows
     # Wird eine Vorabversion zur regulären (nur „released“), hängen die Dateien schon am Release.
-    if: github.event.action != 'released' && !inputs.apt_tag
+    if: github.event.action != 'released' && !inputs.pages_tag
     runs-on: windows-latest
     env:
       ASSET: kaskade-x86_64-windows
@@ -288,7 +331,7 @@ jobs:
   android:
     name: Android-App
     # Wird eine Vorabversion zur regulären (nur „released“), hängen die Dateien schon am Release.
-    if: github.event.action != 'released' && !inputs.apt_tag
+    if: github.event.action != 'released' && !inputs.pages_tag
     runs-on: ubuntu-24.04
     env:
       ASSET: kaskade-android

@@ -1,0 +1,204 @@
+{
+  "repo": {
+    "timestamp": 1798108485000,
+    "version": 20002,
+    "name": "kaskade",
+    "icon": "kaskade.png",
+    "address": "https://ynb-apt.github.io/kaskade/fdroid/repo",
+    "description": "The F-Droid repository of kaskade: Tor with hand-picked entry, middle and exit countries. The APKs are the same files as in the GitHub releases, signed by the developer."
+  },
+  "requests": {
+    "install": [],
+    "uninstall": []
+  },
+  "apps": [
+    {
+      "authorName": "ynb-apt",
+      "categories": [
+        "Internet",
+        "Security",
+        "VPN & Proxy"
+      ],
+      "changelog": "https://github.com/ynb-apt/kaskade/releases",
+      "suggestedVersionCode": "105004",
+      "issueTracker": "https://github.com/ynb-apt/kaskade/issues",
+      "license": "GPL-3.0-or-later",
+      "sourceCode": "https://github.com/ynb-apt/kaskade",
+      "webSite": "https://github.com/ynb-apt/kaskade",
+      "added": 1798108476000,
+      "packageName": "io.github.ynb_apt.kaskade",
+      "lastUpdated": 1798108477000,
+      "localized": {
+        "de-DE": {
+          "description": "<p>kaskade schickt den Verkehr deiner Apps durch Tor, und du bestimmst, in welchen L\u00e4ndern die drei Relays jedes Pfads stehen: Entry, Middle und Exit. L\u00e4nder w\u00e4hlst du auf einer Weltkarte oder in einer durchsuchbaren Liste mit aktuellen Relay-Zahlen. L\u00e4nder, die Tor nie benutzen soll, sperrst du, zum Beispiel die Five, Nine oder Fourteen Eyes.</p>\n\n<p><b>Funktionen</b></p>\n<ul>\n<li>VPN f\u00fcr das ganze Handy: jede App geht durch Tor, auch DNS und IPv6</li>\n<li>L\u00e4nder f\u00fcr Entry, Middle und Exit; \u00c4nderungen gelten sofort, ohne neu zu verbinden</li>\n<li>Zeigt, wie viel Auswahl deine L\u00e4nder Tor lassen, und meldet, wenn es eng wird</li>\n<li>Der aktuelle Pfad auf der Karte und als Kaskade, Live-Verkehr, neue Identit\u00e4t mit einem Tipp</li>\n<li>Bridges, wo Tor gesperrt ist: obfs4, Snowflake, meek oder eigene (z. B. WebTunnel)</li>\n<li>WireGuard vor Tor: eine Config deines VPN-Anbieters importieren, dann sieht dein Netz nur WireGuard; auch zusammen mit Bridges</li>\n<li>Einzelne Apps ausnehmen (z. B. Banking-Apps, die Tor sperren) oder nur gew\u00e4hlte Apps durch Tor schicken</li>\n<li>Experimentell: Einzelne Apps k\u00f6nnen Tor in einem eigenen Land verlassen</li>\n<li>Exit-Pr\u00fcfung \u00fcber check.torproject.org mit Warnung, wenn der Exit im falschen Land steht</li>\n<li>Profile im Format der Desktop-Version, zum Austausch zwischen Rechner und Handy</li>\n<li>Schnellkachel und \u201eDurchgehend aktives VPN\u201c</li>\n<li>Diagnosebericht f\u00fcr Fehlermeldungen, ohne IP-Adressen, Schl\u00fcssel und Servernamen</li>\n<li>Eigenes Tor (tor-android), kein Orbot n\u00f6tig; kein Konto, kein Tracking, keine Werbung</li>\n<li>Deutsch, Englisch, Spanisch, Franz\u00f6sisch und Persisch</li>\n</ul>\n\n<p><b>Gut zu wissen</b></p>\n<ul>\n<li>Die App ist noch jung. Melde bitte, was bei dir nicht funktioniert.</li>\n<li>Tor macht dich privater, nicht unsichtbar: Apps erkennen dich weiter an deinen Konten und ihren eigenen Daten.</li>\n<li>Zum Surfen sch\u00fctzt der Tor Browser viel besser als jede App \u00fcber ein VPN.</li>\n<li>Wer L\u00e4nder einschr\u00e4nkt, verkleinert die Auswahl an Relays und ist leichter zu unterscheiden.</li>\n</ul>\n\n<p>Quellcode, die Desktop-Version f\u00fcr Linux und mehr: https://github.com/ynb-apt/kaskade</p>\n",
+          "name": "kaskade",
+          "phoneScreenshots": [
+            "1_connected.png",
+            "2_countries.png",
+            "3_profiles.png",
+            "4_bridges.png",
+            "5_apps.png",
+            "6_connecting.png",
+            "7_log.png",
+            "8_wireguard.png"
+          ],
+          "summary": "Tor-VPN f\u00fcr alle Apps mit selbst gew\u00e4hlten Entry-, Middle- und Exit-L\u00e4ndern",
+          "whatsNew": "\u2022 Exit-Land pro App (experimentell): einzelne Apps verlassen Tor in einem eigenen Land\n\u2022 WireGuard und Bridges zusammen\n\u2022 \u201eAuswahl\u201c zeigt, wie viel von Tor deine L\u00e4nder \u00fcbrig lassen, und warnt, wenn es eng wird\n\u2022 Diagnosebericht f\u00fcr Fehlermeldungen, ohne IP-Adressen, Schl\u00fcssel und Servernamen\n\u2022 Neu: Spanisch, Franz\u00f6sisch, Persisch (maschinell \u00fcbersetzt)\n\u2022 Behoben: obfs4, Snowflake und meek konnten nach dem Trennen weiterlaufen\n"
+        },
+        "en-US": {
+          "description": "<p>kaskade sends the traffic of your apps through Tor, and you decide which countries the three relays of each path are in: entry, middle and exit. Pick countries on a world map or in a searchable list with live relay counts, and exclude countries Tor should never use, for example the Five, Nine or Fourteen Eyes.</p>\n\n<p><b>Features</b></p>\n<ul>\n<li>System-wide VPN: every app goes through Tor, including DNS and IPv6</li>\n<li>Entry, middle and exit countries; changes apply at once, without reconnecting</li>\n<li>Shows how much choice your countries leave Tor, and says so when it gets narrow</li>\n<li>The current path on a map and as a cascade, live traffic, a new identity with one tap</li>\n<li>Bridges where Tor is blocked: obfs4, Snowflake, meek or your own (e.g. WebTunnel)</li>\n<li>WireGuard before Tor: import a config from your VPN provider, then your network only sees WireGuard; also together with bridges</li>\n<li>Exclude single apps (e.g. banking apps that block Tor), or send only chosen apps through Tor</li>\n<li>Experimental: single apps can leave Tor in a country of their own</li>\n<li>Exit check via check.torproject.org, with a warning if the exit is in the wrong country</li>\n<li>Profiles in the format of the desktop version, to share between computer and phone</li>\n<li>Quick settings tile and always-on VPN</li>\n<li>Diagnostic report for bug reports, without IP addresses, keys or server names</li>\n<li>Its own Tor (tor-android), no Orbot needed; no account, no tracking, no ads</li>\n<li>English, German, Spanish, French and Persian</li>\n</ul>\n\n<p><b>Good to know</b></p>\n<ul>\n<li>The app is still young. Please report what does not work for you.</li>\n<li>Tor makes you more private, not invisible: apps can still recognize you by your accounts and their own data.</li>\n<li>For browsing, Tor Browser protects you much better than any app over a VPN.</li>\n<li>Restricting countries shrinks the pool of relays Tor can choose from and can make you easier to tell apart.</li>\n</ul>\n\n<p>Source code, the desktop version for Linux and more: https://github.com/ynb-apt/kaskade</p>\n",
+          "icon": "icon_QosZnzaueWtMSiKpT_AYPWZIqBHemsVNqRhB5-JYN0E=.png",
+          "name": "kaskade",
+          "phoneScreenshots": [
+            "1_connected.png",
+            "2_countries.png",
+            "3_profiles.png",
+            "4_bridges.png",
+            "5_apps.png",
+            "6_connecting.png",
+            "7_log.png",
+            "8_wireguard.png"
+          ],
+          "summary": "Tor VPN for all apps with hand-picked entry, middle and exit countries",
+          "whatsNew": "\u2022 Exit country per app (experimental): single apps leave Tor in a country of their own\n\u2022 WireGuard and bridges together\n\u2022 \u201cChoice\u201d shows how much of Tor your countries leave, and warns when it gets narrow\n\u2022 Diagnostic report for bug reports, without IP addresses, keys or server names\n\u2022 New: Spanish, French, Persian (machine-translated, corrections welcome)\n\u2022 Fixed: obfs4, Snowflake and meek could keep running after disconnecting\n"
+        },
+        "es-ES": {
+          "description": "<p>kaskade env\u00eda el tr\u00e1fico de tus aplicaciones por Tor, y t\u00fa decides en qu\u00e9 pa\u00edses est\u00e1n los tres repetidores de cada ruta: entrada, medio y salida. Elige los pa\u00edses en un mapamundi o en una lista con b\u00fasqueda y el n\u00famero actual de repetidores, y excluye los pa\u00edses que Tor no debe usar nunca, por ejemplo los Five, Nine o Fourteen Eyes.</p>\n\n<p><b>Funciones</b></p>\n<ul>\n<li>VPN para todo el tel\u00e9fono: todas las aplicaciones van por Tor, tambi\u00e9n DNS e IPv6</li>\n<li>Pa\u00edses de entrada, medio y salida; los cambios se aplican al momento, sin volver a conectar</li>\n<li>Muestra cu\u00e1nta elecci\u00f3n le dejan tus pa\u00edses a Tor y avisa cuando es poca</li>\n<li>La ruta actual en el mapa y como cascada, tr\u00e1fico en directo, una nueva identidad con un toque</li>\n<li>Puentes donde Tor est\u00e1 bloqueado: obfs4, Snowflake, meek o los tuyos (p. ej. WebTunnel)</li>\n<li>WireGuard delante de Tor: importa una configuraci\u00f3n de tu proveedor de VPN y tu red solo ver\u00e1 WireGuard; tambi\u00e9n junto con puentes</li>\n<li>Excluye algunas aplicaciones (p. ej. las de bancos que bloquean Tor) o env\u00eda solo las elegidas por Tor</li>\n<li>Experimental: una aplicaci\u00f3n puede salir de Tor en un pa\u00eds propio</li>\n<li>Comprobaci\u00f3n de la salida con check.torproject.org y aviso si est\u00e1 en un pa\u00eds equivocado</li>\n<li>Perfiles en el formato de la versi\u00f3n de escritorio, para compartir entre ordenador y tel\u00e9fono</li>\n<li>Bot\u00f3n de ajustes r\u00e1pidos y VPN siempre activa</li>\n<li>Informe de diagn\u00f3stico para avisar de fallos, sin direcciones IP, claves ni nombres de servidores</li>\n<li>Tor propio (tor-android), sin necesidad de Orbot; sin cuenta, sin rastreo, sin anuncios</li>\n<li>Espa\u00f1ol, ingl\u00e9s, alem\u00e1n, franc\u00e9s y persa (traducci\u00f3n autom\u00e1tica, se agradecen correcciones)</li>\n</ul>\n\n<p><b>Conviene saber</b></p>\n<ul>\n<li>La aplicaci\u00f3n es a\u00fan joven. Avisa, por favor, de lo que no te funcione.</li>\n<li>Tor te hace m\u00e1s privado, no invisible: las aplicaciones te siguen reconociendo por tus cuentas y sus propios datos.</li>\n<li>Para navegar, el Navegador Tor te protege mucho mejor que cualquier aplicaci\u00f3n a trav\u00e9s de una VPN.</li>\n<li>Limitar los pa\u00edses reduce los repetidores entre los que Tor puede elegir y hace que sea m\u00e1s f\u00e1cil distinguirte.</li>\n</ul>\n\n<p>C\u00f3digo fuente, la versi\u00f3n de escritorio para Linux y m\u00e1s: https://github.com/ynb-apt/kaskade</p>\n",
+          "name": "kaskade",
+          "summary": "VPN de Tor para todas las aplicaciones con pa\u00edses de entrada y salida a elegir"
+        },
+        "fa-IR": {
+          "description": "<p>kaskade \u062a\u0631\u0627\u0641\u06cc\u06a9 \u0628\u0631\u0646\u0627\u0645\u0647\u200c\u0647\u0627\u06cc \u0634\u0645\u0627 \u0631\u0627 \u0627\u0632 \u0631\u0627\u0647 Tor \u0645\u06cc\u200c\u0641\u0631\u0633\u062a\u062f \u0648 \u0634\u0645\u0627 \u062a\u0639\u06cc\u06cc\u0646 \u0645\u06cc\u200c\u06a9\u0646\u06cc\u062f \u0633\u0647 \u0631\u0644\u0647\u0654 \u0647\u0631 \u0645\u0633\u06cc\u0631 \u062f\u0631 \u06a9\u062f\u0627\u0645 \u06a9\u0634\u0648\u0631\u0647\u0627 \u0628\u0627\u0634\u0646\u062f: \u0648\u0631\u0648\u062f\u06cc\u060c \u0645\u06cc\u0627\u0646\u06cc \u0648 \u062e\u0631\u0648\u062c\u06cc. \u06a9\u0634\u0648\u0631\u0647\u0627 \u0631\u0627 \u0631\u0648\u06cc \u0646\u0642\u0634\u0647\u0654 \u062c\u0647\u0627\u0646 \u06cc\u0627 \u062f\u0631 \u0641\u0647\u0631\u0633\u062a\u06cc \u0628\u0627 \u062c\u0633\u062a\u062c\u0648 \u0648 \u0634\u0645\u0627\u0631 \u06a9\u0646\u0648\u0646\u06cc \u0631\u0644\u0647\u200c\u0647\u0627 \u0627\u0646\u062a\u062e\u0627\u0628 \u06a9\u0646\u06cc\u062f \u0648 \u06a9\u0634\u0648\u0631\u0647\u0627\u06cc\u06cc \u0631\u0627 \u06a9\u0647 Tor \u0647\u0631\u06af\u0632 \u0646\u0628\u0627\u06cc\u062f \u0628\u0647 \u06a9\u0627\u0631 \u0628\u0628\u0631\u062f \u0645\u0633\u062f\u0648\u062f \u06a9\u0646\u06cc\u062f\u060c \u0645\u062b\u0644\u0627\u064b Five Eyes\u060c Nine Eyes \u06cc\u0627 Fourteen Eyes.</p>\n\n<p><b>\u0627\u0645\u06a9\u0627\u0646\u0627\u062a</b></p>\n<ul>\n<li>VPN \u0628\u0631\u0627\u06cc \u06a9\u0644 \u06af\u0648\u0634\u06cc: \u0647\u0645\u0647\u0654 \u0628\u0631\u0646\u0627\u0645\u0647\u200c\u0647\u0627 \u0627\u0632 \u0631\u0627\u0647 Tor \u0645\u06cc\u200c\u0631\u0648\u0646\u062f\u060c DNS \u0648 IPv6 \u0647\u0645</li>\n<li>\u06a9\u0634\u0648\u0631\u0647\u0627\u06cc \u0648\u0631\u0648\u062f\u06cc\u060c \u0645\u06cc\u0627\u0646\u06cc \u0648 \u062e\u0631\u0648\u062c\u06cc\u061b \u062a\u063a\u06cc\u06cc\u0631\u0647\u0627 \u0628\u06cc\u200c\u062f\u0631\u0646\u06af \u0648 \u0628\u062f\u0648\u0646 \u0627\u062a\u0635\u0627\u0644 \u062f\u0648\u0628\u0627\u0631\u0647 \u0627\u0639\u0645\u0627\u0644 \u0645\u06cc\u200c\u0634\u0648\u0646\u062f</li>\n<li>\u0646\u0634\u0627\u0646 \u0645\u06cc\u200c\u062f\u0647\u062f \u06a9\u0634\u0648\u0631\u0647\u0627\u06cc \u0634\u0645\u0627 \u0686\u0642\u062f\u0631 \u0627\u0646\u062a\u062e\u0627\u0628 \u0628\u0631\u0627\u06cc Tor \u0628\u0627\u0642\u06cc \u0645\u06cc\u200c\u06af\u0630\u0627\u0631\u0646\u062f \u0648 \u0627\u06af\u0631 \u06a9\u0645 \u0634\u0648\u062f \u062e\u0628\u0631 \u0645\u06cc\u200c\u062f\u0647\u062f</li>\n<li>\u0645\u0633\u06cc\u0631 \u06a9\u0646\u0648\u0646\u06cc \u0631\u0648\u06cc \u0646\u0642\u0634\u0647 \u0648 \u0628\u0647 \u0634\u06a9\u0644 \u0622\u0628\u0634\u0627\u0631\u060c \u062a\u0631\u0627\u0641\u06cc\u06a9 \u0632\u0646\u062f\u0647\u060c \u0647\u0648\u06cc\u062a \u062c\u062f\u06cc\u062f \u0628\u0627 \u06cc\u06a9 \u0644\u0645\u0633</li>\n<li>\u067e\u0644 \u0628\u0631\u0627\u06cc \u062c\u0627\u06cc\u06cc \u06a9\u0647 Tor \u0645\u0633\u062f\u0648\u062f \u0627\u0633\u062a: obfs4\u060c Snowflake\u060c meek \u06cc\u0627 \u067e\u0644 \u062e\u0648\u062f\u062a\u0627\u0646 (\u0645\u062b\u0644\u0627\u064b WebTunnel)</li>\n<li>WireGuard \u067e\u06cc\u0634 \u0627\u0632 Tor: \u067e\u06cc\u06a9\u0631\u0628\u0646\u062f\u06cc \u0627\u0631\u0627\u0626\u0647\u200c\u062f\u0647\u0646\u062f\u0647\u0654 VPN \u062e\u0648\u062f \u0631\u0627 \u0648\u0627\u0631\u062f \u06a9\u0646\u06cc\u062f\u061b \u0622\u0646\u200c\u0648\u0642\u062a \u0634\u0628\u06a9\u0647\u0654 \u0634\u0645\u0627 \u0641\u0642\u0637 WireGuard \u0631\u0627 \u0645\u06cc\u200c\u0628\u06cc\u0646\u062f. \u0647\u0645\u0631\u0627\u0647 \u0628\u0627 \u067e\u0644 \u0647\u0645 \u06a9\u0627\u0631 \u0645\u06cc\u200c\u06a9\u0646\u062f</li>\n<li>\u0628\u0631\u062e\u06cc \u0628\u0631\u0646\u0627\u0645\u0647\u200c\u0647\u0627 \u0631\u0627 \u0645\u0633\u062a\u062b\u0646\u0627 \u06a9\u0646\u06cc\u062f (\u0645\u062b\u0644\u0627\u064b \u0628\u0631\u0646\u0627\u0645\u0647\u200c\u0647\u0627\u06cc \u0628\u0627\u0646\u06a9\u06cc \u06a9\u0647 Tor \u0631\u0627 \u0645\u0633\u062f\u0648\u062f \u0645\u06cc\u200c\u06a9\u0646\u0646\u062f) \u06cc\u0627 \u0641\u0642\u0637 \u0628\u0631\u0646\u0627\u0645\u0647\u200c\u0647\u0627\u06cc \u0627\u0646\u062a\u062e\u0627\u0628\u200c\u0634\u062f\u0647 \u0631\u0627 \u0627\u0632 \u0631\u0627\u0647 Tor \u0628\u0641\u0631\u0633\u062a\u06cc\u062f</li>\n<li>\u0622\u0632\u0645\u0627\u06cc\u0634\u06cc: \u0647\u0631 \u0628\u0631\u0646\u0627\u0645\u0647 \u0645\u06cc\u200c\u062a\u0648\u0627\u0646\u062f \u0627\u0632 \u06a9\u0634\u0648\u0631\u06cc \u062c\u062f\u0627 \u0627\u0632 Tor \u062e\u0627\u0631\u062c \u0634\u0648\u062f</li>\n<li>\u0628\u0631\u0631\u0633\u06cc \u062e\u0631\u0648\u062c\u06cc \u0628\u0627 check.torproject.org \u0648 \u0647\u0634\u062f\u0627\u0631 \u0627\u06af\u0631 \u062e\u0631\u0648\u062c\u06cc \u062f\u0631 \u06a9\u0634\u0648\u0631 \u0646\u0627\u062f\u0631\u0633\u062a\u06cc \u0628\u0627\u0634\u062f</li>\n<li>\u0646\u0645\u0627\u06cc\u0647\u200c\u0647\u0627 \u0628\u0627 \u0642\u0627\u0644\u0628 \u0646\u0633\u062e\u0647\u0654 \u0631\u0627\u06cc\u0627\u0646\u0647\u060c \u0628\u0631\u0627\u06cc \u0627\u0634\u062a\u0631\u0627\u06a9 \u0645\u06cc\u0627\u0646 \u0631\u0627\u06cc\u0627\u0646\u0647 \u0648 \u06af\u0648\u0634\u06cc</li>\n<li>\u06a9\u0627\u0634\u06cc \u062a\u0646\u0638\u06cc\u0645\u0627\u062a \u0633\u0631\u06cc\u0639 \u0648 VPN \u0647\u0645\u06cc\u0634\u0647\u200c\u0631\u0648\u0634\u0646</li>\n<li>\u06af\u0632\u0627\u0631\u0634 \u0639\u06cc\u0628\u200c\u06cc\u0627\u0628\u06cc \u0628\u0631\u0627\u06cc \u06af\u0632\u0627\u0631\u0634 \u062e\u0637\u0627\u060c \u0628\u062f\u0648\u0646 \u0646\u0634\u0627\u0646\u06cc IP\u060c \u06a9\u0644\u06cc\u062f \u06cc\u0627 \u0646\u0627\u0645 \u0633\u0631\u0648\u0631</li>\n<li>Tor \u062e\u0648\u062f\u0634 \u0631\u0627 \u062f\u0627\u0631\u062f (tor-android)\u060c \u0628\u0647 Orbot \u0646\u06cc\u0627\u0632\u06cc \u0646\u06cc\u0633\u062a\u061b \u0628\u062f\u0648\u0646 \u062d\u0633\u0627\u0628\u060c \u0628\u062f\u0648\u0646 \u0631\u062f\u06cc\u0627\u0628\u06cc\u060c \u0628\u062f\u0648\u0646 \u062a\u0628\u0644\u06cc\u063a</li>\n<li>\u0641\u0627\u0631\u0633\u06cc\u060c \u0627\u0646\u06af\u0644\u06cc\u0633\u06cc\u060c \u0622\u0644\u0645\u0627\u0646\u06cc\u060c \u0627\u0633\u067e\u0627\u0646\u06cc\u0627\u06cc\u06cc \u0648 \u0641\u0631\u0627\u0646\u0633\u0648\u06cc (\u062a\u0631\u062c\u0645\u0647\u0654 \u0645\u0627\u0634\u06cc\u0646\u06cc\u060c \u0627\u0632 \u0627\u0635\u0644\u0627\u062d\u200c\u0647\u0627 \u0627\u0633\u062a\u0642\u0628\u0627\u0644 \u0645\u06cc\u200c\u06a9\u0646\u06cc\u0645)</li>\n</ul>\n\n<p><b>\u062e\u0648\u0628 \u0627\u0633\u062a \u0628\u062f\u0627\u0646\u06cc\u062f</b></p>\n<ul>\n<li>\u0627\u06cc\u0646 \u0628\u0631\u0646\u0627\u0645\u0647 \u0647\u0646\u0648\u0632 \u062c\u0648\u0627\u0646 \u0627\u0633\u062a. \u0644\u0637\u0641\u0627\u064b \u0627\u06af\u0631 \u0686\u06cc\u0632\u06cc \u06a9\u0627\u0631 \u0646\u06a9\u0631\u062f \u062e\u0628\u0631 \u062f\u0647\u06cc\u062f.</li>\n<li>Tor \u062d\u0631\u06cc\u0645 \u062e\u0635\u0648\u0635\u06cc \u0634\u0645\u0627 \u0631\u0627 \u0628\u06cc\u0634\u062a\u0631 \u0645\u06cc\u200c\u06a9\u0646\u062f\u060c \u0627\u0645\u0627 \u0646\u0627\u0645\u0631\u0626\u06cc\u200c\u062a\u0627\u0646 \u0646\u0645\u06cc\u200c\u06a9\u0646\u062f: \u0628\u0631\u0646\u0627\u0645\u0647\u200c\u0647\u0627 \u0647\u0645\u0686\u0646\u0627\u0646 \u0634\u0645\u0627 \u0631\u0627 \u0627\u0632 \u062d\u0633\u0627\u0628\u200c\u0647\u0627 \u0648 \u062f\u0627\u062f\u0647\u200c\u0647\u0627\u06cc \u062e\u0648\u062f\u0634\u0627\u0646 \u0645\u06cc\u200c\u0634\u0646\u0627\u0633\u0646\u062f.</li>\n<li>\u0628\u0631\u0627\u06cc \u0648\u0628\u200c\u06af\u0631\u062f\u06cc\u060c \u0645\u0631\u0648\u0631\u06af\u0631 Tor \u0628\u0633\u06cc\u0627\u0631 \u0628\u0647\u062a\u0631 \u0627\u0632 \u0647\u0631 \u0628\u0631\u0646\u0627\u0645\u0647\u200c\u0627\u06cc \u067e\u0634\u062a VPN \u0627\u0632 \u0634\u0645\u0627 \u0645\u062d\u0627\u0641\u0638\u062a \u0645\u06cc\u200c\u06a9\u0646\u062f.</li>\n<li>\u0645\u062d\u062f\u0648\u062f \u06a9\u0631\u062f\u0646 \u06a9\u0634\u0648\u0631\u0647\u0627 \u0631\u0644\u0647\u200c\u0647\u0627\u06cc \u062f\u0631 \u062f\u0633\u062a\u0631\u0633 Tor \u0631\u0627 \u06a9\u0645 \u0645\u06cc\u200c\u06a9\u0646\u062f \u0648 \u062a\u0634\u062e\u06cc\u0635 \u0634\u0645\u0627 \u0631\u0627 \u0622\u0633\u0627\u0646\u200c\u062a\u0631 \u0645\u06cc\u200c\u06a9\u0646\u062f.</li>\n</ul>\n\n<p>\u06a9\u062f \u0645\u0646\u0628\u0639\u060c \u0646\u0633\u062e\u0647\u0654 \u0644\u06cc\u0646\u0648\u06a9\u0633 \u0628\u0631\u0627\u06cc \u0631\u0627\u06cc\u0627\u0646\u0647 \u0648 \u0628\u06cc\u0634\u062a\u0631: https://github.com/ynb-apt/kaskade</p>\n",
+          "name": "kaskade",
+          "summary": "VPN \u062a\u0648\u0631 \u0628\u0631\u0627\u06cc \u0647\u0645\u0647\u0654 \u0628\u0631\u0646\u0627\u0645\u0647\u200c\u0647\u0627 \u0628\u0627 \u0627\u0646\u062a\u062e\u0627\u0628 \u06a9\u0634\u0648\u0631\u0647\u0627\u06cc \u0648\u0631\u0648\u062f\u06cc\u060c \u0645\u06cc\u0627\u0646\u06cc \u0648 \u062e\u0631\u0648\u062c\u06cc"
+        },
+        "fr-FR": {
+          "description": "<p>kaskade fait passer le trafic de vos applications par Tor, et vous d\u00e9cidez dans quels pays se trouvent les trois relais de chaque route\u00a0: entr\u00e9e, milieu et sortie. Choisissez les pays sur une carte du monde ou dans une liste avec recherche et nombre actuel de relais, et excluez ceux que Tor ne doit jamais utiliser, par exemple les Five, Nine ou Fourteen Eyes.</p>\n\n<p><b>Fonctions</b></p>\n<ul>\n<li>VPN pour tout le t\u00e9l\u00e9phone\u00a0: toutes les applications passent par Tor, DNS et IPv6 compris</li>\n<li>Pays d\u2019entr\u00e9e, de milieu et de sortie\u00a0; les changements s\u2019appliquent aussit\u00f4t, sans se reconnecter</li>\n<li>Montre combien de choix vos pays laissent \u00e0 Tor et pr\u00e9vient quand il devient \u00e9troit</li>\n<li>La route actuelle sur la carte et en cascade, le trafic en direct, une nouvelle identit\u00e9 d\u2019un geste</li>\n<li>Ponts l\u00e0 o\u00f9 Tor est bloqu\u00e9\u00a0: obfs4, Snowflake, meek ou les v\u00f4tres (p. ex. WebTunnel)</li>\n<li>WireGuard devant Tor\u00a0: importez une configuration de votre fournisseur VPN, votre r\u00e9seau ne voit alors que WireGuard\u00a0; aussi avec des ponts</li>\n<li>Excluez certaines applications (p. ex. bancaires, qui bloquent Tor) ou ne faites passer par Tor que celles choisies</li>\n<li>Exp\u00e9rimental\u00a0: une application peut quitter Tor dans un pays \u00e0 elle</li>\n<li>V\u00e9rification de la sortie avec check.torproject.org et avertissement si elle est dans le mauvais pays</li>\n<li>Profils au format de la version de bureau, \u00e0 partager entre ordinateur et t\u00e9l\u00e9phone</li>\n<li>Bouton de r\u00e9glages rapides et VPN permanent</li>\n<li>Rapport de diagnostic pour signaler un probl\u00e8me, sans adresses IP, cl\u00e9s ni noms de serveurs</li>\n<li>Son propre Tor (tor-android), Orbot n\u2019est pas n\u00e9cessaire\u00a0; sans compte, sans pistage, sans publicit\u00e9</li>\n<li>Fran\u00e7ais, anglais, allemand, espagnol et persan (traduction automatique, corrections bienvenues)</li>\n</ul>\n\n<p><b>Bon \u00e0 savoir</b></p>\n<ul>\n<li>L\u2019application est encore jeune. Merci de signaler ce qui ne marche pas chez vous.</li>\n<li>Tor vous rend plus discret, pas invisible\u00a0: les applications vous reconnaissent toujours \u00e0 vos comptes et \u00e0 leurs propres donn\u00e9es.</li>\n<li>Pour naviguer, le Navigateur Tor vous prot\u00e8ge bien mieux que n\u2019importe quelle application derri\u00e8re un VPN.</li>\n<li>Limiter les pays r\u00e9duit le nombre de relais entre lesquels Tor peut choisir et permet de vous distinguer plus facilement.</li>\n</ul>\n\n<p>Code source, version de bureau pour Linux et plus\u00a0: https://github.com/ynb-apt/kaskade</p>\n",
+          "name": "kaskade",
+          "summary": "VPN Tor pour toutes les applications, avec pays d\u2019entr\u00e9e et de sortie au choix"
+        }
+      }
+    }
+  ],
+  "packages": {
+    "io.github.ynb_apt.kaskade": [
+      {
+        "added": 1798108477000,
+        "apkName": "kaskade-android-x86_64.apk",
+        "hash": "6afe750709d69eb43877f26a648af25a13ec11774f25942d894b71345e884595",
+        "hashType": "sha256",
+        "minSdkVersion": 29,
+        "nativecode": [
+          "x86_64"
+        ],
+        "packageName": "io.github.ynb_apt.kaskade",
+        "sig": "6917e5fd546c08c60ae5a61ee3899619",
+        "signer": "e11f6de07cda1b749bd58bec7dbca8d4cb14e63e3c98ff4762f7c6c6d3520d46",
+        "size": 21136583,
+        "targetSdkVersion": 36,
+        "uses-permission": [
+          [
+            "android.permission.INTERNET",
+            null
+          ],
+          [
+            "android.permission.FOREGROUND_SERVICE",
+            null
+          ],
+          [
+            "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
+            null
+          ],
+          [
+            "android.permission.POST_NOTIFICATIONS",
+            null
+          ],
+          [
+            "io.github.ynb_apt.kaskade.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+            null
+          ]
+        ],
+        "versionCode": 105004,
+        "versionName": "1.5.0"
+      },
+      {
+        "added": 1798108476000,
+        "apkName": "kaskade-android-arm64.apk",
+        "hash": "711ac7b3cd208fa22a622f2d063ed481ca190d1aba9c1f3900bbe3c05d7de25c",
+        "hashType": "sha256",
+        "minSdkVersion": 29,
+        "nativecode": [
+          "arm64-v8a"
+        ],
+        "packageName": "io.github.ynb_apt.kaskade",
+        "sig": "6917e5fd546c08c60ae5a61ee3899619",
+        "signer": "e11f6de07cda1b749bd58bec7dbca8d4cb14e63e3c98ff4762f7c6c6d3520d46",
+        "size": 19932802,
+        "targetSdkVersion": 36,
+        "uses-permission": [
+          [
+            "android.permission.INTERNET",
+            null
+          ],
+          [
+            "android.permission.FOREGROUND_SERVICE",
+            null
+          ],
+          [
+            "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
+            null
+          ],
+          [
+            "android.permission.POST_NOTIFICATIONS",
+            null
+          ],
+          [
+            "io.github.ynb_apt.kaskade.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+            null
+          ]
+        ],
+        "versionCode": 105002,
+        "versionName": "1.5.0"
+      },
+      {
+        "added": 1798108477000,
+        "apkName": "kaskade-android-armv7.apk",
+        "hash": "f7b569c3d56d11f2170c4c5777f2b8fdbdc6f75b8c21f0ff111fe6d57664bdf5",
+        "hashType": "sha256",
+        "minSdkVersion": 29,
+        "nativecode": [
+          "armeabi-v7a"
+        ],
+        "packageName": "io.github.ynb_apt.kaskade",
+        "sig": "6917e5fd546c08c60ae5a61ee3899619",
+        "signer": "e11f6de07cda1b749bd58bec7dbca8d4cb14e63e3c98ff4762f7c6c6d3520d46",
+        "size": 20402892,
+        "targetSdkVersion": 36,
+        "uses-permission": [
+          [
+            "android.permission.INTERNET",
+            null
+          ],
+          [
+            "android.permission.FOREGROUND_SERVICE",
+            null
+          ],
+          [
+            "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
+            null
+          ],
+          [
+            "android.permission.POST_NOTIFICATIONS",
+            null
+          ],
+          [
+            "io.github.ynb_apt.kaskade.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+            null
+          ]
+        ],
+        "versionCode": 105001,
+        "versionName": "1.5.0"
+      }
+    ]
+  }
+}

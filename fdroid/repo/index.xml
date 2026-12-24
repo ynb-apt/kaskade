@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<fdroid>
+	<repo icon="kaskade.png" name="kaskade" pubkey="308204f0308202d8a003020102020900e589f7f1c737f3ef300d06092a864886f70d01010c05003025312330210603550403131a6b61736b61646520462d44726f6964207265706f7369746f72793020170d3236313231393132353633355a180f32303534303530363132353633355a3025312330210603550403131a6b61736b61646520462d44726f6964207265706f7369746f727930820222300d06092a864886f70d01010105000382020f003082020a0282020100b512867a0e52f5383d51abd827ab38550d0bc5b839ca7e67e0fc0b61636c858f3abe14e3b722fc68e06ffcd3aa86c3d7e9934fb0209563223c681f6d50f1a5b87892a6722ac2c1d1be8b6d8c036226dc257fc5aef2c5a94a499fd00681cd4cda80d9d84541dd06647e80ac48f99fdd621b54b2cb8b6d0876e1f40f2f60539e3d42c4fc7068a0571232446939801f93fc4b325ae71ebf12980a8bbc0bb9bdd665aed8c71114e5fa21f41a4495a9d6f02d89203d033cc1000deaa75b027242a1cf40efc86721d977d04db496214d41b765e7e58e3586de945eef8ae9909e4d138b7380f9e8ffb341f9a162e196a565839d9be1b4aac1133506c4eb6c988ae512e06a44b5e462b848c8b751d998c70f3329f93c15b2962ab43d7b63e5f701d95eb0cf9686c447b0b723ab60a5443fdd7da9e1fabc7bb1d1f07dfa5e3ff60ed3c774c6e1da65da48207ceb4906dbcda50cf7eb04a66e1964d50b35f99e4b6646e57c141373b315b2987a157bf5f9de657cd966e4fe463250ab6495657ee19a295aac01c626b06ebb3d89784b9bb5ad165fa383d0cc9c5d22bc3d0a07bf368f9052d53828982d785e008d28cf54af053c1b90d98d64264e94b54775bba7610e472c83fd20a2e23e5984e02b80585942ca04d080088ca34359bbbc5083c35e7758f4e924868871b87d726991bed9fe4ce4a6477877fdd0eee4a51fccedc3ce884c850d0203010001a321301f301d0603551d0e04160414d9745402e3a5e84add9f92cb5bcdbd1d008a45d0300d06092a864886f70d01010c050003820201003375732058b35632486fba35e7e240ccf18980b21b69a661c4a7173fb2d7e61facb06790c4698afe9fed70d78a2b459c197276af0e7a717cef514d312af681b96f5ac7a173b17bc8cba816e9d102306cc18dc979de31fa76af9445915cfc13b52d2cb58c33fd6e39ad380c4a7ffce9cc6cff0c0a2c4d04a0af8de1c1e29fe19454949de7b8786c3c6390f66edefe8e63dfaac7f033c8466f6ee0f6455d9fb0d55339f44461b65e7fb24cf0bb7473723922091b77773898ce7372e20004b4f11417eeacbcaeb9e13b3e5da0454a45fa965aa78ef48ed37a3143ecf68db1138fc57b7a4c1eb9357c68e8c68370c320eaa05b44eab28a09334eb6356ca8549583a0b67efeff101ad10ffb1c4bbcf5fed22dd757393d49485d783f4c87998263bc28b8181fc7131ac55c6ff38052a2d82499bd151f7670df14fd290d0a0479757011082bf68df55815f24288a0cac8064db1b7078c2f0ee87fd9663b8158185c602fd0d58f1e74fb4e45b77e07516e5716138d285b64deef5592aa6fefdc6715a2b7ad6238ce2d400237baa382072af0a1ebf2ac28fdd704b22382cc38a409e05744d81e6412f7a6113c6ac0592532c4215948e80d1b87972d3222f5f02b4ce433b977cca2f1b50916e5a8b3d79d05a0aabf28568cd019d530c6771a4153934463c70a0d76940bcb5818190edbb286f7997fd5e1ef9a8a9e62652b1837b530db4edb" timestamp="1798108485" url="https://ynb-apt.github.io/kaskade/fdroid/repo" version="20002">
+		<description>The F-Droid repository of kaskade: Tor with hand-picked entry, middle and exit countries. The APKs are the same files as in the GitHub releases, signed by the developer.</description>
+	</repo>
+	<application id="io.github.ynb_apt.kaskade">
+		<id>io.github.ynb_apt.kaskade</id>
+		<added>2026-12-24</added>
+		<lastupdated>2026-12-24</lastupdated>
+		<name>kaskade</name>
+		<summary>Tor VPN for all apps with hand-picked entry, middle and exit countries</summary>
+		<desc>&lt;p&gt;kaskade sends the traffic of your apps through Tor, and you decide which countries the three relays of each path are in: entry, middle and exit. Pick countries on a world map or in a searchable list with live relay counts, and exclude countries Tor should never use, for example the Five, Nine or Fourteen Eyes.&lt;/p&gt;
+
+&lt;p&gt;&lt;b&gt;Features&lt;/b&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;System-wide VPN: every app goes through Tor, including DNS and IPv6&lt;/li&gt;
+&lt;li&gt;Entry, middle and exit countries; changes apply at once, without reconnecting&lt;/li&gt;
+&lt;li&gt;Shows how much choice your countries leave Tor, and says so when it gets narrow&lt;/li&gt;
+&lt;li&gt;The current path on a map and as a cascade, live traffic, a new identity with one tap&lt;/li&gt;
+&lt;li&gt;Bridges where Tor is blocked: obfs4, Snowflake, meek or your own (e.g. WebTunnel)&lt;/li&gt;
+&lt;li&gt;WireGuard before Tor: import a config from your VPN provider, then your network only sees WireGuard; also together with bridges&lt;/li&gt;
+&lt;li&gt;Exclude single apps (e.g. banking apps that block Tor), or send only chosen apps through Tor&lt;/li&gt;
+&lt;li&gt;Experimental: single apps can leave Tor in a country of their own&lt;/li&gt;
+&lt;li&gt;Exit check via check.torproject.org, with a warning if the exit is in the wrong country&lt;/li&gt;
+&lt;li&gt;Profiles in the format of the desktop version, to share between computer and phone&lt;/li&gt;
+&lt;li&gt;Quick settings tile and always-on VPN&lt;/li&gt;
+&lt;li&gt;Diagnostic report for bug reports, without IP addresses, keys or server names&lt;/li&gt;
+&lt;li&gt;Its own Tor (tor-android), no Orbot needed; no account, no tracking, no ads&lt;/li&gt;
+&lt;li&gt;English, German, Spanish, French and Persian&lt;/li&gt;
+&lt;/ul&gt;
+
+&lt;p&gt;&lt;b&gt;Good to know&lt;/b&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;The app is still young. Please report what does not work for you.&lt;/li&gt;
+&lt;li&gt;Tor makes you more private, not invisible: apps can still recognize you by your accounts and their own data.&lt;/li&gt;
+&lt;li&gt;For browsing, Tor Browser protects you much better than any app over a VPN.&lt;/li&gt;
+&lt;li&gt;Restricting countries shrinks the pool of relays Tor can choose from and can make you easier to tell apart.&lt;/li&gt;
+&lt;/ul&gt;
+
+&lt;p&gt;Source code, the desktop version for Linux and more: https://github.com/ynb-apt/kaskade&lt;/p&gt;
+</desc>
+		<license>GPL-3.0-or-later</license>
+		<categories>Internet,Security,VPN &amp; Proxy</categories>
+		<category>Internet</category>
+		<web>https://github.com/ynb-apt/kaskade</web>
+		<source>https://github.com/ynb-apt/kaskade</source>
+		<tracker>https://github.com/ynb-apt/kaskade/issues</tracker>
+		<changelog>https://github.com/ynb-apt/kaskade/releases</changelog>
+		<author>ynb-apt</author>
+		<marketversion></marketversion>
+		<marketvercode>105004</marketvercode>
+		<package>
+			<version>1.5.0</version>
+			<versioncode>105004</versioncode>
+			<apkname>kaskade-android-x86_64.apk</apkname>
+			<hash type="sha256">6afe750709d69eb43877f26a648af25a13ec11774f25942d894b71345e884595</hash>
+			<size>21136583</size>
+			<sdkver>29</sdkver>
+			<targetSdkVersion>36</targetSdkVersion>
+			<added>2026-12-24</added>
+			<sig>6917e5fd546c08c60ae5a61ee3899619</sig>
+			<permissions>FOREGROUND_SERVICE,FOREGROUND_SERVICE_SPECIAL_USE,INTERNET,POST_NOTIFICATIONS,io.github.ynb_apt.kaskade.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION</permissions>
+			<nativecode>x86_64</nativecode>
+		</package>
+		<package>
+			<version>1.5.0</version>
+			<versioncode>105002</versioncode>
+			<apkname>kaskade-android-arm64.apk</apkname>
+			<hash type="sha256">711ac7b3cd208fa22a622f2d063ed481ca190d1aba9c1f3900bbe3c05d7de25c</hash>
+			<size>19932802</size>
+			<sdkver>29</sdkver>
+			<targetSdkVersion>36</targetSdkVersion>
+			<added>2026-12-24</added>
+			<sig>6917e5fd546c08c60ae5a61ee3899619</sig>
+			<permissions>FOREGROUND_SERVICE,FOREGROUND_SERVICE_SPECIAL_USE,INTERNET,POST_NOTIFICATIONS,io.github.ynb_apt.kaskade.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION</permissions>
+			<nativecode>arm64-v8a</nativecode>
+		</package>
+		<package>
+			<version>1.5.0</version>
+			<versioncode>105001</versioncode>
+			<apkname>kaskade-android-armv7.apk</apkname>
+			<hash type="sha256">f7b569c3d56d11f2170c4c5777f2b8fdbdc6f75b8c21f0ff111fe6d57664bdf5</hash>
+			<size>20402892</size>
+			<sdkver>29</sdkver>
+			<targetSdkVersion>36</targetSdkVersion>
+			<added>2026-12-24</added>
+			<sig>6917e5fd546c08c60ae5a61ee3899619</sig>
+			<permissions>FOREGROUND_SERVICE,FOREGROUND_SERVICE_SPECIAL_USE,INTERNET,POST_NOTIFICATIONS,io.github.ynb_apt.kaskade.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION</permissions>
+			<nativecode>armeabi-v7a</nativecode>
+		</package>
+	</application>
+</fdroid>

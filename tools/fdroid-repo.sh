@@ -135,11 +135,12 @@ if ! (cd "$work" && fdroid update --pretty); then
     exit 1
 fi
 
-# Stimmt das Ergebnis? Jede APK mit eigenem Versionscode und Prozessor, Texte und Bilder in jeder Sprache.
-locales=$(cd "$fastlane" && ls -d -- */ | tr -d /)
-python3 - "$work/repo" "$appid" "${#keep[@]}" $locales <<'EOF'
-import json, sys
-repo, appid, count, locales = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4:]
+# Stimmt das Ergebnis? Jede APK mit eigenem Versionscode und Prozessor, Texte in jeder Sprache und alle
+# Bilder. Nicht jede Sprache hat eigene Bilder und Änderungshinweise: F-Droid zeigt dann die englischen.
+python3 - "$work/repo" "$appid" "${#keep[@]}" "$fastlane" <<'EOF'
+import glob, json, os, sys
+repo, appid, count, fastlane = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
+locales = sorted(d for d in os.listdir(fastlane) if os.path.isdir(f"{fastlane}/{d}"))
 package = json.load(open(f"{repo}/index-v2.json"))["packages"][appid]
 versions = list(package["versions"].values())
 codes = sorted(v["manifest"]["versionCode"] for v in versions)
@@ -147,13 +148,17 @@ assert len(versions) == count, f"{len(versions)} statt {count} APKs in der Quell
 assert len(set(codes)) == len(codes), f"doppelte Versionscodes: {codes}"
 assert all(v["manifest"].get("nativecode") for v in versions), "APK ohne Prozessorangabe"
 meta = package["metadata"]
+phone = meta.get("screenshots", {}).get("phone", {})
+assert phone.get("en-US"), "Bildschirmfotos fehlen für en-US"
 for loc in locales:
     for key in ("summary", "description"):
         assert meta.get(key, {}).get(loc), f"{key} fehlt für {loc}"
-    assert meta.get("screenshots", {}).get("phone", {}).get(loc), f"Bildschirmfotos fehlen für {loc}"
+    want, got = len(glob.glob(f"{fastlane}/{loc}/images/phoneScreenshots/*.png")), len(phone.get(loc, []))
+    assert got == want, f"{got} statt {want} Bildschirmfotos für {loc}"
 # Den Änderungshinweis zum höchsten Versionscode legt fdroidserver (2.2 bis 2.4) nur im index-v1 ab.
 app = next(a for a in json.load(open(f"{repo}/index-v1.json"))["apps"] if a["packageName"] == appid)
-missing = [loc for loc in locales if not app.get("localized", {}).get(loc, {}).get("whatsNew")]
+logs = [loc for loc in locales if os.path.isdir(f"{fastlane}/{loc}/changelogs")]
+missing = [loc for loc in logs if not app.get("localized", {}).get(loc, {}).get("whatsNew")]
 if missing:
     print(f"Warnung: kein Änderungshinweis für {max(codes)} in {missing}", file=sys.stderr)
 print(f"{appid}: {len(versions)} APKs, Versionscodes {codes}, Sprachen {locales}")

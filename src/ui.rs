@@ -14,7 +14,9 @@ use crate::app::{
 };
 use crate::bridges::BridgeMode;
 use crate::countries;
+use crate::i18n::Text;
 use crate::selection::{Role, Selection};
+use crate::spread::Spread;
 use crate::store::{self, VpnChoice};
 use crate::worker::{self, Level};
 
@@ -52,7 +54,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     app.frame = area;
     // Darunter passt nichts Sinnvolles mehr hin (und manche Fläche hätte keine Zeile).
     if area.width < MIN_W || area.height < MIN_H {
-        let text = tf!("Fenster zu klein – mindestens {MIN_W}×{MIN_H}", "Window too small – at least {MIN_W}×{MIN_H}");
+        let text = tf!("Fenster zu klein – mindestens {MIN_W}×{MIN_H}", "Window too small – at least {MIN_W}×{MIN_H}"; MIN_W, MIN_H);
         f.render_widget(Paragraph::new(Line::styled(text, Style::new().fg(WARN))).wrap(Wrap { trim: true }), area);
         return;
     }
@@ -144,11 +146,11 @@ fn draw_status(f: &mut Frame, app: &mut App, area: Rect) {
     // Der große Schalter wie bei einer VPN-App; Klick verbindet oder trennt.
     let (chip, chip_s) = match app.tor_live {
         Some(100) => (t!(" ● Verbunden ", " ● Connected ").to_string(), Style::new().fg(Color::Black).bg(VPN_C).bold()),
-        Some(p) => (tf!(" ◐ Verbinde {p} % ", " ◐ Connecting {p}% "), Style::new().fg(Color::Black).bg(WARN).bold()),
+        Some(p) => (tf!(" ◐ Verbinde {p} % ", " ◐ Connecting {p}% "; p), Style::new().fg(Color::Black).bg(WARN).bold()),
         None if app.busy => (t!(" ⧗ Moment … ", " ⧗ Wait … ").to_string(), Style::new().fg(Color::Black).bg(WARN).bold()),
         None if app.reconnect_at.is_some() => {
             let secs = app.reconnect_at.map(|at| at.saturating_duration_since(std::time::Instant::now()).as_secs() + 1).unwrap_or(0);
-            (tf!(" ⟳ Neu in {secs} s ", " ⟳ Retry in {secs} s "), Style::new().fg(Color::Black).bg(WARN).bold())
+            (tf!(" ⟳ Neu in {secs} s ", " ⟳ Retry in {secs} s "; secs), Style::new().fg(Color::Black).bg(WARN).bold())
         }
         None => (t!(" ○ Getrennt ", " ○ Disconnected ").to_string(), Style::new().fg(Color::White).bg(Color::Rgb(60, 66, 88)).bold()),
     };
@@ -190,7 +192,7 @@ fn draw_status(f: &mut Frame, app: &mut App, area: Rect) {
     }
     if app.settings.bridges != BridgeMode::Off {
         segs.push(gap());
-        segs.push((format!("Bridge {}", app.settings.bridges.short()), Style::new().fg(ENTRY_C), None));
+        segs.push((tf!("Bridge {}", "Bridge {}", app.settings.bridges.short()), Style::new().fg(ENTRY_C), None));
     }
     if let Some(at) = app.connected_at {
         segs.push(gap());
@@ -350,12 +352,13 @@ fn draw_map(f: &mut Frame, app: &mut App, area: Rect) {
         Span::styled("● Entry ", Style::new().fg(ENTRY_C)),
         Span::styled("● Middle ", Style::new().fg(MIDDLE_C)),
         Span::styled("● Exit ", Style::new().fg(EXIT_C)),
-        Span::styled("• Relays ", Style::new().fg(FAINT)),
-        Span::styled("◆ Route ", Style::new().fg(Color::White)),
+        Span::styled(t!("• Relays ", "• Relays "), Style::new().fg(FAINT)),
+        Span::styled(t!("◆ Route ", "◆ Route "), Style::new().fg(Color::White)),
     ]);
+    let legend_w = legend.width();
     let style_hint = tf!(" {} (m) · w Welt · 0 Europa ", " {} (m) · w world · 0 Europe ", app.marker.label());
     let mut b = block(t!("Karte", "Map")).title_bottom(legend);
-    if area.width >= 56 + style_hint.len() as u16 {
+    if area.width as usize >= legend_w + 14 + style_hint.chars().count() {
         b = b.title_bottom(Line::from(style_hint).fg(DIM).right_aligned());
     }
     let inner = b.inner(area);
@@ -705,10 +708,12 @@ fn draw_selection(f: &mut Frame, app: &mut App, area: Rect) {
     if inner.height == 0 {
         return;
     }
-    let label_w = 7u16;
-    // Mit gesperrten Ländern bleibt die letzte Zeile für „Nie“ frei.
+    let label_w = 1 + [t!("Nie", "Never"), t!("Auswahl", "Choice")].map(|l| l.chars().count()).into_iter().fold(7, usize::max) as u16;
+    // Die letzten Zeilen bleiben frei: für „Nie“ (gesperrte Länder) und den Spielraum der Auswahl.
     let nie = !app.sel.exclude.is_empty();
-    let bottom = inner.bottom().saturating_sub(u16::from(nie && inner.height > Role::ALL.len() as u16));
+    let spread = app.spread();
+    let extra = (inner.height.saturating_sub(Role::ALL.len() as u16)).min(u16::from(nie) + u16::from(spread.is_some()));
+    let bottom = inner.bottom().saturating_sub(extra);
     let mut y = inner.y;
     for r in Role::ALL {
         if y >= bottom {
@@ -742,33 +747,51 @@ fn draw_selection(f: &mut Frame, app: &mut App, area: Rect) {
             x += w + 1;
         }
         if r == Role::Entry && app.settings.bridges != BridgeMode::Off && x < inner.right() {
-            let t = if app.sel.entry.is_empty() { "Bridge" } else { " (Bridge)" };
+            let t = if app.sel.entry.is_empty() { t!("Bridge", "Bridge") } else { t!(" (Bridge)", " (Bridge)") };
             let x = if app.sel.entry.is_empty() { inner.x + label_w } else { x };
             f.buffer_mut().set_stringn(x, y, t, (inner.right() - x) as usize, Style::new().fg(ENTRY_C));
+        } else if let Some(rs) = spread.and_then(|s| s.get(r)).filter(|rs| rs.share < 1.0) {
+            // Rechts, was übrig bleibt: passende Relays und ihr Anteil an Tors Kapazität.
+            let used = if ccs.is_empty() { x + t!("automatisch", "automatic").chars().count() as u16 } else { x };
+            let share = crate::spread::share(rs.share);
+            let texts = [format!("{} · {share}", rs.relays), share];
+            if let Some(t) = texts.iter().find(|t| used + 1 + t.chars().count() as u16 <= inner.right()) {
+                f.buffer_mut().set_string(inner.right() - t.chars().count() as u16, y, t, Style::new().fg(FAINT));
+            }
         }
         y += 1;
     }
-    // Gesperrte Länder: eine Vorlage als ein Chip, sonst jedes Land.
-    if nie && y < inner.bottom() {
+    // Gesperrte Länder: eine Vorlage als ein Chip, sonst jedes Land. Die Zeile danach gehört dem Spielraum.
+    let bottom = inner.bottom().saturating_sub(u16::from(spread.is_some() && y + 1 < inner.bottom()));
+    if nie && y < bottom {
         f.buffer_mut().set_string(inner.x, y, t!("Nie", "Never"), Style::new().fg(RED).bold());
         let mut x = inner.x + label_w;
         let chips: Vec<(String, Action)> = match app.sel.preset_name() {
             Some(name) => vec![(format!(" {name} × "), Action::ClearExclude)],
             None => app.sel.exclude.iter().map(|cc| (format!(" {} × ", cc.to_uppercase()), Action::Unexclude(cc))).collect(),
         };
-        for (chip, a) in chips {
+        let total = chips.len();
+        for (i, (chip, a)) in chips.into_iter().enumerate() {
             let w = chip.chars().count() as u16;
             if x + w > inner.right() {
+                if y + 1 >= bottom {
+                    let more = format!("+{}", total - i);
+                    if x + more.len() as u16 <= inner.right() {
+                        f.buffer_mut().set_string(x, y, &more, Style::new().fg(RED).bold());
+                    }
+                    break;
+                }
                 y += 1;
                 x = inner.x + label_w;
-                if y >= inner.bottom() {
-                    return;
-                }
             }
             f.buffer_mut().set_string(x, y, &chip, Style::new().fg(Color::Black).bg(RED).bold());
             app.buttons.push((Rect::new(x, y, w, 1), a));
             x += w + 1;
         }
+        y += 1;
+    }
+    if let Some(s) = spread.filter(|_| y < inner.bottom()) {
+        draw_spread(f, &s, Rect::new(inner.x, y, inner.width, 1), label_w);
         y += 1;
     }
     let warns = app.warnings();
@@ -786,6 +809,29 @@ fn draw_selection(f: &mut Frame, app: &mut App, area: Rect) {
         let rest = Rect::new(inner.x, y, inner.width, inner.bottom() - y);
         f.render_widget(Paragraph::new(lines).wrap(Wrap { trim: true }), rest);
     }
+}
+
+/// „Auswahl ●●○○○ eng · 1 von 110 Wegen“: wie viele der normalen Tor-Wege zur Auswahl passen.
+fn draw_spread(f: &mut Frame, s: &Spread, area: Rect, label_w: u16) {
+    let level = usize::from(s.level());
+    let c = match level {
+        4.. => VPN_C,
+        3 => FAINT,
+        2 => WARN,
+        _ => RED,
+    };
+    let mut l = vec![
+        Span::styled(format!("{:<w$}", t!("Auswahl", "Choice"), w = label_w as usize), Style::new().fg(FAINT).bold()),
+        Span::styled("●".repeat(level), Style::new().fg(c)),
+        Span::styled("○".repeat(5 - level), Style::new().fg(DIM)),
+    ];
+    let label = Span::styled(format!(" {}", s.label()), Style::new().fg(c).bold());
+    let odds = |sep: &str| Span::styled(format!("{sep}{}", s.odds()), Style::new().fg(FAINT));
+    // Passt nicht beides, bleibt die Zahl: Wie eng es ist, sagen schon die Punkte.
+    let free = area.width.saturating_sub(spans_width(&l));
+    let texts = [vec![label.clone(), odds(" · ")], vec![odds(" ")], vec![label]];
+    l.extend(texts.into_iter().find(|t| spans_width(t) <= free).unwrap_or_default());
+    f.render_widget(Paragraph::new(Line::from(l)), area);
 }
 
 fn draw_info(f: &mut Frame, app: &mut App, area: Rect) {
@@ -813,13 +859,13 @@ fn draw_info(f: &mut Frame, app: &mut App, area: Rect) {
                     vec![
                         Line::from(l1),
                         Line::from(vec![
-                            Span::styled("Relays ", dim),
+                            Span::styled(t!("Relays ", "Relays "), dim),
                             Span::raw(c.relays.to_string()),
-                            Span::styled("  Guards ", dim),
+                            Span::styled(t!("  Guards ", "  Guards "), dim),
                             Span::styled(c.guards.to_string(), Style::new().fg(ENTRY_C)),
                         ]),
                         Line::from(vec![
-                            Span::styled("Exits  ", dim),
+                            Span::styled(t!("Exits  ", "Exits  "), dim),
                             Span::styled(c.exits.to_string(), Style::new().fg(EXIT_C)),
                             match app.stats.as_ref().and_then(|s| s.exit_share(cc)).filter(|_| c.exit_bw > 0) {
                                 Some(x) => Span::styled(tf!("  {} der Exit-Kapazität", "  {} of exit capacity", percent(x)), dim),
@@ -907,7 +953,7 @@ fn draw_vpn(f: &mut Frame, app: &mut App, area: Rect) {
     if !app.vpn_expanded {
         let (t, s) = match &app.vpn_live {
             Some(v) => (format!("● {}/{}", v.provider, v.name), Style::new().fg(VPN_C)),
-            None => (tf!("○ aus · {sel_name}", "○ off · {sel_name}"), dim),
+            None => (tf!("○ aus · {sel_name}", "○ off · {sel_name}"; sel_name), dim),
         };
         segments(f, app, inner, vec![(t, s, Some(Action::ToggleVpn))]);
         return;
@@ -924,7 +970,7 @@ fn draw_vpn(f: &mut Frame, app: &mut App, area: Rect) {
         }
     };
     let mark = if app.vpn_sel.is_none() { "▶" } else { " " };
-    rows.push((tf!("{mark} Kein VPN", "{mark} No VPN"), row_style(app.vpn_sel.is_none(), false), Some(Action::SelectVpn(None))));
+    rows.push((tf!("{mark} Kein VPN", "{mark} No VPN"; mark), row_style(app.vpn_sel.is_none(), false), Some(Action::SelectVpn(None))));
     for i in app.provider_configs() {
         let c = &app.configs[i];
         let is_sel = app.vpn_sel == Some(i);
@@ -967,8 +1013,8 @@ fn draw_route(f: &mut Frame, app: &mut App, area: Rect) {
     // Ergebnis des Geschwindigkeitstests im Titel: dort passt es immer hin.
     let title = match (&app.speed, app.speed_running) {
         (_, true) => t!("Route · Tempo misst …", "Route · measuring speed …").to_string(),
-        (Some(Ok(sp)), _) => format!("Route · {}", mbit(sp.mbit)),
-        _ => "Route".to_string(),
+        (Some(Ok(sp)), _) => tf!("Route · {}", "Route · {}", mbit(sp.mbit)),
+        _ => t!("Route", "Route").to_string(),
     };
     let keys = t!(" h: Details · n: neue Route · t: Tempo · i: prüfen ", " h: details · n: new route · t: speed · i: check ");
     let b = block(&title).title(Line::from(keys).fg(DIM).right_aligned());
@@ -998,7 +1044,7 @@ fn draw_route(f: &mut Frame, app: &mut App, area: Rect) {
         for (i, h) in app.circuit.iter().enumerate() {
             let role = [Role::Entry, Role::Middle, Role::Exit][i.min(2)];
             let bridge = i == 0 && app.settings.bridges != BridgeMode::Off;
-            let tag = if bridge { "Bridge" } else { ["Guard", "Middle", "Exit"][i.min(2)] };
+            let tag = if bridge { t!("Bridge", "Bridge") } else { [t!("Guard", "Guard"), "Middle", "Exit"][i.min(2)] };
             let cc = h.country.as_deref().map(str::to_uppercase).unwrap_or("??".into());
             l.push(arrow());
             let nick: String = h.nick.chars().take(14).collect();
@@ -1354,8 +1400,8 @@ fn draw_profiles_dialog(f: &mut Frame, app: &mut App, cursor: usize, confirm: bo
     if confirm && cursor < n {
         let n = &app.profiles[cursor].name;
         let t = tf!(
-            "„{n}“ wirklich löschen? Noch einmal Entf oder ✕ – jede andere Taste bricht ab.",
-            "Really delete “{n}”? Del or ✕ once more – any other key cancels."
+            "„{n}“ löschen? Noch einmal Entf oder ✕, sonst andere Taste.",
+            "Delete “{n}”? Del or ✕ once more, or any other key."; n
         );
         f.render_widget(Paragraph::new(Line::styled(t, Style::new().fg(RED).bold())), foot);
     } else {
@@ -1370,30 +1416,32 @@ fn draw_save_dialog(f: &mut Frame, app: &mut App, name: &str) {
     let inner = dialog_frame(f, app, 62, 10, t!("Profil speichern", "Save profile"));
     let dim = Style::new().fg(DIM);
     let line = |y: u16| Rect::new(inner.x, inner.y + y, inner.width, 1);
+    let labels = [t!("Name", "Name"), t!("Länder", "Countries"), "VPN", "Extras"];
+    let w = labels.map(|l| l.chars().count()).into_iter().fold(0, usize::max) + 2;
+    let label = |i: usize| Span::styled(format!("{:<w$}", labels[i]), dim);
     let field_w = store::MAX_NAME + 2;
     let field = format!(" {name}▏{}", " ".repeat(field_w.saturating_sub(name.chars().count() + 2)));
     f.render_widget(
         Paragraph::new(Line::from(vec![
-            Span::styled("Name  ", Style::new().bold()),
+            Span::styled(format!("{:<w$}", labels[0]), Style::new().bold()),
             Span::styled(field, Style::new().fg(Color::White).bg(ROW_BG)),
         ])),
         line(0),
     );
-    let (countries_l, vpn_l, extras_l) = t!(("Länder  ", "VPN     ", "Extras  "), ("Countries  ", "VPN        ", "Extras     "));
-    f.render_widget(Paragraph::new(Line::from(vec![Span::styled(countries_l, dim), Span::raw(worker::summary(&app.sel))])), line(2));
+    f.render_widget(Paragraph::new(Line::from(vec![label(1), Span::raw(worker::summary(&app.sel))])), line(2));
     let vpn = match app.vpn_choice() {
         VpnChoice::Keep => t!("wird nicht festgelegt", "not set").to_string(),
         VpnChoice::Off => t!("ohne VPN", "no VPN").into(),
         VpnChoice::Server(s) => s,
     };
-    f.render_widget(Paragraph::new(Line::from(vec![Span::styled(vpn_l, dim), Span::raw(vpn)])), line(3));
+    f.render_widget(Paragraph::new(Line::from(vec![label(2), Span::raw(vpn)])), line(3));
     let extras = match app.snapshot(String::new()).extras_label() {
         e if e.is_empty() => t!("Bridges aus, kein Routen-Timer", "bridges off, no route timer").to_string(),
         e => e,
     };
-    f.render_widget(Paragraph::new(Line::from(vec![Span::styled(extras_l, dim), Span::raw(extras)])), line(4));
+    f.render_widget(Paragraph::new(Line::from(vec![label(3), Span::raw(extras)])), line(4));
     if let Some(e) = existing {
-        f.render_widget(Paragraph::new(Line::styled(tf!("⚠ ersetzt das Profil „{e}“", "⚠ replaces the profile “{e}”"), Style::new().fg(WARN))), line(5));
+        f.render_widget(Paragraph::new(Line::styled(tf!("⚠ ersetzt das Profil „{e}“", "⚠ replaces the profile “{e}”"; e), Style::new().fg(WARN))), line(5));
     }
     let ok = if clean.is_empty() { DIM } else { VPN_C };
     dialog_buttons(f, app, line(7), &[(t!("Speichern  Enter", "Save  Enter"), ok, Action::DialogPick(0)), (cancel_esc(), DIM, Action::DialogClose)]);
@@ -1414,7 +1462,7 @@ fn draw_search_dialog(f: &mut Frame, app: &mut App, query: &str, cursor: usize) 
     if hits.is_empty() {
         let t = tf!(
             "Kein Land passt zu „{query}“ – Name (deutsch oder englisch) oder ISO-Code, z. B. ch.",
-            "No country matches “{query}” – name (English or German) or ISO code, e.g. ch."
+            "No country matches “{query}” – name (English or German) or ISO code, e.g. ch."; query
         );
         f.render_widget(Paragraph::new(Line::styled(t, Style::new().fg(WARN))).wrap(Wrap { trim: true }), Rect::new(inner.x, inner.y + 2, inner.width, 2));
     }
@@ -1449,56 +1497,80 @@ fn draw_search_dialog(f: &mut Frame, app: &mut App, query: &str, cursor: usize) 
 // ---------------------------------------------------------------- Hilfe
 
 fn help_lines(port: u16, http: Option<u16>) -> Vec<(String, String)> {
-    let fixed: &[(&str, &str)] = if crate::i18n::en() { HELP_EN } else { HELP_DE };
-    let mut v: Vec<(String, String)> = fixed.iter().map(|(k, d)| (k.to_string(), d.to_string())).collect();
-    v.push(("Firefox".into(), tf!("SOCKS5 127.0.0.1:{port}, „DNS über SOCKS“ an", "SOCKS5 127.0.0.1:{port}, “Proxy DNS via SOCKS” on")));
+    let mut v: Vec<(String, String)> = HELP.iter().map(|(k, d)| (k.get().into(), d.get().into())).collect();
+    v.push(("Firefox".into(), tf!("SOCKS5 127.0.0.1:{port}, „DNS über SOCKS“ an", "SOCKS5 127.0.0.1:{port}, “Proxy DNS via SOCKS” on"; port)));
     v.push(("curl".into(), format!("curl --socks5-hostname 127.0.0.1:{port} URL")));
     if let Some(h) = http {
-        v.push((t!("HTTP-Proxy", "HTTP proxy").into(), tf!("http_proxy=http://127.0.0.1:{h} (z. B. apt, git)", "http_proxy=http://127.0.0.1:{h} (e.g. apt, git)")));
+        v.push((t!("HTTP-Proxy", "HTTP proxy").into(), tf!("http_proxy=http://127.0.0.1:{h} (z. B. apt, git)", "http_proxy=http://127.0.0.1:{h} (e.g. apt, git)"; h)));
     }
     v
 }
 
-const HELP_DE: &[(&str, &str)] = &[
-    ("Verbinden", ""),
-    ("c  d", "verbinden (oder VPN-Wechsel übernehmen) / trennen"),
-    ("1–9  p", "Profil laden / Profile verwalten, speichern"),
-    ("/", "Land suchen: Name oder Code (z. B. schweiz, ch)"),
-    ("n  i  h", "neue Route / Exit + IP prüfen / Circuits, Relays"),
-    ("s  v", "VPN-Server wechseln (auch „ohne VPN“) / Liste"),
-    ("o  b r t", "Extras / Tor Browser, Programm über Tor, Tempo"),
-    ("Karte", ""),
-    ("Klick auf Land", "Rollen-Menü: Entry / Middle / Exit / Nie"),
-    ("Klick auf Chip", "Land aus der Rolle entfernen"),
-    ("Ziehen / Scrollrad", "Karte verschieben / zoomen"),
-    ("Tab  Enter", "nächstes Relay-Land / sein Rollen-Menü"),
-    ("  im Menü: e m x n r", "Entry, Middle, Exit, Nie, Entfernen (Esc: zu)"),
-    ("Entf  a", "Land aus allen Rollen / alles automatisch"),
-    ("Pfeile + - 0 w", "verschieben, zoomen, Europa, Welt"),
-    ("Ränder ziehen", "Bereiche größer/kleiner, Doppelklick: Standard"),
-    ("m  l  q", "Kartenstil, Log, Beenden"),
-    ("Proxy nutzen", ""),
-];
-
-const HELP_EN: &[(&str, &str)] = &[
-    ("Connect", ""),
-    ("c  d", "connect (or apply a VPN switch) / disconnect"),
-    ("1–9  p", "load a profile / manage, save profiles"),
-    ("/", "find a country: name or code (e.g. switzerland, ch)"),
-    ("n  i  h", "new route / check exit + IP / circuits, relays"),
-    ("s  v", "switch VPN server (also “no VPN”) / list"),
-    ("o  b r t", "extras / Tor Browser, program over Tor, speed"),
-    ("Map", ""),
-    ("Click a country", "role menu: entry / middle / exit / never"),
-    ("Click a chip", "remove the country from that role"),
-    ("Drag / scroll wheel", "move / zoom the map"),
-    ("Tab  Enter", "next relay country / its role menu"),
-    ("  in menu: e m x n r", "entry, middle, exit, never, remove (Esc: close)"),
-    ("Del  a", "country out of all roles / all automatic"),
-    ("Arrows + - 0 w", "move, zoom, Europe, world"),
-    ("Drag borders", "panes bigger/smaller, double-click: default"),
-    ("m  l  q", "map style, log, quit"),
-    ("Using the proxy", ""),
+/// Tasten und Klicks: links, was man tut, rechts, was geschieht. Ohne rechte Seite eine Überschrift.
+const HELP: &[(Text, Text)] = &[
+    (tr!("Verbinden", "Connect"), tr!("", "")),
+    (
+        tr!("c  d", "c  d"),
+        tr!("verbinden (oder VPN-Wechsel übernehmen) / trennen", "connect (or apply a VPN switch) / disconnect"),
+    ),
+    (
+        tr!("1–9  p", "1–9  p"),
+        tr!("Profil laden / Profile verwalten, speichern", "load a profile / manage, save profiles"),
+    ),
+    (
+        tr!("/", "/"),
+        tr!("Land suchen: Name oder Code (z. B. schweiz, ch)", "find a country: name or code (e.g. switzerland, ch)"),
+    ),
+    (
+        tr!("n  i  h", "n  i  h"),
+        tr!("neue Route / Exit + IP prüfen / Circuits, Relays", "new route / check exit + IP / circuits, relays"),
+    ),
+    (
+        tr!("s  v", "s  v"),
+        tr!("VPN-Server wechseln (auch „ohne VPN“) / Liste", "switch VPN server (also “no VPN”) / list"),
+    ),
+    (
+        tr!("o  b r t", "o  b r t"),
+        tr!("Extras / Tor Browser, Programm über Tor, Tempo", "extras / Tor Browser, program over Tor, speed"),
+    ),
+    (tr!("Karte", "Map"), tr!("", "")),
+    (
+        tr!("Klick auf Land", "Click a country"),
+        tr!("Menü: Entry e, Middle m, Exit x, Nie n, Weg r", "menu: entry e, middle m, exit x, never n, remove r"),
+    ),
+    (
+        tr!("Klick auf Chip", "Click a chip"),
+        tr!("Land aus der Rolle entfernen", "remove the country from that role"),
+    ),
+    (
+        tr!("Ziehen / Scrollrad", "Drag / scroll wheel"),
+        tr!("Karte verschieben / zoomen", "move / zoom the map"),
+    ),
+    (
+        tr!("Tab  Enter", "Tab  Enter"),
+        tr!("nächstes Relay-Land / sein Rollen-Menü", "next relay country / its role menu"),
+    ),
+    (
+        tr!("Entf  a", "Del  a"),
+        tr!("Land aus allen Rollen / alles automatisch", "country out of all roles / all automatic"),
+    ),
+    (
+        tr!("Pfeile + - 0 w", "Arrows + - 0 w"),
+        tr!("verschieben, zoomen, Europa, Welt", "move, zoom, Europe, world"),
+    ),
+    (
+        tr!("Ränder ziehen", "Drag borders"),
+        tr!("Bereiche größer/kleiner, Doppelklick: Standard", "panes bigger/smaller, double-click: default"),
+    ),
+    (
+        tr!("Auswahl ●●○○○", "Choice ●●○○○"),
+        tr!("wie viele von Tors Wegen noch passen: ● = eng", "how many of Tor's routes still fit: ● = narrow"),
+    ),
+    (
+        tr!("m  l  q", "m  l  q"),
+        tr!("Kartenstil, Log, Beenden", "map style, log, quit"),
+    ),
+    (tr!("Proxy nutzen", "Using the proxy"), tr!("", "")),
 ];
 
 fn draw_help(f: &mut Frame, port: u16, http: Option<u16>) {
@@ -1536,7 +1608,7 @@ fn weight_share(bw: u32, total: u64) -> Option<String> {
         return None;
     }
     let pct = bw as f64 / total as f64 * 100.0;
-    let sp = t!(" ", "");
+    let sp = crate::i18n::percent_space();
     Some(if pct < 0.01 { format!("<{}{sp}%", crate::i18n::decimal(0.01, 2)) } else { format!("{}{sp}%", crate::i18n::decimal(pct, 2)) })
 }
 
@@ -1622,7 +1694,7 @@ fn draw_circuits_dialog(f: &mut Frame, app: &mut App, history: bool, cursor: usi
         match &app.insight {
             Some(d) => {
                 let n: usize = d.circuits.iter().map(|c| c.stream_count()).sum();
-                let mut s = tf!("{} Circuits · {n} Verbindungen", "{} circuits · {n} connections", d.circuits.len());
+                let mut s = tf!("{} Circuits · {n} Verbindungen", "{} circuits · {n} connections", d.circuits.len(); n);
                 if d.waiting > 0 {
                     s.push_str(&tf!(" · {} warten", " · {} waiting", d.waiting));
                 }
@@ -1704,7 +1776,7 @@ fn draw_circuits_now(f: &mut Frame, app: &mut App, body: Rect, cursor: usize) {
         }
         let age = c.created.map(|t| short_duration(data.at.saturating_sub(t))).unwrap_or_default();
         let n = c.stream_count();
-        let used = if n == 0 { "–".to_string() } else { tf!("{n} Verb.", "{n} conn.") };
+        let used = if n == 0 { "–".to_string() } else { tf!("{n} Verb.", "{n} conn."; n) };
         let right = vec![
             Span::styled(format!("{age:>10}  "), dim),
             Span::styled(format!("{used:>9} "), if n > 0 { Style::new().fg(VPN_C) } else { dim }),
@@ -1717,6 +1789,7 @@ fn draw_circuits_now(f: &mut Frame, app: &mut App, body: Rect, cursor: usize) {
     let fill = (body.width as usize).saturating_sub(head.chars().count());
     f.render_widget(Paragraph::new(Line::styled(format!("{head}{}", "─".repeat(fill)), dim)), Rect::new(body.x, y, body.width, 1));
     y += 1;
+    let tag_w = [t!("Bridge", "Bridge"), t!("Guard", "Guard")].map(|t| t.chars().count()).into_iter().fold(6, usize::max) + 1;
     for (i, h) in sel.hops.iter().enumerate() {
         if y + per_hop > body.bottom() {
             break;
@@ -1724,8 +1797,8 @@ fn draw_circuits_now(f: &mut Frame, app: &mut App, body: Rect, cursor: usize) {
         let info = data.relays.get(&h.fp);
         let role = hop_role(i, sel.hops.len());
         let tag = match role {
-            Role::Entry if bridges => "Bridge",
-            Role::Entry => "Guard",
+            Role::Entry if bridges => t!("Bridge", "Bridge"),
+            Role::Entry => t!("Guard", "Guard"),
             Role::Middle => "Middle",
             Role::Exit => "Exit",
         };
@@ -1733,7 +1806,7 @@ fn draw_circuits_now(f: &mut Frame, app: &mut App, body: Rect, cursor: usize) {
         let cc = info.and_then(|r| r.cc).map(str::to_uppercase).unwrap_or("??".into());
         let nick = info.map(|r| r.nick.as_str()).filter(|n| !n.is_empty()).unwrap_or(&h.nick).to_string();
         let mut left = vec![
-            Span::styled(format!("  {tag:<7}"), Style::new().fg(color).bold()),
+            Span::styled(format!("  {tag:<tag_w$}"), Style::new().fg(color).bold()),
             Span::styled(format!("{cc}  "), Style::new().fg(color)),
             Span::styled(nick, Style::new().fg(Color::White).bold()),
         ];
@@ -1742,10 +1815,10 @@ fn draw_circuits_now(f: &mut Frame, app: &mut App, body: Rect, cursor: usize) {
         }
         let mut right = Vec::new();
         if let Some(share) = info.and_then(|r| weight_share(r.bw, total_bw)) {
-            right.push(Span::styled(tf!("{share} des Netzes", "{share} of the network"), dim));
+            right.push(Span::styled(tf!("{share} des Netzes", "{share} of the network"; share), dim));
         }
         if let Some(n) = info.map(|r| r.family).filter(|&n| n > 1) {
-            right.push(Span::styled(tf!(" · Familie: {n} Relays ", " · family: {n} relays "), dim));
+            right.push(Span::styled(tf!(" · Familie: {n} Relays ", " · family: {n} relays "; n), dim));
         } else if !right.is_empty() {
             right.push(Span::raw(" "));
         }
@@ -1761,7 +1834,7 @@ fn draw_circuits_now(f: &mut Frame, app: &mut App, body: Rect, cursor: usize) {
             }
             if role == Role::Exit {
                 if let Some(p) = info.and_then(|r| r.ports.as_ref()) {
-                    text.push_str(&tf!("  ·  Ports: {p}", "  ·  ports: {p}"));
+                    text.push_str(&tf!("  ·  Ports: {p}", "  ·  ports: {p}"; p));
                 }
             }
             let text = ellipsize(&text, body.width.saturating_sub(11) as usize);
@@ -1799,7 +1872,7 @@ fn draw_route_history(f: &mut Frame, app: &mut App, body: Rect, cursor: usize) {
             None => (t!("aktuell", "current").to_string(), Style::new().fg(VPN_C)),
             Some(u) => (short_duration(u.duration_since(e.since).unwrap_or_default().as_secs()), dim),
         };
-        let mut left = vec![Span::styled(format!("{:<15}", tf!("vor {ago}", "{ago} ago")), dim), Span::styled(format!("{dur:<13}"), dur_style)];
+        let mut left = vec![Span::styled(format!("{:<15}", tf!("vor {ago}", "{ago} ago"; ago)), dim), Span::styled(format!("{dur:<13}"), dur_style)];
         let hops: Vec<(Option<&str>, &str)> = e.hops.iter().map(|h| (h.country.as_deref(), h.nick.as_str())).collect();
         left.extend(route_spans(&hops, 14));
         let r = Rect::new(body.x, body.y + k as u16, body.width, 1);
@@ -1841,7 +1914,8 @@ pub mod tests {
         ] {
             // Exit-Kapazität grob wie im echten Netz: NL vor DE, US weit vorn.
             let exit_bw = u64::from(e) * if cc == "nl" { 40_000 } else { 20_000 };
-            st.by_cc.insert(cc, Counts { relays: r, guards: g, exits: e, bw: u64::from(r) * 15_000, exit_bw });
+            let bw = u64::from(r) * 15_000;
+            st.by_cc.insert(cc, Counts { relays: r, guards: g, exits: e, bw, exit_bw, guard_bw: u64::from(g) * 10_000 });
             st.total += r;
         }
         st
@@ -2067,6 +2141,54 @@ pub mod tests {
         }
     }
 
+    /// Der Spielraum der Auswahl: Zahl und Anteil je Rolle, darunter die Zeile mit den Punkten.
+    #[test]
+    fn spread_in_the_roles_panel() {
+        let mut app = app_live();
+        app.stats = RelayStats::from_tsv(include_str!("../tools/demo-relays.tsv"));
+        let row = |s: &str, start: &str| {
+            let l = s.lines().find(|l| l.contains(&format!("│{start}"))).unwrap_or_else(|| panic!("„{start}“ fehlt:\n{s}"));
+            l[l.rfind(&format!("│{start}")).unwrap()..].trim_matches('│').trim_end().to_string()
+        };
+        app.sel = Selection { exit: vec!["ch"], ..Default::default() };
+        for (w, h) in [(140, 45), (100, 30), (80, 24)] {
+            let (s, _) = render(&mut app, w, h, "spread");
+            let want = if w >= 120 { "Auswahl ●●○○○ eng · 1 von 120 Wegen" } else { "Auswahl ●●○○○ 1 von 120 Wegen" };
+            assert_eq!(row(&s, "Auswahl"), want, "{s}");
+            assert!(row(&s, "Exit").contains(" CH × ") && row(&s, "Exit").ends_with(" · 0,8 %"), "{s}");
+            assert_eq!(row(&s, "Entry"), "Entry   automatisch", "alles offen: keine Zahl\n{s}");
+        }
+        assert!(app.warnings().iter().any(|w| w.starts_with("Exit hat nur 0,8 %")), "{:?}", app.warnings());
+
+        // Vorlage gesperrt: Die Rollen bleiben automatisch, zeigen aber, was übrig ist.
+        app.sel = Selection { exclude: crate::selection::PRESETS[0].1.to_vec(), ..Default::default() };
+        let (s, _) = render(&mut app, 100, 30, "spread_eyes");
+        assert_eq!(row(&s, "Auswahl"), "Auswahl ●●●●● 56 % der Wege", "{s}");
+        assert!(row(&s, "Entry").starts_with("Entry   automatisch") && row(&s, "Entry").ends_with('%'), "{s}");
+
+        // Viele einzeln gesperrte Länder verdrängen die Zeile nicht, auch wenn wenig Platz ist.
+        app.sel.exclude = vec!["us", "gb", "ca", "au", "nz", "dk", "fr", "nl", "no", "be", "it", "es", "ru", "cn"];
+        app.layout.land = Some(40);
+        for (w, h) in [(140, 45), (100, 30), (80, 24)] {
+            let (s, _) = render(&mut app, w, h, "spread_many");
+            assert!(row(&s, "Nie").contains(" US × ") && row(&s, "Auswahl").contains('●'), "{w}x{h}:\n{s}");
+        }
+        assert!(row(&render(&mut app, 100, 30, "spread_many").0, "Nie").ends_with("+11"), "der Rest als „+n“");
+        app.layout.land = None;
+
+        // Mit Bridges zählt der Entry nicht, ohne Auswahl oder ohne Relay-Daten fehlt die Zeile.
+        app.sel = Selection { entry: vec!["ch"], ..Default::default() };
+        app.settings.bridges = BridgeMode::Obfs4;
+        let (s, _) = render(&mut app, 100, 30, "spread_bridges");
+        assert!(row(&s, "Auswahl") == "Auswahl ●●●●● 100 % der Wege" && row(&s, "Entry").contains("(Bridge)"), "{s}");
+        app.settings.bridges = BridgeMode::Off;
+        app.sel = Selection::default();
+        assert!(!render(&mut app, 100, 30, "spread_none").0.contains("│Auswahl"));
+        app.sel.exit = vec!["ch"];
+        app.stats = None;
+        assert!(!render(&mut app, 100, 30, "spread_none").0.contains("│Auswahl"));
+    }
+
     #[test]
     fn small_helpers() {
         assert_eq!(short_duration(42), "42 s");
@@ -2205,7 +2327,7 @@ pub mod tests {
         check_dialog_buttons(&app);
         app.on_key(KeyEvent::new(KeyCode::Delete, KeyModifiers::NONE));
         let (s, _) = render(&mut app, w, h, "dlg_profiles_confirm");
-        assert!(s.contains("wirklich löschen?"));
+        assert!(s.contains("“ löschen? Noch einmal Entf oder ✕, sonst andere Taste."));
 
         // Speichern-Dialog: gleicher Name warnt.
         app.dialog = Some(Dialog::SaveProfile { name: "profil nummer 2".into() });
@@ -2436,7 +2558,8 @@ pub mod tests {
         let rl = split(&app, Splitter::Panes(Pane::Roles, Pane::Land));
         drag(&mut app, (rl.rect.x + 20, rl.rect.y + 1), (rl.rect.x + 20, 0));
         render(&mut app, w, h, "drag_land_max");
-        assert_eq!(split(&app, Splitter::Panes(Pane::Roles, Pane::Land)).a, ROLES_MIN);
+        assert_eq!(split(&app, Splitter::Panes(Pane::Roles, Pane::Land)).a, app.roles_min());
+        assert_eq!(app.roles_min(), ROLES_MIN + 1, "eine Zeile mehr für den Spielraum");
         // Klick auf ein Land der Liste öffnet sein Rollen-Menü.
         let (r, a) = *app.buttons.iter().find(|(_, a)| *a == Action::ShowCountry("nl")).unwrap();
         click_at(&mut app, r.x + 3, r.y);
@@ -2573,7 +2696,8 @@ pub mod tests {
         "hilfe", "beenden", "suchen", "prüfung", "prüfen", "trennen", "verbinden", "verbunden", "getrennt", "auswahl",
         "rollen", "wählen", "automatisch", "gesperrt", "sperren", "läuft", "über", "für", "nur", "alle", "neue", "nie",
         "speichern", "löschen", "abbrechen", "starten", "befehl", "weitere", "schnellste", "meiste", "tempo", "welt",
-        "europa", "einklappen", "mehr", "ziehen", "eigene", "aus", "aktuell", "ohne", "niederlande", "schweiz",
+        "europa", "einklappen", "mehr", "ziehen", "eigene", "aus", "aktuell", "ohne", "niederlande", "schweiz", "eng", "breit",
+        "mittel", "wege", "wegen",
     ];
 
     /// Kein deutsches Wort und keine Umlaute auf dem Schirm (das Wort „Sprache“ in der Extras-Zeile ist gewollt).
@@ -2587,8 +2711,8 @@ pub mod tests {
         }
     }
 
-    fn english_screens(w: u16, h: u16) {
-        crate::i18n::set(crate::i18n::Lang::En);
+    /// Verbunden, mit VPN, eigener Bridge, Profilen, Route und Prüfungen: fast alle Texte sind zu sehen.
+    fn app_full() -> App {
         let (tx, _rx) = std::sync::mpsc::channel();
         std::mem::forget(_rx);
         let cfg = |n: &str| VpnConfig { provider: "proton".into(), name: n.into(), country: crate::countries::from_filename(n), path: n.into(), kind: VpnKind::WireGuard };
@@ -2619,12 +2743,17 @@ pub mod tests {
             p.name = p.name.replace("Profil Nummer", "Profile no.");
         }
         app.logs.clear();
+        app
+    }
 
+    fn english_screens(w: u16, h: u16) {
+        crate::i18n::set(crate::i18n::Lang::En);
+        let mut app = app_full();
         let (s, _) = render(&mut app, w, h, "en_main");
         let first = s.lines().next().unwrap();
         assert!(first.contains("● Connected") && first.contains("Exit Netherlands"), "{first}");
         assert!(w < 140 || first.contains("Bridge custom"), "{first}");
-        for t in ["Disconnect d", "Switch VPN c", "New route n", "Profiles p", "Search /", "You", "Check ", "Never", "Five Eyes", "Tor roles", "VPN · Tor only", "No VPN", "Route · 23.4 Mbit/s"] {
+        for t in ["Disconnect d", "Switch VPN c", "New route n", "Profiles p", "Search /", "You", "Check ", "Never", "Five Eyes", "Choice  ●●●●○", "Tor roles", "VPN · Tor only", "No VPN", "Route · 23.4 Mbit/s"] {
             assert!(s.contains(t), "{t} fehlt bei {w}x{h}:\n{s}");
         }
         assert_english(&s, "Hauptansicht");
@@ -2702,5 +2831,177 @@ pub mod tests {
     #[test]
     fn english_100x30() {
         english_screens(100, 30);
+    }
+
+    // ---------- Alle Sprachen ----------
+
+    /// Eine Ansicht aus dem Rundgang: bei einem Dialog nur dieser, sonst der ganze Bildschirm.
+    struct View {
+        name: String,
+        lines: Vec<String>,
+        words: std::collections::HashSet<String>,
+    }
+
+    impl View {
+        /// Steht der Text ganz da? Für Platzhalter darf irgendetwas stehen.
+        fn shows(&self, text: &str) -> bool {
+            let parts: Vec<&str> = text.trim().split(['{', '}']).step_by(2).collect();
+            // Beschriftungen („Exits  “) und Texte mit einem Wert am Rand („1 von {}“) stehen direkt neben anderem.
+            let open = [text.starts_with([' ', '{']), text.ends_with([' ', '}'])];
+            // Schnell vorab: Fehlt schon das längste Wort, braucht es keinen Vergleich Zeile für Zeile.
+            let longest = text.split_whitespace().filter(|w| !w.contains(['{', '}'])).map(bare).max_by_key(|w| w.len());
+            longest.is_none_or(|w| self.words.contains(w)) && self.lines.iter().any(|l| contains_parts(l, &parts, open))
+        }
+    }
+
+    /// Wort ohne Satzzeichen und Rahmen am Rand.
+    fn bare(w: &str) -> &str {
+        w.trim_matches(|c: char| !c.is_alphanumeric())
+    }
+
+    /// Alle Teile der Reihe nach in der Zeile, und das Ganze für sich: davor und danach geht kein Satz
+    /// weiter (Zeilenende, Satzzeichen oder mindestens zwei Leerzeichen); wo `open` gilt, ist das egal.
+    fn contains_parts(line: &str, parts: &[&str], open: [bool; 2]) -> bool {
+        let apart = |side: usize, gap: usize, c: Option<char>| open[side] || gap >= 2 || !c.is_some_and(char::is_alphanumeric);
+        line.match_indices(parts[0]).any(|(start, first)| {
+            let mut end = start + first.len();
+            let rest_fits = parts[1..].iter().all(|p| line[end..].find(p).map(|i| end += i + p.len()).is_some());
+            let (before, after) = (line[..start].trim_end(), line[end..].trim_start());
+            rest_fits && apart(0, start - before.len(), before.chars().next_back()) && apart(1, line.len() - end - after.len(), after.chars().next())
+        })
+    }
+
+    /// Rundgang durch die Ansichten in der eingestellten Sprache.
+    fn tour(w: u16, h: u16) -> Vec<View> {
+        let lang = crate::i18n::get().key();
+        let mut views = Vec::new();
+        let mut look = |app: &mut App, name: String| {
+            let (s, buf) = render(app, w, h, &format!("{lang}_{name}"));
+            check_buttons(app, w, h);
+            let lines: Vec<String> = if app.dialog.is_some() {
+                check_dialog_buttons(app);
+                let d = app.dialog_rect;
+                let row = |y| (d.x + 1..d.right().saturating_sub(1)).map(|x| buf[(x, y)].symbol()).collect::<String>().trim().to_string();
+                let rows: Vec<String> = (d.y..d.bottom()).map(row).collect();
+                // Erklärungen gehen über mehrere Zeilen: zusätzlich alles am Stück.
+                let flow = rows.join(" ");
+                rows.into_iter().chain([flow]).collect()
+            } else {
+                s.lines().map(str::to_string).collect()
+            };
+            let words = lines.iter().flat_map(|l| l.split(|c: char| c.is_whitespace() || ('─'..='╿').contains(&c))).map(|w| bare(w).to_string()).collect();
+            views.push(View { name, lines, words });
+        };
+        let mut app = app_full();
+        look(&mut app, "main".into());
+        app.vpn_expanded = false;
+        look(&mut app, "vpn_closed".into());
+        app.hover_split = Some(Splitter::Side);
+        look(&mut app, "grab_side".into());
+        app.hover_split = Some(Splitter::Log);
+        look(&mut app, "grab_log".into());
+        app.hover_split = None;
+        app.open_popup("de", (10, 10));
+        look(&mut app, "popup".into());
+        app.popup = None;
+        app.show_help = true;
+        look(&mut app, "help".into());
+        app.show_help = false;
+
+        app.insight = Some(insight_demo());
+        let mut dialogs: Vec<Dialog> = (0..Extra::ALL.len()).map(|cursor| Dialog::Extras { cursor }).collect();
+        dialogs.extend([
+            Dialog::Profiles { cursor: 0, confirm: false },
+            Dialog::Profiles { cursor: 1, confirm: true },
+            Dialog::SaveProfile { name: "Profile no. 1".into() },
+            Dialog::SaveProfile { name: "abc".into() },
+            Dialog::Search { query: "bf".into(), cursor: 0 },
+            Dialog::Search { query: "xyzzy".into(), cursor: 0 },
+            Dialog::LaunchApp { cmd: "firefox -P tor --no-remote".into() },
+            Dialog::Circuits { history: false, cursor: 0 },
+            Dialog::Circuits { history: true, cursor: 0 },
+        ]);
+        for (i, d) in dialogs.into_iter().enumerate() {
+            app.dialog = Some(d);
+            look(&mut app, format!("dialog{i}"));
+        }
+        app.insight = None;
+        app.dialog = Some(Dialog::Circuits { history: false, cursor: 0 });
+        look(&mut app, "no_circuits".into());
+        app.dialog = None;
+
+        // Warnungen: feste Entry-Länder, zu enge Auswahl, falscher Exit.
+        app.settings.bridges = BridgeMode::Off;
+        app.sel.middle = vec!["se"];
+        app.exit_check.as_mut().unwrap().cc = Some("us");
+        look(&mut app, "warnings".into());
+        app.sel = Selection::default();
+        app.exit_check = None;
+        app.exit_checking = true;
+        app.speed = None;
+        look(&mut app, "automatic".into());
+        app.tor_live = Some(45);
+        app.circuit.clear();
+        look(&mut app, "connecting".into());
+        app.tor_live = None;
+        app.vpn_live = None;
+        app.stats = None;
+        app.reconnect_at = Some(std::time::Instant::now() + std::time::Duration::from_secs(9));
+        look(&mut app, "reconnect".into());
+        app.reconnect_at = None;
+        app.profiles.clear();
+        app.is_root = false;
+        look(&mut app, "no_sudo".into());
+        app.configs.clear();
+        look(&mut app, "no_vpn".into());
+        views
+    }
+
+    /// Was auf Deutsch und Englisch ganz zu sehen ist, muss auch in jeder anderen Sprache hinpassen.
+    fn translations_fit(w: u16, h: u16) {
+        use crate::i18n::Lang;
+        // Ein Wort mit Platzhalter („Bridges {}“) sagt nichts: Das passt auch auf andere Texte.
+        let mut texts = crate::i18n::all_texts();
+        texts.retain(|(en, _)| !en.contains('{') || en.split_whitespace().filter(|w| !w.contains('{') && w.chars().any(char::is_alphabetic)).count() > 1);
+        // Je Sprache ein Thread: Die eingestellte Sprache gilt in Tests pro Thread.
+        let tours: Vec<Vec<View>> = std::thread::scope(|s| {
+            let threads = Lang::ALL.map(|l| {
+                s.spawn(move || {
+                    crate::i18n::set(l);
+                    tour(w, h)
+                })
+            });
+            threads.into_iter().map(|t| t.join().unwrap()).collect()
+        });
+        let mut missing: std::collections::BTreeMap<String, Vec<&str>> = Default::default();
+        for (i, view) in tours[0].iter().enumerate() {
+            let shown: Vec<_> = texts.iter().filter(|(_, t)| [Lang::De, Lang::En].iter().all(|&l| tours[l as usize][i].shows(&t[l as usize]))).collect();
+            // Nur scheinbar da ist ein Text, der in einem längeren steckt („aus“ in „○ aus · ohne VPN“).
+            let part_of = |a: &str, b: &str| a.len() < b.len() && a.trim().split(['{', '}']).step_by(2).try_fold(b, |b, p| b.split_once(p).map(|x| x.1)).is_some();
+            for (en, t) in &shown {
+                for l in Lang::ALL.into_iter().skip(2).filter(|&l| !tours[l as usize][i].shows(&t[l as usize])) {
+                    if !shown.iter().any(|(_, b)| part_of(&t[0], &b[0]) && part_of(&t[1], &b[1])) {
+                        missing.entry(format!("{}: „{}“ für „{en}“", l.key(), t[l as usize])).or_default().push(&view.name);
+                    }
+                }
+            }
+        }
+        let list: Vec<String> = missing.into_iter().map(|(t, views)| format!("{t} in {}", views.join(", "))).collect();
+        assert!(list.is_empty(), "passt bei {w}x{h} nicht ganz hin (Ansichten: target/snapshots):\n{}", list.join("\n"));
+    }
+
+    #[test]
+    fn translations_fit_140x45() {
+        translations_fit(140, 45);
+    }
+
+    #[test]
+    fn translations_fit_100x30() {
+        translations_fit(100, 30);
+    }
+
+    #[test]
+    fn translations_fit_80x24() {
+        translations_fit(80, 24);
     }
 }

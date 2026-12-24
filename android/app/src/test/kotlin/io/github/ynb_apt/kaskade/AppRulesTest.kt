@@ -28,4 +28,14 @@ class AppRulesTest {
         assertEquals(AppMode.Only, AppRules(AppMode.Only, setOf("a.b")).effective)
         assertEquals(AppMode.All, AppRules(AppMode.All, setOf("a.b")).effective)
     }
+
+    @Test
+    fun covers() {
+        val chosen = setOf("a.b")
+        fun through(mode: AppMode, packages: Set<String> = chosen) = listOf("a.b", "c.d").filter(AppRules(mode, packages)::covers)
+        assertEquals(listOf("a.b", "c.d"), through(AppMode.All))
+        assertEquals(listOf("c.d"), through(AppMode.Exclude))
+        assertEquals(listOf("a.b"), through(AppMode.Only))
+        assertEquals("leere Liste = alle", listOf("a.b", "c.d"), through(AppMode.Only, emptySet()))
+    }
 }

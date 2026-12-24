@@ -47,13 +47,16 @@ class RelaysTest {
         val st = aggregate(parsed(), geo)
         assertEquals(4, st.total)
         assertEquals(1, st.unknown)
-        assertEquals(Counts(1, 0, 0), st.get("de"))
-        assertEquals(Counts(2, 2, 1), st.get("us"))
+        assertEquals(Counts(1, 0, 0, bw = 3400), st.get("de"))
+        // BadExit zählt nicht als Exit-Kapazität, ein Exit nicht als Guard-Kapazität.
+        assertEquals(Counts(2, 2, 1, bw = 12200, exitBw = 12000, guardBw = 200), st.get("us"))
         assertEquals(st, RelayStats.fromTsv(st.toTsv()))
         assertNull(RelayStats.fromTsv(""))
         assertNull(RelayStats.fromTsv("de\tx\t1\t1\n"))
-        // Cache der Desktop-Version mit Bandbreiten-Spalten.
-        assertEquals(Counts(3, 2, 1), RelayStats.fromTsv("de\t3\t2\t1\t500\t100\n")!!.get("de"))
+        assertNull(RelayStats.fromTsv("de\t1\t1\t1\t1\t1\tx\n"))
+        // Alte Caches: ohne Bandbreite, ohne Guard-Bandbreite.
+        assertEquals(Counts(3, 2, 1), RelayStats.fromTsv("de\t3\t2\t1\n")!!.get("de"))
+        assertEquals(Counts(3, 2, 1, 500, 100), RelayStats.fromTsv("de\t3\t2\t1\t500\t100\n")!!.get("de"))
     }
 
     @Test

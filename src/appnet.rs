@@ -137,7 +137,7 @@ pub fn attach(tor_ns: Option<&str>) -> Result<(), String> {
         ip(&["-n", APP_NETNS, "link", "set", "lo", "up"])?;
         let mut c = sys("ip");
         c.args(["netns", "exec", APP_NETNS, "nft", "-f", "-"]);
-        run(c, Some(&app_side_rules())).map_err(|e| tf!("{e} (nftables installiert?)", "{e} (nftables installed?)"))?;
+        run(c, Some(&app_side_rules())).map_err(|e| tf!("{e} (nftables installiert?)", "{e} (nftables installed?)"; e))?;
     }
     // Dateien für /etc im Namespace (jedes Mal, falls sie fehlen).
     let etc = etc_dir();
@@ -162,7 +162,7 @@ pub fn attach(tor_ns: Option<&str>) -> Result<(), String> {
     ip(&["-n", APP_NETNS, "route", "add", "default", "via", TOR_IP])?;
     let mut c = on_tor_side(tor_ns, "nft");
     c.args(["-f", "-"]);
-    run(c, Some(&tor_side_rules())).map_err(|e| tf!("{e} (nftables installiert?)", "{e} (nftables installed?)"))?;
+    run(c, Some(&tor_side_rules())).map_err(|e| tf!("{e} (nftables installiert?)", "{e} (nftables installed?)"; e))?;
     Ok(())
 }
 

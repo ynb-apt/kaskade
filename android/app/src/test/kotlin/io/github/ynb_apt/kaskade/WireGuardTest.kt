@@ -48,6 +48,8 @@ class WireGuardTest {
         val m = WireGuard.parse(mullvad)
         assertEquals(listOf("10.64.1.2/32", "fc00:bbbb::2/128"), m.addresses)
         assertEquals("[2001:db8::1]:443", m.endpoint)
+        assertEquals("2001:db8::1", m.host)
+        assertEquals("203.0.113.7", c.host)
         assertTrue(m.ipv4 && m.ipv6)
         assertEquals("de.example.net:51820", WireGuard.parse(proton.replace("203.0.113.7", "de.example.net")).endpoint)
         // Unter Windows gespeichert: BOM und CRLF.
@@ -83,7 +85,11 @@ class WireGuardTest {
         // Gar keine Config (falsche Datei gewählt).
         assertEquals("[Interface]", problem("Hallo Welt").detail)
         assertEquals("[Interface]", problem("a = b\n[Peer]\nPublicKey = $k2\n").detail)
-        assertEquals(WgProblem.BadValue, problem("[Interface]\nnur Text\n").problem)
+        // Umgebrochene Zeile: nur die Nummer nennen, nicht das Stück Schlüssel.
+        problem("[Interface]\n\n${k1.trimEnd('=')}\n").let {
+            assertEquals(WgProblem.BadLine, it.problem)
+            assertEquals("3", it.detail)
+        }
     }
 
     @Test

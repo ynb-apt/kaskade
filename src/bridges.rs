@@ -115,6 +115,52 @@ pub fn tor_browser_dir(script: &Path) -> Option<PathBuf> {
         .find(|d| d.is_dir())
 }
 
+/// Alle Ordner, in denen Transport-Programme liegen können: erst die Systemordner und PATH, dann
+/// der Tor Browser (bringt lyrebird mit).
+pub fn search_dirs(home: &Path, tor_browser: Option<&Path>) -> Vec<String> {
+    let mut dirs: Vec<String> = BIN_DIRS.iter().map(|d| d.to_string()).collect();
+    dirs.extend(path_dirs());
+    let tb = crate::browser::find(home, tor_browser).and_then(|s| tor_browser_dir(&s));
+    dirs.extend(tb.map(|d| d.display().to_string()));
+    dirs
+}
+
+/// Transporte, die kaskade kennt.
+pub const TRANSPORTS: [&str; 4] = ["obfs4", "snowflake", "webtunnel", "meek_lite"];
+
+/// Programm für einen Transport, wenn es da ist.
+pub fn plugin(transport: &str, dirs: &[&str]) -> Option<PathBuf> {
+    find_in(dirs, plugins(transport)?.0)
+}
+
+/// Transport einer Bridge-Zeile und was an ihr nicht stimmt. Einfache Bridges (nur Adresse) heißen
+/// hier „vanilla“ wie beim Tor-Projekt.
+pub fn check_line(line: &str) -> (&str, Option<String>) {
+    let mut words = line.split_whitespace().peekable();
+    let transport = transport_of(line);
+    if transport.is_some() {
+        words.next();
+    }
+    let has = |key: &str| line.split_whitespace().any(|w| w.starts_with(key));
+    let addr_ok = words.next().is_some_and(|a| a.parse::<std::net::SocketAddr>().is_ok());
+    let fp_ok = words.next().is_none_or(|f| f.len() == 40 && f.bytes().all(|b| b.is_ascii_hexdigit()));
+    let name = transport.unwrap_or("vanilla");
+    let problem = if transport.is_some_and(|t| plugins(t).is_none()) {
+        Some(tf!("unbekannter Transport „{name}“", "unknown transport “{name}”"; name))
+    } else if !addr_ok {
+        Some(t!("Adresse und Port fehlen oder sind kaputt", "address and port are missing or broken").into())
+    } else if !fp_ok && transport != Some("meek_lite") {
+        Some(t!("der Fingerprint hat nicht 40 Hex-Zeichen", "the fingerprint does not have 40 hex digits").into())
+    } else if transport == Some("obfs4") && !has("cert=") && !has("node-id=") {
+        Some(t!("„cert=…“ fehlt", "“cert=…” is missing").into())
+    } else if matches!(transport, Some("webtunnel" | "snowflake" | "meek_lite")) && !has("url=") {
+        Some(t!("„url=…“ fehlt", "“url=…” is missing").into())
+    } else {
+        None
+    };
+    (name, problem)
+}
+
 /// Programme je Transport, in dieser Reihenfolge versucht, und das Debian-Paket dazu
 /// (webtunnel und lyrebird gibt es ab Debian 14).
 fn plugins(transport: &str) -> Option<(&'static [&'static str], &'static str)> {
@@ -178,7 +224,7 @@ pub fn torrc(mode: BridgeMode, custom: Option<&str>, dirs: &[&str]) -> Result<Op
         let Some((names, pkg)) = plugins(t) else {
             return Err(tf!(
                 "Unbekannter Bridge-Transport „{t}“ (geht: obfs4, snowflake, webtunnel, meek_lite).",
-                "Unknown bridge transport “{t}” (supported: obfs4, snowflake, webtunnel, meek_lite)."
+                "Unknown bridge transport “{t}” (supported: obfs4, snowflake, webtunnel, meek_lite)."; t
             ));
         };
         let Some(bin) = find_in(dirs, names) else {
@@ -186,12 +232,12 @@ pub fn torrc(mode: BridgeMode, custom: Option<&str>, dirs: &[&str]) -> Result<Op
             if !cfg!(target_os = "linux") {
                 return Err(tf!(
                     "{t}-Bridges brauchen {alt}: liegt im Tor Expert Bundle (Ordner pluggable_transports neben tor) und im Tor Browser.",
-                    "{t} bridges need {alt}: it comes with the Tor Expert Bundle (folder pluggable_transports next to tor) and with Tor Browser."
+                    "{t} bridges need {alt}: it comes with the Tor Expert Bundle (folder pluggable_transports next to tor) and with Tor Browser."; t, alt
                 ));
             }
             return Err(tf!(
                 "{t}-Bridges brauchen {alt}: sudo apt install {pkg} – oder den Tor Browser installieren, kaskade nimmt dann dessen lyrebird.",
-                "{t} bridges need {alt}: sudo apt install {pkg} – or install Tor Browser, kaskade then uses its lyrebird."
+                "{t} bridges need {alt}: sudo apt install {pkg} – or install Tor Browser, kaskade then uses its lyrebird."; t, alt, pkg
             ));
         };
         match by_bin.iter_mut().find(|(b, _)| *b == bin) {
@@ -295,6 +341,26 @@ mod tests {
         let t = torrc(BridgeMode::Custom, Some("obfs4 1.1.1.1:1 A cert=x\nwebtunnel 2.2.2.2:443 B url=https://y\n"), &[d.as_str()]).unwrap().unwrap();
         assert!(t.contains(&format!("ClientTransportPlugin obfs4,webtunnel exec {}\n", bin(&d, "lyrebird"))), "{t}");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn lines_are_checked() {
+        for l in OBFS4.iter().chain(SNOWFLAKE).chain(MEEK) {
+            assert_eq!(check_line(l).1, None, "{l}");
+        }
+        let fp = "D9A82D2F9C2F65A18407B1D2B764F130847F8B5D";
+        assert_eq!(check_line(&format!("5.6.7.8:9001 {fp}")), ("vanilla", None));
+        assert_eq!(check_line("5.6.7.8:9001"), ("vanilla", None), "der Fingerprint darf fehlen");
+        assert_eq!(check_line(&format!("webtunnel [2001:db8::1]:443 {fp} url=https://x")), ("webtunnel", None));
+        let bad = |l: &str, want: &str| {
+            let (_, p) = check_line(l);
+            assert!(p.as_deref().is_some_and(|p| p.contains(want)), "{l}: {p:?}");
+        };
+        bad(&format!("obfs4 1.2.3.4:443 {fp} iat-mode=0"), "cert=");
+        bad(&format!("webtunnel 1.2.3.4:443 {fp}"), "url=");
+        bad("obfs4 1.2.3.4:443 ABCD cert=x", "40 Hex");
+        bad(&format!("obfs4 1.2.3.4 {fp} cert=x"), "Port");
+        bad(&format!("conjure 1.2.3.4:443 {fp}"), "conjure");
     }
 
     #[test]

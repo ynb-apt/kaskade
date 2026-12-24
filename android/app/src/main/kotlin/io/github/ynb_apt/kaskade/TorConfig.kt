@@ -3,7 +3,8 @@ package io.github.ynb_apt.kaskade
 /**
  * Konfiguration für Tor und den Tunnel. Der Weg eines Pakets:
  * App → VPN-Schnittstelle → hev-socks5-tunnel → Tors SOCKS-Port → Tor-Netz,
- * mit WireGuard geht Tor dabei über wgsocks ([Proxy]) statt direkt ins Netz.
+ * mit WireGuard geht Tor dabei über wgsocks ([Proxy]) statt direkt ins Netz; mit Bridges
+ * benutzen deren Transporte diesen Proxy (siehe [Bridges.viaTunnel]).
  *
  * DNS bleibt im Tunnel: hev beantwortet DNS-Anfragen an [MAPPED_DNS] mit Platzhalter-Adressen aus
  * [MAPPED_NET] und reicht Verbindungen dorthin mit dem Namen an Tor weiter. Aufgelöst wird also
@@ -21,9 +22,15 @@ object TorConfig {
      * SOCKS5-Proxy für alle Verbindungen von Tor ins Netz: wgsocks, also WireGuard. [ipv4] und
      * [ipv6] sagen, welche Adressen der Tunnel hat; Relays über die andere Art wären unerreichbar.
      */
-    data class Proxy(val port: Int, val user: String, val password: String, val ipv4: Boolean = true, val ipv6: Boolean = true)
+    data class Proxy(val port: Int, val user: String, val password: String, val ipv4: Boolean = true, val ipv6: Boolean = true) {
+        /** So bekommen ihn die Transporte. */
+        val url: String get() = "socks5://$user:$password@127.0.0.1:$port"
+    }
 
-    /** torrc für TorService. Control-Socket und Verzeichnisse setzt TorService selbst. */
+    /**
+     * torrc für TorService. Control-Socket und Verzeichnisse setzt TorService selbst. [proxy] nur
+     * ohne [bridges]: Beides zusammen lehnt Tor ab.
+     */
     fun torrc(
         socksPort: Int,
         httpPort: Int,
@@ -33,6 +40,7 @@ object TorConfig {
         bridges: String = "",
         proxy: Proxy? = null,
     ): String = buildString {
+        require(proxy == null || bridges.isEmpty()) { "Tor kann nicht Socks5Proxy und Transporte zugleich" }
         append("SOCKSPort 127.0.0.1:$socksPort IPv6Traffic\n")
         // Nur für die Exit-Prüfung der App: der Name geht an Tor, nicht an das DNS des Handys.
         append("HTTPTunnelPort 127.0.0.1:$httpPort\n")
@@ -49,16 +57,13 @@ object TorConfig {
         append(sel.torrc(bridges = bridges.isNotEmpty()))
     }
 
-    /** Ohne WireGuard per RESETCONF zurücksetzen (jtorctls SETCONF kann keine Einträge ohne Wert). */
-    val PROXY_KEYS = listOf("Socks5Proxy", "Socks5ProxyUsername", "Socks5ProxyPassword")
-
     /**
      * Einträge "Schlüssel Wert" für den Proxy, für die torrc und für SETCONF im laufenden Tor.
-     * Ohne Proxy (null) nur beide Adressarten wieder an; [PROXY_KEYS] gehen dann per RESETCONF.
+     * Ohne Proxy (null) leere Werte, die ihn zurücksetzen, und beide Adressarten wieder an.
      */
     fun proxySetconf(proxy: Proxy?): List<String> =
         if (proxy == null) {
-            listOf("ClientUseIPv4 1", "ClientUseIPv6 1")
+            listOf("Socks5Proxy ", "Socks5ProxyUsername ", "Socks5ProxyPassword ", "ClientUseIPv4 1", "ClientUseIPv6 1")
         } else {
             listOf(
                 "Socks5Proxy 127.0.0.1:${proxy.port}",
@@ -69,8 +74,11 @@ object TorConfig {
             )
         }
 
-    /** Konfiguration für hev-socks5-tunnel (YAML). */
-    fun tunnel(socksPort: Int): String = """
+    /**
+     * Konfiguration für hev-socks5-tunnel (YAML). Mit Exit-Ländern für einzelne Apps steht darin, wo
+     * app-exits.c vor jeder Verbindung fragt: der Port als Benutzername, das Geheimnis als Kennwort.
+     */
+    fun tunnel(socksPort: Int, appExits: Pair<Int, String>? = null): String = """
         |tunnel:
         |  mtu: $MTU
         |  ipv4: $TUN_IPV4
@@ -78,7 +86,7 @@ object TorConfig {
         |socks5:
         |  port: $socksPort
         |  address: 127.0.0.1
-        |  udp: 'udp'
+        |  udp: 'udp'${appExits?.let { (port, secret) -> "\n|  username: '$port'\n|  password: '$secret'" }.orEmpty()}
         |mapdns:
         |  address: $MAPPED_DNS
         |  port: 53

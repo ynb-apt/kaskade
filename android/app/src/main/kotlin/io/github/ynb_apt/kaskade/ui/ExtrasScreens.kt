@@ -53,7 +53,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.ynb_apt.kaskade.AppMode
 import io.github.ynb_apt.kaskade.AppRules
 import io.github.ynb_apt.kaskade.BridgeMode
@@ -61,8 +60,11 @@ import io.github.ynb_apt.kaskade.Profile
 import io.github.ynb_apt.kaskade.R
 import io.github.ynb_apt.kaskade.Selection
 
-/** Eine App für „Apps ausnehmen“. */
-data class AppInfo(val pkg: String, val label: String, val icon: ImageBitmap? = null)
+/** Eine installierte App für die Listen. */
+data class AppInfo(val pkg: String, val label: String, val icon: ImageBitmap? = null) {
+    /** [query] klein geschrieben; leer passt immer. */
+    fun matches(query: String): Boolean = query.isEmpty() || label.lowercase().contains(query) || pkg.contains(query)
+}
 
 /** Die importierte WireGuard-Config für die Anzeige. */
 data class WgInfo(val name: String, val endpoint: String, val addresses: List<String>)
@@ -74,6 +76,8 @@ data class ExtrasState(
     val apps: AppRules = AppRules(),
     /** Name der WireGuard-Config, wenn WireGuard vor Tor eingeschaltet ist. */
     val wireguard: String? = null,
+    /** So viele Apps haben ein eigenes Exit-Land. */
+    val appExits: Int = 0,
 )
 
 /** Was die Extras an die Activity melden. */
@@ -83,29 +87,47 @@ class ExtrasActions(
     val openApps: () -> Unit,
     val openLicenses: () -> Unit = {},
     val openWireguard: () -> Unit = {},
+    val openAppExits: () -> Unit = {},
 )
 
-/** Kasten „Extras“ auf der Startseite: Profile, Bridges, WireGuard, Apps mit ihrem Stand. */
+/** Kasten „Extras“ auf der Startseite: Profile, Bridges, WireGuard und Regeln für Apps mit ihrem Stand. */
 @Composable
-fun ExtrasPanel(profiles: Int, bridges: BridgeMode, apps: AppRules, actions: ExtrasActions, wireguard: String? = null) {
+fun ExtrasPanel(state: ExtrasState, actions: ExtrasActions) {
     Panel(stringResource(R.string.extras), accent = K.Extras) {
-        ExtrasRow(stringResource(R.string.profiles), pluralStringResource(R.plurals.profiles_count, profiles, profiles), K.Vpn, actions.openProfiles)
+        ExtrasRow(
+            stringResource(R.string.profiles),
+            pluralStringResource(R.plurals.profiles_count, state.profiles, state.profiles),
+            K.Vpn,
+            actions.openProfiles,
+        )
         Divider()
         ExtrasRow(
             stringResource(R.string.bridges),
-            bridgeLabel(bridges),
-            if (bridges == BridgeMode.Off) K.Faint else K.Extras,
+            bridgeLabel(state.bridges),
+            if (state.bridges == BridgeMode.Off) K.Faint else K.Extras,
             actions.openBridges,
         )
         Divider()
         ExtrasRow(
             stringResource(R.string.wireguard),
-            wireguard ?: stringResource(R.string.bridge_off),
-            if (wireguard == null) K.Faint else K.Vpn,
+            state.wireguard ?: stringResource(R.string.bridge_off),
+            if (state.wireguard == null) K.Faint else K.Vpn,
             actions.openWireguard,
         )
         Divider()
-        ExtrasRow(stringResource(R.string.apps), appsSummary(apps), if (apps.effective == AppMode.All) K.Faint else K.Warn, actions.openApps)
+        ExtrasRow(
+            stringResource(R.string.apps),
+            appsSummary(state.apps),
+            if (state.apps.effective == AppMode.All) K.Faint else K.Warn,
+            actions.openApps,
+        )
+        Divider()
+        ExtrasRow(
+            stringResource(R.string.app_exits),
+            if (state.appExits == 0) stringResource(R.string.bridge_off) else pluralStringResource(R.plurals.app_exits_count, state.appExits, state.appExits),
+            if (state.appExits == 0) K.Faint else Tab.Exit.color(),
+            actions.openAppExits,
+        )
     }
 }
 
@@ -127,7 +149,7 @@ private fun ExtrasRow(title: String, value: String, color: Color, onClick: () ->
             Modifier.weight(1f),
             color = K.Faint,
             fontWeight = FontWeight.Bold,
-            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
+            style = spacedLabel(),
         )
         Text(value, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
         Text("  ›", color = K.Dim, style = MaterialTheme.typography.titleMedium)
@@ -176,7 +198,7 @@ fun ScreenHeader(title: String, color: Color, onBack: () -> Unit) {
 }
 
 @Composable
-private fun ScreenColumn(scroll: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+internal fun ScreenColumn(scroll: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
@@ -189,13 +211,13 @@ private fun ScreenColumn(scroll: Boolean = true, content: @Composable ColumnScop
 }
 
 @Composable
-private fun Hint(text: String, modifier: Modifier = Modifier, color: Color = K.Dim) {
+internal fun Hint(text: String, modifier: Modifier = Modifier, color: Color = K.Dim) {
     Text(text, modifier.padding(vertical = 8.dp), color = color, style = MaterialTheme.typography.bodySmall)
 }
 
 /** Ein- oder mehrzeiliges Eingabefeld im Stil der Suche. */
 @Composable
-private fun InputField(state: TextFieldState, placeholder: String, color: Color, singleLine: Boolean, modifier: Modifier = Modifier) {
+internal fun InputField(state: TextFieldState, placeholder: String, color: Color, singleLine: Boolean, modifier: Modifier = Modifier) {
     val empty = state.text.isEmpty()
     BasicTextField(
         state = state,
@@ -251,7 +273,7 @@ fun ProfilesScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        if (i < 9) "${i + 1}" else " ",
+                        if (i < 9) digits(i + 1) else " ",
                         Modifier.width(22.dp),
                         color = K.Vpn,
                         fontWeight = FontWeight.Bold,
@@ -322,7 +344,7 @@ private fun profileSummary(p: Profile): String {
         )) {
             if (list.isNotEmpty()) add("$label " + list.joinToString(" ") { "${flag(it)} ${it.uppercase()}" })
         }
-        if (s.exclude.isNotEmpty()) add(stringResource(R.string.role_exclude) + " " + (s.presetName() ?: s.exclude.size.toString()))
+        if (s.exclude.isNotEmpty()) add(stringResource(R.string.role_exclude) + " " + (s.presetName() ?: digits(s.exclude.size)))
         if (p.bridges != null && p.bridges != BridgeMode.Off) add(bridgeLabel(p.bridges))
     }
     return parts.joinToString(" · ").ifEmpty { stringResource(R.string.automatic) }
@@ -532,7 +554,7 @@ fun AppsScreen(rules: AppRules, apps: List<AppInfo>?, onRules: (AppRules) -> Uni
             } else {
                 // Gewählte zuerst, dann alphabetisch.
                 val rows = remember(apps, query, rules.packages) {
-                    apps.filter { query.isEmpty() || it.label.lowercase().contains(query) || it.pkg.contains(query) }
+                    apps.filter { it.matches(query) }
                         .sortedWith(compareBy<AppInfo> { it.pkg !in rules.packages }.thenBy { it.label.lowercase() })
                 }
                 LazyColumn(Modifier.weight(1f).padding(top = 6.dp)) {
@@ -551,20 +573,28 @@ fun AppsScreen(rules: AppRules, apps: List<AppInfo>?, onRules: (AppRules) -> Uni
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(if (on) "[x]" else "[ ]", color = if (on) K.Warn else K.Dim, fontWeight = FontWeight.Bold)
-                            Box(Modifier.padding(horizontal = 10.dp).size(28.dp)) {
-                                app.icon?.let { Image(it, null, Modifier.fillMaxSize()) }
-                                    ?: Box(Modifier.fillMaxSize().clip(RoundedCornerShape(7.dp)).background(K.RowBg))
-                            }
-                            Column(Modifier.weight(1f)) {
-                                Text(app.label, color = if (on) K.Text else K.Faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(app.pkg, color = K.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
-                            }
+                            AppLabel(app, strong = on, Modifier.weight(1f).padding(start = 10.dp))
                         }
                     }
                 }
             }
         } else {
             Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
+/** Symbol, Name und Paketname einer App. */
+@Composable
+internal fun AppLabel(app: AppInfo, strong: Boolean, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.padding(end = 10.dp).size(28.dp)) {
+            app.icon?.let { Image(it, null, Modifier.fillMaxSize()) }
+                ?: Box(Modifier.fillMaxSize().clip(RoundedCornerShape(7.dp)).background(K.RowBg))
+        }
+        Column {
+            Text(app.label, color = if (strong) K.Text else K.Faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(app.pkg, color = K.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
         }
     }
 }

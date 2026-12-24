@@ -31,11 +31,12 @@ _kaskade() {
       '--http-port[HTTP-Proxy-Port (Standard SOCKS-Port + 2)]:Port' \
       '--tor-browser[Tor Browser in diesem Ordner suchen]:Ordner:_files -/' \
       '--marker[Kartenstil]:Stil:(braille halfblock dot)' \
-      '--lang[Sprache der Oberfläche]:Sprache:(de en)' \
+      '--lang[Sprache der Oberfläche]:Sprache:(de en es fr)' \
       '--allow-tor-without-vpn[Tor ohne VPN starten, obwohl VPN-Configs da sind]' \
       '--setup-mullvad[Mullvad einrichten: Schlüssel anmelden, Configs schreiben]' \
       '--countries[mit --setup-mullvad: nur diese Länder (de,ch,…)]:Länder' \
       '--per-country[mit --setup-mullvad: Server je Land (0 = alle)]:Anzahl' \
+      '--doctor[Tor, Bridges, VPN und Rechte prüfen, Bericht für ein Issue ausgeben]' \
       '(- *)'{-V,--version}'[Version anzeigen]' \
       '(- *)'{-h,--help}'[Hilfe anzeigen]'
   else
@@ -54,11 +55,12 @@ _kaskade() {
       '--http-port[HTTP proxy port (default SOCKS port + 2)]:port' \
       '--tor-browser[look for Tor Browser in this folder]:directory:_files -/' \
       '--marker[map style]:style:(braille halfblock dot)' \
-      '--lang[interface language]:language:(de en)' \
+      '--lang[interface language]:language:(de en es fr)' \
       '--allow-tor-without-vpn[start Tor without a VPN even though VPN configs exist]' \
       '--setup-mullvad[set up Mullvad: register a key, write configs]' \
       '--countries[with --setup-mullvad: only these countries (de,ch,…)]:countries' \
       '--per-country[with --setup-mullvad: servers per country (0 = all)]:number' \
+      '--doctor[check Tor, bridges, VPN and permissions, print a report for an issue]' \
       '(- *)'{-V,--version}'[show the version]' \
       '(- *)'{-h,--help}'[show the help]'
   fi

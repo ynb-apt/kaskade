@@ -1,7 +1,7 @@
 .\" -*- coding: UTF-8 -*-
 .\" Manpage für kaskade (deutsch). Die englische liegt in man/kaskade.1.
 .\" Ansehen: man -l man/de/kaskade.1
-.TH KASKADE 1 "Dezember 2026" "kaskade 1.4.0" "Benutzerbefehle"
+.TH KASKADE 1 "Dezember 2026" "kaskade 1.5.0" "Benutzerbefehle"
 .SH NAME
 kaskade \- Tor mit frei wählbaren Entry-, Middle- und Exit-Ländern als Terminal-Oberfläche
 .SH ÜBERSICHT
@@ -105,7 +105,7 @@ Kartenstil:
 oder
 .BR dot .
 .TP
-.BI \-\-lang " de" \fR|\fI en
+.BI \-\-lang " de" \fR|\fI en \fR|\fI es \fR|\fI fr
 Sprache der Oberfläche für diese Sitzung.
 .TP
 .B \-\-allow\-tor\-without\-vpn
@@ -131,6 +131,15 @@ Mit
 höchstens
 .I n
 Server je Land, verteilt auf seine Städte (Standard 2; 0 = alle).
+.TP
+.B \-\-doctor
+Tor, Bridges, VPN und Rechte prüfen und einen Bericht ausgeben, der in ein Issue passt.
+Die Prüfung baut keine Verbindung ins Netz auf: Tor startet dafür kurz mit
+.BR DisableNetwork .
+Im Bericht stehen keine IP-Adressen, Schlüssel, Server- oder Benutzernamen und Länder nur als Zahl.
+Mit VPN-Configs prüft
+.B sudo kaskade \-\-doctor
+alles.
 .TP
 .BR \-V ", " \-\-version
 Version anzeigen.
@@ -235,8 +244,8 @@ Die Dienst-Units, siehe
 .BR LANGUAGE ", " LC_ALL ", " LC_MESSAGES ", " LANG
 Sprache der Oberfläche, wenn weder
 .B \-\-lang
-noch die Extras eine gewählt haben: Deutsch bei
-.IR de* ,
+noch die Extras eine gewählt haben: Deutsch, Spanisch oder Französisch bei
+.IR de ", " es " und " fr ,
 sonst Englisch.
 .TP
 .B NO_COLOR
@@ -254,6 +263,8 @@ tragen die Logzeilen dann Journal-Prioritäten.
 unbekanntem Profil oder, mit
 .BR \-\-headless ,
 einem Start, der so nicht klappen kann.
+.B \-\-doctor
+endet mit 1, wenn es ein Problem gefunden hat.
 .SH SIEHE AUCH
 .BR tor (1),
 .BR torsocks (1),

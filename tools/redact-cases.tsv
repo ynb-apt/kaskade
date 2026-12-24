@@ -1,0 +1,33 @@
+# Beispiele fürs Schwärzen im Diagnosebericht: Text<Tab>was davon übrig bleibt.
+# Desktop (src/doctor.rs) und App (Redact.kt) prüfen ihre Tests damit. Adressen aus den Dokumentations-Netzen.
+connect to 192.0.2.10:51820 failed	connect to [IP]:51820 failed
+[2001:db8::1]:443, fe80::1%wlan0.	[IP]:443, [IP].
+net 198.51.100.0/24, 2001:db8::/32	net [IP]/24, [IP]/32
+prefix 2001:db8:12::, fe80::.	prefix [IP], [IP].
+12:30:45 count:: std::net	12:30:45 count:: std::net
+listening on 127.0.0.1:9250 [::1]:9250 0.0.0.0	listening on 127.0.0.1:9250 [::1]:9250 0.0.0.0
+Tor 0.4.9.15 (0.4.9.18.1) and kaskade 1.4.0	Tor 0.4.9.15 (0.4.9.18.1) and kaskade 1.4.0
+Your Guard hopperlab ($2B280B23E1107BB62ABFC40DDCC8824814F80A72) is failing more circuits	Your Guard [Relay] ([Fingerprint]) is failing more circuits
+new bridge descriptor 'hopperlab' (fresh): $2B280B23E1107BB62ABFC40DDCC8824814F80A72~hopperlab [1zOHpg+FxqQfi/6jDLtCpHHqBTH8gjYmCKXkus1D5Ko] at 192.0.2.3	new bridge descriptor '[Relay]' (fresh): [Fingerprint] [Key] at [IP]
+host D9A82D2F9C2F65A18407B1D2B764F130847F8B5D at 203.0.113.9:443 RSA_ID=D9A82D2F9C2F65A18407B1D2B764F130847F8B5D (x)	host [Fingerprint] at [IP]:443 RSA_ID=[Fingerprint] (x)
+with ed25519 [/abc1DEF2ghi3JKL4mno5PQR6stu7VWX/yz8ABC9def0]	with ed25519 [Key]
+PrivateKey = aGVsbG8gd29ybGQgdGhpcyBpcyBub3QgYSBrZXkgISE=	PrivateKey = [Key]
+PublicKey = abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ=	PublicKey = [Key]
+obfs4 cert=bjRaMrr1BRiAW8IE9U5z27fQaYgOhX1UCmOpg2pFpoMvo6ZgQMzLsaTzzQNTlm7hNcb+Sg iat-mode=0	obfs4 cert=[Key] iat-mode=0
+url=https://geheim.example/pfad und https://example.org.	url=[URL] und [URL].
+remote nl-12.example.net:443 nicht erreichbar	remote [Host]:443 nicht erreichbar
+Unable to resolve host "vpn.example.org": No address	Unable to resolve host "[Host]": No address
+NameNotFoundException: org.example.app	NameNotFoundException: [Host]
+mail an bob@example.org	mail an […]
+no answer from check.torproject.org	no answer from check.torproject.org
+/etc/wireguard/NL-FREE-12.conf: nicht lesbar	/etc/wireguard/….conf: nicht lesbar
+# Was bei der Suche hilft, bleibt stehen.
+Problem bootstrapping. Stuck at 10% (conn_done): Connected to a relay. (Network is unreachable; NOROUTE; count 1)	Problem bootstrapping. Stuck at 10% (conn_done): Connected to a relay. (Network is unreachable; NOROUTE; count 1)
+Could not bind to 127.0.0.1:9250: Address already in use. Is Tor already running?	Could not bind to 127.0.0.1:9250: Address already in use. Is Tor already running?
+/usr/lib/x86_64-linux-gnu/PluggableTransports1/lyrebird	/usr/lib/x86_64-linux-gnu/PluggableTransports1/lyrebird
+Verbindung zu [scrubbed]:443	Verbindung zu [scrubbed]:443
+notice.log, tor.torrc und tunnel.yml	notice.log, tor.torrc und tunnel.yml
+main: java.lang.IllegalStateException: libwgsocks.so 192.0.2.7	main: java.lang.IllegalStateException: libwgsocks.so [IP]
+    at android.app.ActivityThread.main(ActivityThread.java:8919)	    at android.app.ActivityThread.main(ActivityThread.java:8919)
+    at b3.a.run(SourceFile:12)	    at b3.a.run(SourceFile:12)
+Caused by: java.net.UnknownHostException: de.example.net	Caused by: java.net.UnknownHostException: [Host]

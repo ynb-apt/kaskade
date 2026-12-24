@@ -196,7 +196,7 @@ fn pubkey(private: &str) -> Result<String, String> {
 }
 
 fn wg_missing(e: &io::Error) -> String {
-    tf!("wg: {e} (Paket wireguard-tools installiert?)", "wg: {e} (is wireguard-tools installed?)")
+    tf!("wg: {e} (Paket wireguard-tools installiert?)", "wg: {e} (is wireguard-tools installed?)"; e)
 }
 
 fn agent() -> ureq::Agent {
@@ -210,19 +210,19 @@ fn register(account: &str, pubkey: &str) -> Result<Vec<String>, String> {
         Ok(r) => r.into_string().map_err(|e| e.to_string())?,
         // Mullvad schickt den Grund als Text, auch bei Fehler-Status.
         Err(ureq::Error::Status(_, r)) => r.into_string().unwrap_or_default(),
-        Err(e) => return Err(tf!("api.mullvad.net nicht erreichbar: {e}", "cannot reach api.mullvad.net: {e}")),
+        Err(e) => return Err(tf!("api.mullvad.net nicht erreichbar: {e}", "cannot reach api.mullvad.net: {e}"; e)),
     };
-    parse_addresses(&body).map_err(|m| tf!("Mullvad lehnt ab: {m}", "Mullvad refused: {m}"))
+    parse_addresses(&body).map_err(|m| tf!("Mullvad lehnt ab: {m}", "Mullvad refused: {m}"; m))
 }
 
 pub fn fetch_relays() -> Result<Vec<Relay>, String> {
     let text = agent()
         .get(API_RELAYS)
         .call()
-        .map_err(|e| tf!("Serverliste nicht ladbar: {e}", "cannot load the server list: {e}"))?
+        .map_err(|e| tf!("Serverliste nicht ladbar: {e}", "cannot load the server list: {e}"; e))?
         .into_string()
         .map_err(|e| e.to_string())?;
-    parse_relays(&text).map_err(|e| tf!("Serverliste unlesbar: {e}", "server list unreadable: {e}"))
+    parse_relays(&text).map_err(|e| tf!("Serverliste unlesbar: {e}", "server list unreadable: {e}"; e))
 }
 
 /// Datei nur für den User lesbar (enthält den privaten Schlüssel); unter sudo gehört sie ihm.
@@ -288,7 +288,7 @@ fn read_secret(prompt: &str) -> io::Result<String> {
 pub fn setup(config_dir: &Path, owner: Option<(u32, u32)>, only: &[&str], per_country: usize) -> Result<String, String> {
     let dir = config_dir.join("mullvad");
     let input = read_secret(t!("Mullvad-Kontonummer (16 Ziffern, wird nicht angezeigt): ", "Mullvad account number (16 digits, not shown): "))
-        .map_err(|e| tf!("abgebrochen ({e})", "cancelled ({e})"))?;
+        .map_err(|e| tf!("abgebrochen ({e})", "cancelled ({e})"; e))?;
     let account = normalize_account(&input)
         .ok_or(t!("Das ist keine Mullvad-Kontonummer (16 Ziffern).", "That is not a Mullvad account number (16 digits)."))?;
 
@@ -311,7 +311,7 @@ pub fn setup(config_dir: &Path, owner: Option<(u32, u32)>, only: &[&str], per_co
     let chosen = pick(&relays, only, per_country);
     if chosen.is_empty() {
         let list = only.join(", ");
-        return Err(tf!("Mullvad hat keine Server in: {list}", "Mullvad has no servers in: {list}"));
+        return Err(tf!("Mullvad hat keine Server in: {list}", "Mullvad has no servers in: {list}"; list));
     }
 
     let created = !dir.exists();
@@ -339,9 +339,9 @@ pub fn setup(config_dir: &Path, owner: Option<(u32, u32)>, only: &[&str], per_co
     let n = written.len();
     let lands = chosen.iter().map(|r| r.country).collect::<std::collections::BTreeSet<_>>().len();
     let path = dir.display();
-    let mut s = tf!("{n} Mullvad-Server aus {lands} Ländern in {path}", "{n} Mullvad servers from {lands} countries in {path}");
+    let mut s = tf!("{n} Mullvad-Server aus {lands} Ländern in {path}", "{n} Mullvad servers from {lands} countries in {path}"; n, lands, path);
     if removed > 0 {
-        s.push_str(&tf!(" ({removed} alte entfernt)", " ({removed} old ones removed)"));
+        s.push_str(&tf!(" ({removed} alte entfernt)", " ({removed} old ones removed)"; removed));
     }
     s.push_str(t!(
         ".\nStarten mit: sudo kaskade (v klappt die VPN-Liste auf, s wählt einen Server).",

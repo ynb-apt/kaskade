@@ -88,20 +88,6 @@ data class Selection(
     fun setconf(bridges: Boolean = false): List<String> =
         options(bridges).map { (k, v) -> "$k $v" } + "StrictNodes ${if (isEmpty) 0 else 1}"
 
-    /** Zahl passender Relays für eine Rolle (null = automatisch). */
-    fun available(r: Role, stats: RelayStats): Int? {
-        val v = get(r)
-        if (v.isEmpty()) return null
-        return v.sumOf { cc ->
-            val c = stats.get(cc)
-            when (r) {
-                Role.Entry -> c.guards
-                Role.Middle -> c.relays
-                Role.Exit -> c.exits
-            }
-        }
-    }
-
     /** Für die Einstellungen: "entry=de,nl;middle=;exit=ch;exclude=us". */
     fun encode(): String =
         "entry=${entry.joinToString(",")};middle=${middle.joinToString(",")};" +

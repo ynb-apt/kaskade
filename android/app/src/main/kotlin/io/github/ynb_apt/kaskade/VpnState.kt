@@ -37,6 +37,16 @@ fun rate(before: Long, after: Long, nanos: Long): Long =
 
 /** Zustand für die Oberfläche; Dienst und Oberfläche laufen im selben Prozess. */
 object VpnState {
+    /**
+     * „Durchgehend aktives VPN“ und „Verbindungen ohne VPN blockieren“, wie Android sie dem laufenden
+     * Dienst meldet; null, solange er nicht läuft (dann verrät Android es nicht).
+     */
+    @Volatile
+    var alwaysOn: Boolean? = null
+
+    @Volatile
+    var lockdown: Boolean? = null
+
     val status = MutableStateFlow(Status())
     val relays = MutableStateFlow(RelayStats())
 }

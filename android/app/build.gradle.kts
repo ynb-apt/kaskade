@@ -15,10 +15,10 @@ val cargoVersion: String = providers.fileContents(rootProject.layout.projectDire
     .substringAfter('"').substringBefore('"')
 val versionParts = cargoVersion.split('.').map { it.toInt() }
 
-// Versionscode: 1.4.1 → 10401, dahinter hängt jede APK eine Ziffer für ihren Prozessor (104011, 104012,
-// 104014). So hat jede APK ihren eigenen Code, wie ihn F-Droid-Paketquellen brauchen, und ein Handy, das
+// Versionscode: 1.5.0 → 10500, dahinter hängt jede APK eine Ziffer für ihren Prozessor (105001, 105002,
+// 105004). So hat jede APK ihren eigenen Code, wie ihn F-Droid-Paketquellen brauchen, und ein Handy, das
 // beides kann, bekommt die 64-Bit-APK. Die Ziffern dürfen sich nie ändern. Die Änderungshinweise in
-// fastlane/metadata/android/*/changelogs/ heißen nach dem Code ohne Ziffer (10401.txt).
+// fastlane/metadata/android/*/changelogs/ heißen nach dem Code ohne Ziffer (10500.txt).
 val baseVersionCode = versionParts[0] * 10000 + versionParts[1] * 100 + versionParts[2]
 val abiVersionDigits = mapOf("armeabi-v7a" to 1, "arm64-v8a" to 2, "x86_64" to 4)
 
@@ -228,8 +228,8 @@ android {
                     "APP_CFLAGS+=-O3 -DPKGNAME=io/github/ynb_apt/kaskade -DCLSNAME=Tunnel -ffile-prefix-map=${rootDir}=.",
                     "APP_LDFLAGS+=-Wl,--build-id=none",
                 )
-                // Nur die Bibliothek, nicht das eigenständige Programm aus hev.
-                targets += "hev-socks5-tunnel"
+                // Nur unsere Bibliothek (siehe Android.mk), nicht die beiden Ziele von hev.
+                targets += "kaskade-tunnel"
             }
         }
     }
@@ -284,7 +284,12 @@ android {
     }
 
     androidResources {
-        localeFilters += listOf("en", "de")
+        localeFilters += listOf("en", "de", "es", "fr", "fa")
+    }
+
+    bundle {
+        // Der Diagnosebericht braucht die englischen Texte auch auf einem persischen Handy.
+        language { enableSplit = false }
     }
 
     packaging {
@@ -315,12 +320,15 @@ android {
 
 // Screenshots für README und App-Stores (fastlane/metadata/android) nur auf Wunsch:
 //   ./gradlew testDebugUnitTest -Pscreenshots --tests '*ScreenshotTest*'
+// Mit -Pscreenshots=/ordner landen sie dort, samt Bildern, die nicht in die Stores gehören.
 // Robolectric lädt dafür beim ersten Mal ein Android-Abbild (~150 MB) von Maven Central.
 val screenshots = providers.gradleProperty("screenshots").isPresent
-val screenshotDir = rootProject.layout.projectDirectory.dir("../fastlane/metadata/android").asFile.absolutePath
+val screenshotCheck = providers.gradleProperty("screenshots").orNull?.takeIf { it.isNotBlank() }
+val screenshotDir = screenshotCheck ?: rootProject.layout.projectDirectory.dir("../fastlane/metadata/android").asFile.absolutePath
 tasks.withType<Test>().configureEach {
     if (screenshots) {
         systemProperty("kaskade.screenshots", screenshotDir)
+        systemProperty("kaskade.screenshots.all", screenshotCheck != null)
         systemProperty("robolectric.pixelCopyRenderMode", "hardware")
         outputs.upToDateWhen { false }
     } else {

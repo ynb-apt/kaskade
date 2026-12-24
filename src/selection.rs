@@ -1,7 +1,7 @@
 //! Rollen-Auswahl: welche Länder für Entry (Guard), Middle und Exit erlaubt sind.
 //! Leere Liste = automatisch (Tor wählt frei). Dazu Länder, die Tor nie benutzen soll.
 
-use crate::relays::RelayStats;
+use crate::spread::{share, Spread, NARROW};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
@@ -186,56 +186,45 @@ impl Selection {
         t
     }
 
-    /// Zahl passender Relays für eine Rolle (None = automatisch).
-    pub fn available(&self, r: Role, st: &RelayStats) -> Option<u32> {
-        let v = self.get(r);
-        (!v.is_empty()).then(|| {
-            v.iter()
-                .map(|cc| {
-                    let c = st.get(cc);
-                    match r {
-                        Role::Entry => c.guards,
-                        Role::Middle => c.relays,
-                        Role::Exit => c.exits,
-                    }
-                })
-                .sum()
-        })
-    }
-
-    /// Kurze Datenschutz-/Funktionshinweise zur aktuellen Auswahl.
-    pub fn warnings(&self, stats: Option<&RelayStats>) -> Vec<String> {
+    /// Kurze Datenschutz-/Funktionshinweise zur aktuellen Auswahl; `spread` fehlt ohne Relay-Daten.
+    /// Mit `bridges` ist die Bridge der Einstieg, dann gelten die Entry-Länder nicht.
+    pub fn warnings(&self, spread: Option<&Spread>, bridges: bool) -> Vec<String> {
         let mut w = Vec::new();
-        if !self.entry.is_empty() {
+        if bridges && !self.entry.is_empty() {
+            w.push(t!("Bridges aktiv: Entry-Länder gelten nicht", "Bridges on: entry countries do not apply").into());
+        } else if !self.entry.is_empty() {
             w.push(t!("Entry fest: ersetzt deine Guards, leichter zu fingerprinten", "Fixed entry: replaces your guards, easier to fingerprint").into());
         }
         let same: Vec<String> =
-            self.entry.iter().filter(|c| self.exit.contains(c)).map(|c| c.to_uppercase()).collect();
+            self.entry.iter().filter(|c| !bridges && self.exit.contains(c)).map(|c| c.to_uppercase()).collect();
         if !same.is_empty() {
             w.push(tf!("Entry und Exit im selben Land ({})", "Entry and exit in the same country ({})", same.join(", ")));
         }
-        if let Some(st) = stats {
-            // Große Relay-Länder zu sperren verkleinert die Auswahl, in der du dich versteckst.
-            if !self.exclude.is_empty() {
-                let left = st.exit_share_without(&self.exclude);
-                if left < 0.5 {
-                    let p = left * 100.0;
-                    w.push(tf!("Gesperrt: nur noch {p:.0} % der Exit-Kapazität übrig", "Blocked: only {p:.0}% of exit capacity left"));
-                }
+        let Some(spread) = spread else { return w };
+        // Zu wenige Relays, oder die Auswahl ist insgesamt eng: dann die engste Position nennen.
+        let few = |r: Role| !self.get(r).is_empty() && spread.get(r).is_some_and(|x| x.relays < MIN_RELAYS);
+        match spread.tightest() {
+            Some((r, x)) if spread.level() <= NARROW && !few(r) => {
+                let (role, p) = (r.label(), share(x.share));
+                w.push(if self.get(r).is_empty() {
+                    tf!("Gesperrt: nur noch {p} der {role}-Kapazität übrig", "Blocked: only {p} of {role} capacity left"; p, role)
+                } else {
+                    tf!(
+                        "{role} hat nur {p} von Tors Kapazität: mehr Länder fallen weniger auf",
+                        "{role} has only {p} of Tor's capacity: more countries stand out less"; role, p
+                    )
+                });
             }
-            for r in Role::ALL {
-                if let Some(n) = self.available(r, st) {
-                    if n < MIN_RELAYS {
-                        let what = match r {
-                            Role::Entry => t!("Guards", "guards"),
-                            Role::Middle => t!("Relays", "relays"),
-                            Role::Exit => t!("Exits", "exits"),
-                        };
-                        let role = r.label();
-                        w.push(tf!("Nur {n} {what} für {role} – evtl. kein Circuit", "Only {n} {what} for {role} – maybe no circuit"));
-                    }
-                }
-            }
+            _ => {}
+        }
+        for r in Role::ALL.into_iter().filter(|r| few(*r)) {
+            let what = match r {
+                Role::Entry => t!("Guards", "guards"),
+                Role::Middle => t!("Relays", "relays"),
+                Role::Exit => t!("Exits", "exits"),
+            };
+            let (role, n) = (r.label(), spread.get(r).map_or(0, |x| x.relays));
+            w.push(tf!("Nur {n} {what} für {role} – evtl. kein Circuit", "Only {n} {what} for {role} – maybe no circuit"; n, what, role));
         }
         w
     }
@@ -244,7 +233,7 @@ impl Selection {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::relays::Counts;
+    use crate::relays::{Counts, RelayStats};
 
     #[test]
     fn toggle_and_remove() {
@@ -308,20 +297,41 @@ mod tests {
         let mut st = RelayStats::default();
         st.by_cc.insert("de", Counts { relays: 1700, guards: 900, exits: 380, ..Default::default() });
         st.by_cc.insert("is", Counts { relays: 25, guards: 7, exits: 3, ..Default::default() });
+        let warn = |s: &Selection| s.warnings(Some(&Spread::new(s, &st, false, true)), false);
         let mut s = Selection::default();
-        assert!(s.warnings(Some(&st)).is_empty());
+        assert!(warn(&s).is_empty());
         s.exit = vec!["is"];
-        let w = s.warnings(Some(&st));
-        assert_eq!(w.len(), 1);
+        let w = warn(&s);
+        assert_eq!(w.len(), 1, "{w:?}");
         assert!(w[0].contains("Nur 3 Exits"), "{w:?}");
         s.exit.push("de");
-        assert!(s.warnings(Some(&st)).is_empty());
+        assert!(warn(&s).is_empty());
         s.entry = vec!["de"];
-        let w = s.warnings(Some(&st));
+        let w = warn(&s);
         assert!(w.iter().any(|x| x.contains("Guards")));
         assert!(w.iter().any(|x| x.contains("selben Land (DE)")));
+        // Mit Bridges ist die Bridge der Einstieg: zu wenige Guards stören dann nicht.
+        s = Selection { entry: vec!["at"], ..Default::default() };
+        assert!(warn(&s).iter().any(|x| x.contains("Nur 0 Guards")));
+        assert_eq!(s.warnings(Some(&Spread::new(&s, &st, true, true)), true), ["Bridges aktiv: Entry-Länder gelten nicht"]);
         // Ohne Relay-Daten keine Zahlen-Warnung.
         s = Selection { exit: vec!["is"], ..Default::default() };
-        assert!(s.warnings(None).is_empty());
+        assert!(s.warnings(None, false).is_empty());
+    }
+
+    /// Mit echten Relay-Zahlen: Der Hinweis nennt die engste Position und was hilft.
+    #[test]
+    fn narrow_choices_name_the_bottleneck() {
+        let st = RelayStats::from_tsv(include_str!("../tools/demo-relays.tsv")).unwrap();
+        let warn = |s: &Selection| s.warnings(Some(&Spread::new(s, &st, false, true)), false);
+        let ch = Selection { exit: vec!["ch"], ..Default::default() };
+        let w = warn(&ch);
+        assert!(w.len() == 1 && w[0].starts_with("Exit hat nur 0,") && w[0].contains("mehr Länder"), "{w:?}");
+        let de = Selection { exit: vec!["de"], ..Default::default() };
+        assert!(warn(&de).is_empty(), "ein großes Exit-Land ist kein Problem");
+        let eyes = Selection { exclude: PRESETS[2].1.to_vec(), ..Default::default() };
+        let w = warn(&eyes);
+        assert!(w.len() == 1 && w[0].starts_with("Gesperrt: nur noch") && w[0].contains("Exit-Kapazität"), "{w:?}");
+        assert!(warn(&Selection { exclude: PRESETS[0].1.to_vec(), ..Default::default() }).is_empty());
     }
 }

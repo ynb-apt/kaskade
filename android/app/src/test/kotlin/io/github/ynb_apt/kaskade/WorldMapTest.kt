@@ -1,10 +1,11 @@
 package io.github.ynb_apt.kaskade
 
+import java.io.File
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class WorldMapTest {
     /** Die Tests laufen im Ordner android/app. */
@@ -25,11 +26,17 @@ class WorldMapTest {
     fun countriesMatchDesktop() {
         val rows = File(root, "src/countries.rs").readLines().count { it.trimStart().startsWith("c!(\"") }
         assertEquals(rows, Countries.all.size)
-        assertEquals("Deutschland", Countries.name("de", german = true))
-        assertEquals("Germany", Countries.name("DE", german = false))
+        assertEquals("Deutschland", Countries.name("de", Locale.GERMANY))
+        assertEquals("Germany", Countries.name("DE", Locale.UK))
+        assertEquals(listOf("Suiza", "Suisse", "سوئیس"), listOf("es", "fr", "fa").map { Countries.name("ch", Locale(it)) })
+        // Kein Land der Tabelle bleibt ohne Namen.
+        for (c in Countries.all) {
+            val name = Countries.name(c.code, Locale("fa"))
+            assertTrue("${c.code}: $name", name.isNotBlank() && !name.equals(c.code, ignoreCase = true))
+        }
         assertEquals("gb", Countries.normalize("uk"))
         assertNull(Countries.normalize("xx"))
-        assertTrue(Countries.matches(Countries.byCode("nl")!!, "holland"))
-        assertTrue(Countries.matches(Countries.byCode("ch")!!, "schw"))
+        assertTrue(Countries.matches(Countries.byCode("nl")!!, "holland", Locale.GERMAN))
+        assertTrue(Countries.matches(Countries.byCode("ch")!!, "schw", Locale("es")))
     }
 }

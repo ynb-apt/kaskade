@@ -185,10 +185,10 @@ fn base() -> App {
     app.stats = Some(stats);
 
     let five = PRESETS[0].1.to_vec();
-    let main = Selection { entry: vec![], middle: vec!["se"], exit: vec!["ch"], exclude: five };
+    let main = Selection { exit: vec!["ch", "at"], exclude: five, ..Default::default() };
     app.profiles = vec![
         Profile {
-            name: t!("Schweiz ohne 5 Eyes", "Switzerland, no 5 Eyes").into(),
+            name: t!("Alpen ohne 5 Eyes", "Alps, no 5 Eyes").into(),
             sel: main,
             vpn: VpnChoice::Server("proton/NL-FREE-12".into()),
             ..Profile::default()
@@ -205,7 +205,7 @@ fn base() -> App {
     app.vpn_sel = Some(0);
     app.layout.log = Some(9);
     app.layout.land = Some(12);
-    app.log(Level::Info, t!("1 VPN-Configs aus ~/.config/kaskade", "1 VPN configs from ~/.config/kaskade"));
+    app.log(Level::Info, t!("VPN-Configs aus ~/.config/kaskade: 1", "VPN configs from ~/.config/kaskade: 1"));
     app.log(Level::Info, t!("Relay-Länder aus dem Cache; frische Daten nach dem Tor-Start.", "Relay countries from the cache; fresh data once Tor has started."));
     app.log(
         Level::Info,
@@ -238,7 +238,7 @@ fn go_live(app: &mut App, circuit: [(&str, &str, &str); 3]) {
 
 const ROUTE: [(&str, &str, &str); 3] = [("Wiesel", "de", "192.0.2.17"), ("nordlicht", "se", "198.51.100.4"), ("alpenexit", "ch", "203.0.113.47")];
 
-/// Der Zustand für die Standbilder: Profil „Schweiz ohne 5 Eyes“ verbunden, nach einer Weile.
+/// Der Zustand für die Standbilder: Profil „Alpen ohne 5 Eyes“ verbunden, nach einer Weile.
 fn demo() -> App {
     let mut app = base();
     app.sel = app.profiles[0].sel.clone();
@@ -247,15 +247,16 @@ fn demo() -> App {
     app.speed = Some(Ok(Speed { mbit: 18.7, ttfb_ms: 780, bytes: 23_400_000 }));
     app.focus = Some("ch");
     app.logs.clear();
+    let s = crate::worker::summary(&app.sel);
     for (l, m) in [
-        (Level::Info, vpn_connecting()),
-        (Level::Info, t!("Handshake mit dem VPN-Server nach 0,4 s", "Handshake with the VPN server after 0.4 s")),
-        (Level::Ok, vpn_up()),
-        (Level::Info, t!("Tor startet (Middle SE · Exit CH · ohne Five Eyes) …", "Starting Tor (Middle SE · Exit CH · no Five Eyes) …")),
-        (Level::Ok, tor_up()),
-        (Level::Ok, t!("Relay-Daten: 9939 Relays in 74 Ländern (395 ms)", "Relay data: 9939 relays in 74 countries (395 ms)")),
-        (Level::Ok, check_ok()),
-        (Level::Ok, t!("Geschwindigkeit: 18,7 Mbit/s, erstes Byte nach 780 ms (23 MB geladen)", "Speed: 18.7 Mbit/s, first byte after 780 ms (23 MB loaded)")),
+        (Level::Info, vpn_connecting().to_string()),
+        (Level::Info, t!("Handshake mit dem VPN-Server nach 0,4 s", "Handshake with the VPN server after 0.4 s").into()),
+        (Level::Ok, vpn_up().into()),
+        (Level::Info, tf!("Tor startet ({s}) …", "Starting Tor ({s}) …"; s)),
+        (Level::Ok, tor_up().into()),
+        (Level::Ok, t!("Relay-Daten: 9939 Relays in 74 Ländern (395 ms)", "Relay data: 9939 relays in 74 countries (395 ms)").into()),
+        (Level::Ok, check_ok().into()),
+        (Level::Ok, t!("Geschwindigkeit: 18,7 Mbit/s, erstes Byte nach 780 ms (23 MB geladen)", "Speed: 18.7 Mbit/s, first byte after 780 ms (23 MB loaded)").into()),
     ] {
         app.log(l, m);
     }
@@ -332,7 +333,7 @@ fn demo_gif() {
     go_live(&mut app, [("bergfalke", "at", "192.0.2.88"), ("nordlicht", "se", "198.51.100.4"), ("alpenexit", "ch", "203.0.113.47")]);
     app.connected_at = Instant::now().checked_sub(Duration::from_secs(11));
     let s = crate::worker::summary(&app.sel);
-    app.log(Level::Ok, tf!("Tor-Rollen → {s} (4 alte Circuits geschlossen)", "Tor roles → {s} (4 old circuits closed)"));
+    app.log(Level::Ok, tf!("Tor-Rollen → {s} (4 alte Circuits geschlossen)", "Tor roles → {s} (4 old circuits closed)"; s));
     app.log(Level::Ok, check_ok());
     gif.frame(&mut app, 3500);
     gif.finish();

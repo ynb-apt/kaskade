@@ -1,0 +1,29 @@
+<p>kaskade fait passer le trafic de vos applications par Tor, et vous décidez dans quels pays se trouvent les trois relais de chaque route : entrée, milieu et sortie. Choisissez les pays sur une carte du monde ou dans une liste avec recherche et nombre actuel de relais, et excluez ceux que Tor ne doit jamais utiliser, par exemple les Five, Nine ou Fourteen Eyes.</p>
+
+<p><b>Fonctions</b></p>
+<ul>
+<li>VPN pour tout le téléphone : toutes les applications passent par Tor, DNS et IPv6 compris</li>
+<li>Pays d’entrée, de milieu et de sortie ; les changements s’appliquent aussitôt, sans se reconnecter</li>
+<li>Montre combien de choix vos pays laissent à Tor et prévient quand il devient étroit</li>
+<li>La route actuelle sur la carte et en cascade, le trafic en direct, une nouvelle identité d’un geste</li>
+<li>Ponts là où Tor est bloqué : obfs4, Snowflake, meek ou les vôtres (p. ex. WebTunnel)</li>
+<li>WireGuard devant Tor : importez une configuration de votre fournisseur VPN, votre réseau ne voit alors que WireGuard ; aussi avec des ponts</li>
+<li>Excluez certaines applications (p. ex. bancaires, qui bloquent Tor) ou ne faites passer par Tor que celles choisies</li>
+<li>Expérimental : une application peut quitter Tor dans un pays à elle</li>
+<li>Vérification de la sortie avec check.torproject.org et avertissement si elle est dans le mauvais pays</li>
+<li>Profils au format de la version de bureau, à partager entre ordinateur et téléphone</li>
+<li>Bouton de réglages rapides et VPN permanent</li>
+<li>Rapport de diagnostic pour signaler un problème, sans adresses IP, clés ni noms de serveurs</li>
+<li>Son propre Tor (tor-android), Orbot n’est pas nécessaire ; sans compte, sans pistage, sans publicité</li>
+<li>Français, anglais, allemand, espagnol et persan (traduction automatique, corrections bienvenues)</li>
+</ul>
+
+<p><b>Bon à savoir</b></p>
+<ul>
+<li>L’application est encore jeune. Merci de signaler ce qui ne marche pas chez vous.</li>
+<li>Tor vous rend plus discret, pas invisible : les applications vous reconnaissent toujours à vos comptes et à leurs propres données.</li>
+<li>Pour naviguer, le Navigateur Tor vous protège bien mieux que n’importe quelle application derrière un VPN.</li>
+<li>Limiter les pays réduit le nombre de relais entre lesquels Tor peut choisir et permet de vous distinguer plus facilement.</li>
+</ul>
+
+<p>Code source, version de bureau pour Linux et plus : https://github.com/ynb-apt/kaskade</p>

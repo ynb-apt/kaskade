@@ -5,9 +5,16 @@ edition = "2021"
 publish = false
 license = "GPL-3.0-or-later"
 
+# Rust-Version der Releases: Nur mit derselben kommt beim Nachbauen dieselbe APK heraus. release.yml und
+# tools/android-reproduce.sh lesen sie hier. Zum Entwickeln geht jede ab 1.85.
+[package.metadata]
+release-rust = "1.100.1"
+
 [dependencies]
 boringtun = { version = "0.7", default-features = false }
-smoltcp = { version = "0.12", default-features = false, features = ["std", "medium-ip", "proto-ipv4", "proto-ipv6", "socket-tcp"] }
+smoltcp = { version = "0.12", default-features = false, features = [
+    "std", "medium-ip", "proto-ipv4", "proto-ipv6", "socket-tcp", "socket-udp", "socket-dns", "dns-max-server-count-4",
+] }
 # Kommen ohnehin mit boringtun mit.
 base64 = "0.22"
 libc = "0.2"

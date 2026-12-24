@@ -72,7 +72,7 @@ impl VpnKind {
     }
 
     /// Werkzeug für setconf und show.
-    fn tool(self) -> &'static str {
+    pub fn tool(self) -> &'static str {
         if self == VpnKind::AmneziaWg {
             "awg"
         } else {
@@ -88,6 +88,34 @@ pub struct VpnConfig {
     pub country: Option<&'static str>,
     pub path: PathBuf,
     pub kind: VpnKind,
+}
+
+/// Hinweis zu einer Config oder zu einem Anbieter-Ordner. Im Text stehen `%A` für den Anbieter und
+/// `%N` für den Namen der Config: So kann `kaskade --doctor` ihn ohne diese Namen zeigen.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Warning {
+    pub provider: String,
+    /// None: gilt für den ganzen Ordner.
+    pub name: Option<String>,
+    text: String,
+}
+
+impl Warning {
+    /// Nur der Hinweis, mit `…` statt der Namen.
+    pub fn anonymous(&self) -> String {
+        self.text.replace("%A", "…").replace("%N", "…")
+    }
+}
+
+impl std::fmt::Display for Warning {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let name = self.name.as_deref().unwrap_or("");
+        let text = self.text.replace("%N", name).replace("%A", &self.provider);
+        match &self.name {
+            Some(n) => write!(f, "{}/{n}: {text}", self.provider),
+            None => write!(f, "{}: {text}", self.provider),
+        }
+    }
 }
 
 /// Was kaskade aus einer WireGuard-Config wissen muss.
@@ -416,7 +444,7 @@ fn ovpn_auth(cfg: &VpnConfig, info: &OvpnInfo) -> Result<Option<PathBuf>, String
                 Err(tf!(
                     "{}: braucht Benutzername und Passwort – in {p} schreiben (zwei Zeilen, chmod 600).",
                     "{}: needs a user name and password – put them in {p} (two lines, chmod 600).",
-                    cfg.name
+                    cfg.name; p
                 ))
             }
         }
@@ -432,11 +460,11 @@ fn is_openvpn(path: &Path, text: &str) -> bool {
 
 /// Erwartet `<dir>/<provider>/*.conf` (WireGuard, AmneziaWG) oder `*.ovpn` (OpenVPN), z. B.
 /// `mullvad/de-fra-wg-001.conf`, `proton/DE-FREE-12.conf`, `proton/de.protonvpn.udp.ovpn`.
-pub fn discover(dir: &Path) -> (Vec<String>, Vec<VpnConfig>, Vec<String>) {
+pub fn discover(dir: &Path) -> (Vec<String>, Vec<VpnConfig>, Vec<Warning>) {
     discover_with(dir, Path::new(GEOIP_PATH))
 }
 
-fn discover_with(dir: &Path, geoip: &Path) -> (Vec<String>, Vec<VpnConfig>, Vec<String>) {
+fn discover_with(dir: &Path, geoip: &Path) -> (Vec<String>, Vec<VpnConfig>, Vec<Warning>) {
     let mut providers = Vec::new();
     let mut configs = Vec::new();
     let mut warnings = Vec::new();
@@ -459,6 +487,9 @@ fn discover_with(dir: &Path, geoip: &Path) -> (Vec<String>, Vec<VpnConfig>, Vec<
             .collect();
         files.sort();
         let before = configs.len();
+        let mut warn = |name: Option<&str>, text: String| {
+            warnings.push(Warning { provider: provider.clone(), name: name.map(String::from), text });
+        };
         // Hinweise zu OpenVPN nur einmal je Anbieter, nicht für jeden der oft hundert Server.
         let (mut auth_missing, mut ovpn_scripts, mut ovpn_open) = (false, false, false);
         for f in files {
@@ -466,25 +497,32 @@ fn discover_with(dir: &Path, geoip: &Path) -> (Vec<String>, Vec<VpnConfig>, Vec<
             let text = match fs::read_to_string(&f) {
                 Ok(t) => t,
                 Err(e) => {
-                    let p = f.display();
-                    warnings.push(tf!("{p}: nicht lesbar ({e})", "{p}: not readable ({e})"));
+                    warn(Some(&name), tf!("nicht lesbar ({e})", "not readable ({e})"; e));
                     continue;
                 }
             };
             if is_openvpn(&f, &text) {
                 let info = inspect_ovpn(&text);
                 if info.remotes.is_empty() || !info.client {
-                    warnings.push(tf!(
-                        "{provider}/{name}: keine OpenVPN-Client-Config (client oder remote fehlt) – übersprungen",
-                        "{provider}/{name}: not an OpenVPN client config (client or remote missing) – skipped"
-                    ));
+                    warn(
+                        Some(&name),
+                        t!(
+                            "keine OpenVPN-Client-Config (client oder remote fehlt) – übersprungen",
+                            "not an OpenVPN client config (client or remote missing) – skipped"
+                        )
+                        .into(),
+                    );
                     continue;
                 }
                 if info.tap {
-                    warnings.push(tf!(
-                        "{provider}/{name}: „dev tap“ geht nicht, nur tun – übersprungen",
-                        "{provider}/{name}: “dev tap” is not supported, only tun – skipped"
-                    ));
+                    warn(
+                        Some(&name),
+                        t!(
+                            "„dev tap“ geht nicht, nur tun – übersprungen",
+                            "“dev tap” is not supported, only tun – skipped"
+                        )
+                        .into(),
+                    );
                     continue;
                 }
                 auth_missing |= info.auth == Some(None) && !info.inline_auth && !sub.join(AUTH_FILE).is_file();
@@ -500,43 +538,60 @@ fn discover_with(dir: &Path, geoip: &Path) -> (Vec<String>, Vec<VpnConfig>, Vec<
                     })
                     .or_else(|| info.remotes.iter().find_map(|r| countries::from_filename(r.split('.').next()?)));
                 if country.is_none() {
-                    warnings.push(tf!(
-                        "{provider}/{name}: Land nicht erkannt – Ländercode in den Dateinamen schreiben (z. B. DE-{name}.ovpn)",
-                        "{provider}/{name}: country not recognised – put the country code in the file name (e.g. DE-{name}.ovpn)"
-                    ));
+                    warn(
+                        Some(&name),
+                        t!(
+                            "Land nicht erkannt – Ländercode in den Dateinamen schreiben (z. B. DE-%N.ovpn)",
+                            "country not recognised – put the country code in the file name (e.g. DE-%N.ovpn)"
+                        )
+                        .into(),
+                    );
                 }
                 configs.push(VpnConfig { provider: provider.clone(), name, country, path: f, kind: VpnKind::OpenVpn });
                 continue;
             }
             let info = inspect(&text);
             if !info.has_key || info.endpoint.is_none() || info.addresses.is_empty() {
-                warnings.push(tf!(
-                    "{provider}/{name}: keine vollständige WireGuard-Config (PrivateKey, Address oder Endpoint fehlt) – übersprungen",
-                    "{provider}/{name}: not a complete WireGuard config (PrivateKey, Address or Endpoint missing) – skipped"
-                ));
+                warn(
+                    Some(&name),
+                    t!(
+                        "keine vollständige WireGuard-Config (PrivateKey, Address oder Endpoint fehlt) – übersprungen",
+                        "not a complete WireGuard config (PrivateKey, Address or Endpoint missing) – skipped"
+                    )
+                    .into(),
+                );
                 continue;
             }
             if !info.full_tunnel {
-                warnings.push(tf!(
-                    "{provider}/{name}: AllowedIPs ohne 0.0.0.0/0 – Tor käme nicht zu allen Relays, Config übersprungen",
-                    "{provider}/{name}: AllowedIPs without 0.0.0.0/0 – Tor could not reach all relays, config skipped"
-                ));
+                warn(
+                    Some(&name),
+                    t!(
+                        "AllowedIPs ohne 0.0.0.0/0 – Tor käme nicht zu allen Relays, Config übersprungen",
+                        "AllowedIPs without 0.0.0.0/0 – Tor could not reach all relays, config skipped"
+                    )
+                    .into(),
+                );
                 continue;
             }
-            if let Ok(meta) = fs::metadata(&f) {
-                if crate::sys::others_can_access(&meta) {
-                    let p = f.display();
-                    warnings.push(tf!(
-                        "{p} ist für andere lesbar (enthält Private Key) → chmod 600",
-                        "{p} is readable by others (contains the private key) → chmod 600"
-                    ));
-                }
+            if fs::metadata(&f).is_ok_and(|m| crate::sys::others_can_access(&m)) {
+                warn(
+                    Some(&name),
+                    t!(
+                        "für andere lesbar (enthält den Private Key) → chmod 600 %A/%N.conf",
+                        "readable by others (contains the private key) → chmod 600 %A/%N.conf"
+                    )
+                    .into(),
+                );
             }
             if info.scripts {
-                warnings.push(tf!(
-                    "{provider}/{name}: PreUp/PostUp-Befehle werden ignoriert (kaskade nutzt wg-quick nicht)",
-                    "{provider}/{name}: PreUp/PostUp commands are ignored (kaskade does not use wg-quick)"
-                ));
+                warn(
+                    Some(&name),
+                    t!(
+                        "PreUp/PostUp-Befehle werden ignoriert (kaskade nutzt wg-quick nicht)",
+                        "PreUp/PostUp commands are ignored (kaskade does not use wg-quick)"
+                    )
+                    .into(),
+                );
             }
             // Servername in der Config > Dateiname > Standort der Server-IP.
             let country = info
@@ -550,34 +605,47 @@ fn discover_with(dir: &Path, geoip: &Path) -> (Vec<String>, Vec<VpnConfig>, Vec<
                     db.as_ref()?.lookup(ip)
                 });
             if country.is_none() {
-                warnings.push(tf!(
-                    "{provider}/{name}: Land nicht erkannt – Ländercode in den Dateinamen schreiben (z. B. DE-{name}.conf)",
-                    "{provider}/{name}: country not recognised – put the country code in the file name (e.g. DE-{name}.conf)"
-                ));
+                warn(
+                    Some(&name),
+                    t!(
+                        "Land nicht erkannt – Ländercode in den Dateinamen schreiben (z. B. DE-%N.conf)",
+                        "country not recognised – put the country code in the file name (e.g. DE-%N.conf)"
+                    )
+                    .into(),
+                );
             }
             let kind = if info.amnezia { VpnKind::AmneziaWg } else { VpnKind::WireGuard };
             configs.push(VpnConfig { provider: provider.clone(), name, country, path: f, kind });
         }
         if auth_missing {
-            warnings.push(tf!(
-                "{provider}: OpenVPN braucht Benutzername und Passwort – in {provider}/{AUTH_FILE} schreiben \
-                 (zwei Zeilen, chmod 600)",
-                "{provider}: OpenVPN needs a user name and password – put them in {provider}/{AUTH_FILE} \
-                 (two lines, chmod 600)"
-            ));
+            warn(
+                None,
+                tf!(
+                    "OpenVPN braucht Benutzername und Passwort – in %A/{AUTH_FILE} schreiben (zwei Zeilen, chmod 600)",
+                    "OpenVPN needs a user name and password – put them in %A/{AUTH_FILE} (two lines, chmod 600)"; AUTH_FILE
+                ),
+            );
         }
         let auth = sub.join(AUTH_FILE);
         if fs::metadata(&auth).is_ok_and(|m| crate::sys::others_can_access(&m)) || ovpn_open {
-            warnings.push(tf!(
-                "{provider}: Zugangsdaten bzw. Schlüssel sind für andere lesbar → chmod 600 {provider}/*",
-                "{provider}: credentials or keys are readable by others → chmod 600 {provider}/*"
-            ));
+            warn(
+                None,
+                t!(
+                    "Zugangsdaten bzw. Schlüssel sind für andere lesbar → chmod 600 %A/*",
+                    "credentials or keys are readable by others → chmod 600 %A/*"
+                )
+                .into(),
+            );
         }
         if ovpn_scripts {
-            warnings.push(tf!(
-                "{provider}: up/down-Befehle in den OpenVPN-Configs werden ignoriert (kaskade richtet das Netz selbst ein)",
-                "{provider}: up/down commands in the OpenVPN configs are ignored (kaskade sets up the network itself)"
-            ));
+            warn(
+                None,
+                t!(
+                    "up/down-Befehle in den OpenVPN-Configs werden ignoriert (kaskade richtet das Netz selbst ein)",
+                    "up/down commands in the OpenVPN configs are ignored (kaskade sets up the network itself)"
+                )
+                .into(),
+            );
         }
         if configs.len() > before {
             providers.push(provider);
@@ -589,6 +657,66 @@ fn discover_with(dir: &Path, geoip: &Path) -> (Vec<String>, Vec<VpnConfig>, Vec<
 /// Läuft das VPN? `kas0` liegt im Namespace, nicht im normalen Netz.
 pub fn is_up() -> bool {
     sys("ip").args(["-n", NETNS, "link", "show", IFACE]).output().is_ok_and(|o| o.status.success())
+}
+
+/// Kann der laufende Kernel diese Art VPN? Ohne root nur nach den Listen der Module, `Err` nennt den Grund.
+pub fn kernel_support(kind: VpnKind) -> Result<(), String> {
+    let release = fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
+    kernel_support_in(kind, Path::new("/"), release.trim())
+}
+
+fn kernel_support_in(kind: VpnKind, root: &Path, release: &str) -> Result<(), String> {
+    let module = match kind {
+        VpnKind::WireGuard => "wireguard",
+        VpnKind::AmneziaWg => "amneziawg",
+        VpnKind::OpenVpn => "tun",
+    };
+    // Geladen oder fest eingebaut: dann gibt es /sys/module/<name>; tun zeigt sich auch als Gerät.
+    if root.join("sys/module").join(module).exists() || (module == "tun" && root.join("dev/net/tun").exists()) {
+        return Ok(());
+    }
+    let dir = root.join("lib/modules").join(release);
+    if !dir.is_dir() {
+        return Err(t!(
+            "die Module des laufenden Kernels fehlen – nach einem Kernel-Update neu starten",
+            "the modules of the running kernel are missing – restart after a kernel update"
+        )
+        .into());
+    }
+    let listed = ["modules.builtin", "modules.dep"].iter().any(|f| {
+        // „kernel/drivers/net/wireguard/wireguard.ko.xz: kernel/…“
+        fs::read_to_string(dir.join(f))
+            .is_ok_and(|t| t.lines().any(|l| l.split(':').next().unwrap_or(l).contains(&format!("/{module}.ko"))))
+    });
+    if listed {
+        Ok(())
+    } else {
+        Err(tf!("dem Kernel fehlt das Modul {module}", "the kernel lacks the {module} module"; module))
+    }
+}
+
+/// Probe für `--doctor` als root: legt kurz einen eigenen Namespace mit einem Interface dieser Art an
+/// und entfernt beides wieder. Ein laufendes kaskade (Namespace `kaskade`) stört das nicht.
+pub fn probe(kind: VpnKind) -> Result<(), String> {
+    const NS: &str = "kaskade-doctor";
+    let del = || {
+        let _ = sys("ip").args(["netns", "del", NS]).output();
+    };
+    del();
+    run("ip", &["netns", "add", NS])?;
+    let link = match kind {
+        VpnKind::WireGuard => vec!["link", "add", IFACE, "type", "wireguard"],
+        VpnKind::AmneziaWg => vec!["link", "add", IFACE, "type", "amneziawg"],
+        VpnKind::OpenVpn => vec!["tuntap", "add", "dev", IFACE, "mode", "tun"],
+    };
+    let res = run("ip", &[vec!["-n", NS], link].concat());
+    del();
+    res
+}
+
+/// Liegt das Programm im PATH oder in einem sbin-Ordner?
+pub fn has_program(name: &str) -> bool {
+    sbin_path().split(':').any(|d| Path::new(d).join(name).is_file())
 }
 
 /// PATH plus sbin-Ordner: `ip` und `wg` liegen je nach System in sbin. Unter sudo ist das im
@@ -670,11 +798,11 @@ pub fn up(cfg: &VpnConfig, run_dir: &Path) -> Result<Vec<String>, String> {
     let info = inspect(&text);
     if !info.full_tunnel {
         let n = &cfg.name;
-        return Err(tf!("{n}: AllowedIPs ohne 0.0.0.0/0 – Tor käme nicht zu allen Relays.", "{n}: AllowedIPs without 0.0.0.0/0 – Tor could not reach all relays."));
+        return Err(tf!("{n}: AllowedIPs ohne 0.0.0.0/0 – Tor käme nicht zu allen Relays.", "{n}: AllowedIPs without 0.0.0.0/0 – Tor could not reach all relays."; n));
     }
     if info.addresses.is_empty() {
         let n = &cfg.name;
-        return Err(tf!("{n}: keine Address in der Config.", "{n}: no Address in the config."));
+        return Err(tf!("{n}: keine Address in der Config.", "{n}: no Address in the config."; n));
     }
 
     let conf = run_dir.join(format!("{IFACE}.wg"));
@@ -695,14 +823,14 @@ pub fn up(cfg: &VpnConfig, run_dir: &Path) -> Result<Vec<String>, String> {
     if let Err(e) = write_netns_resolv(&info.dns) {
         notes.push(tf!(
             "DNS im VPN-Namespace nicht gesetzt ({e}) – Snowflake-Bridges gehen dann nicht.",
-            "DNS in the VPN namespace not set ({e}) – Snowflake bridges will not work."
+            "DNS in the VPN namespace not set ({e}) – Snowflake bridges will not work."; e
         ));
     }
 
     match wait_handshake(cfg.kind.tool(), HANDSHAKE_TIMEOUT) {
         Some(t) => {
             let s = crate::i18n::decimal(t.as_secs_f64(), 1);
-            notes.insert(0, tf!("Handshake mit dem VPN-Server nach {s} s", "Handshake with the VPN server after {s} s"));
+            notes.insert(0, tf!("Handshake mit dem VPN-Server nach {s} s", "Handshake with the VPN server after {s} s"; s));
             Ok(notes)
         }
         None => {
@@ -733,7 +861,7 @@ fn setup(info: &ConfInfo, conf: &Path, kind: VpnKind) -> Result<(), String> {
         run("ip", &["link", "add", IFACE, "type", "amneziawg"]).map_err(|e| {
             tf!(
                 "{e}\nAmneziaWG braucht das Kernel-Modul amneziawg (Paket amneziawg bzw. amneziawg-dkms) und amneziawg-tools.",
-                "{e}\nAmneziaWG needs the amneziawg kernel module (package amneziawg or amneziawg-dkms) and amneziawg-tools."
+                "{e}\nAmneziaWG needs the amneziawg kernel module (package amneziawg or amneziawg-dkms) and amneziawg-tools."; e
             )
         })?;
     } else {
@@ -773,7 +901,7 @@ fn up_openvpn(cfg: &VpnConfig, run_dir: &Path) -> Result<Vec<String>, String> {
         let n = &cfg.name;
         return Err(tf!(
             "{n}: keine passende OpenVPN-Client-Config (remote, client, dev tun).",
-            "{n}: not a usable OpenVPN client config (remote, client, dev tun)."
+            "{n}: not a usable OpenVPN client config (remote, client, dev tun)."; n
         ));
     }
     let auth = ovpn_auth(cfg, &info)?;
@@ -794,7 +922,7 @@ fn up_openvpn(cfg: &VpnConfig, run_dir: &Path) -> Result<Vec<String>, String> {
         .spawn()
         .map_err(|e| {
             down(run_dir);
-            tf!("openvpn: {e} (Paket openvpn installiert?)", "openvpn: {e} (is the openvpn package installed?)")
+            tf!("openvpn: {e} (Paket openvpn installiert?)", "openvpn: {e} (is the openvpn package installed?)"; e)
         })?;
     let status = run_dir.join("openvpn.status");
     *openvpn_lock() = Some(OpenVpn { child, status, rx: 0, rx_at: Instant::now() });
@@ -824,7 +952,7 @@ fn up_openvpn(cfg: &VpnConfig, run_dir: &Path) -> Result<Vec<String>, String> {
         p.rx_at = Instant::now();
     }
     let secs = crate::i18n::decimal(start.elapsed().as_secs_f64(), 1);
-    let mut notes = vec![tf!("OpenVPN verbunden nach {secs} s", "OpenVPN connected after {secs} s")];
+    let mut notes = vec![tf!("OpenVPN verbunden nach {secs} s", "OpenVPN connected after {secs} s"; secs)];
     let dns: Vec<String> = fs::read_to_string(run_dir.join("openvpn.dns"))
         .unwrap_or_default()
         .lines()
@@ -835,7 +963,7 @@ fn up_openvpn(cfg: &VpnConfig, run_dir: &Path) -> Result<Vec<String>, String> {
     if let Err(e) = write_netns_resolv(&dns) {
         notes.push(tf!(
             "DNS im VPN-Namespace nicht gesetzt ({e}) – Snowflake-Bridges gehen dann nicht.",
-            "DNS in the VPN namespace not set ({e}) – Snowflake bridges will not work."
+            "DNS in the VPN namespace not set ({e}) – Snowflake bridges will not work."; e
         ));
     }
     if info.scripts {
@@ -1033,7 +1161,7 @@ fn run(cmd: &str, args: &[&str]) -> Result<(), String> {
                 "wg" => "wireguard-tools",
                 _ => "iproute2",
             };
-            tf!("{cmd}: {e} (Paket {pkg} installiert?)", "{cmd}: {e} (is the {pkg} package installed?)")
+            tf!("{cmd}: {e} (Paket {pkg} installiert?)", "{cmd}: {e} (is the {pkg} package installed?)"; cmd, e, pkg)
         })?;
     if out.status.success() {
         Ok(())
@@ -1065,7 +1193,7 @@ DNS = 10.2.0.1
 # NL-FREE#12
 PublicKey = c2VydmVyIGtleSBub3QgcmVhbCBhdCBhbGwgISEhISE=
 AllowedIPs = 0.0.0.0/0, ::/0
-Endpoint = 185.107.56.10:51820
+Endpoint = 203.0.113.10:51820
 ";
 
     const MULLVAD: &str = "[Interface]
@@ -1089,7 +1217,7 @@ Endpoint = 185.213.154.68:51820
         assert!(resolv_conf(&m.dns).contains("nameserver 10.64.0.1\n"));
         assert!(resolv_conf(&["fc00::1".into(), "example.org".into()]).ends_with("nameserver 9.9.9.9\n"), "ohne IPv4: Quad9");
         assert_eq!(p.peer_label.as_deref(), Some("NL-FREE#12"));
-        assert_eq!(p.endpoint.as_deref(), Some("185.107.56.10:51820"));
+        assert_eq!(p.endpoint.as_deref(), Some("203.0.113.10:51820"));
         assert_eq!(p.addresses, vec!["10.2.0.2/32"]);
 
         let m = inspect(MULLVAD);
@@ -1111,7 +1239,7 @@ Endpoint = 185.213.154.68:51820
             assert!(!w.contains(gone), "{gone} in\n{w}");
         }
         assert!(w.contains("PrivateKey = aGVsbG8gd29ybGQgdGhpcyBpcyBub3QgYSBrZXkgISE="), "Base64-'=' bleibt");
-        assert!(w.contains("Endpoint = 185.107.56.10:51820") && w.contains("AllowedIPs = 0.0.0.0/0, ::/0"));
+        assert!(w.contains("Endpoint = 203.0.113.10:51820") && w.contains("AllowedIPs = 0.0.0.0/0, ::/0"));
         assert_eq!(w.matches("PersistentKeepalive = 25").count(), 1);
         assert!(w.find("[Peer]").unwrap() < w.find("PersistentKeepalive").unwrap());
 
@@ -1326,13 +1454,43 @@ key-direction 1
     }
 
     #[test]
+    fn kernel_modules() {
+        let root = std::env::temp_dir().join(format!("kaskade-modules-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let has = |k| kernel_support_in(k, &root, "6.12.1");
+        assert!(has(VpnKind::WireGuard).unwrap_err().contains("neu starten"), "ohne Ordner zum laufenden Kernel");
+        let dir = root.join("lib/modules/6.12.1");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("modules.dep"), "kernel/drivers/net/wireguard/wireguard.ko.xz: kernel/lib/x.ko.xz\n").unwrap();
+        fs::write(dir.join("modules.builtin"), "kernel/drivers/net/tun.ko\n").unwrap();
+        assert_eq!(has(VpnKind::WireGuard), Ok(()));
+        assert_eq!(has(VpnKind::OpenVpn), Ok(()));
+        assert!(has(VpnKind::AmneziaWg).unwrap_err().contains("amneziawg"));
+        // Nur als Abhängigkeit eines anderen Moduls genannt: zählt nicht.
+        fs::write(dir.join("modules.dep"), "kernel/net/a.ko: kernel/net/amneziawg.ko\n").unwrap();
+        assert!(has(VpnKind::AmneziaWg).is_err());
+        fs::create_dir_all(root.join("sys/module/amneziawg")).unwrap();
+        assert_eq!(has(VpnKind::AmneziaWg), Ok(()), "geladen");
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn warnings_without_names() {
+        let w = Warning { provider: "arbeit".into(), name: Some("se-1".into()), text: "chmod 600 %A/%N.conf".into() };
+        assert_eq!(w.to_string(), "arbeit/se-1: chmod 600 arbeit/se-1.conf");
+        assert_eq!(w.anonymous(), "chmod 600 …/….conf");
+        let w = Warning { name: None, ..w };
+        assert_eq!(w.to_string(), "arbeit: chmod 600 arbeit/.conf");
+    }
+
+    #[test]
     fn geoip_lookup() {
         let db = GeoDb::parse("# Kommentar\n16777216,16777471,AU\n3110000000,3120000000,NL\n3120000001,3130000000,??\n");
         assert_eq!(db.lookup("1.0.0.5".parse().unwrap()), Some("au"));
         assert_eq!(db.lookup(Ipv4Addr::from(3115000000)), Some("nl"));
         assert_eq!(db.lookup(Ipv4Addr::from(3125000000)), None, "?? ist kein Land");
         assert_eq!(db.lookup("9.9.9.9".parse().unwrap()), None);
-        assert_eq!(endpoint_v4("185.107.56.10:51820"), Some(Ipv4Addr::new(185, 107, 56, 10)));
+        assert_eq!(endpoint_v4("203.0.113.10:51820"), Some(Ipv4Addr::new(203, 0, 113, 10)));
         assert_eq!(endpoint_v4("nl.example.net:51820"), None);
     }
 
@@ -1355,10 +1513,11 @@ key-direction 1
         write("kaputt.conf", "[Interface]\nAddress = 10.2.0.2/32\n");
         fs::create_dir_all(dir.join("leer")).unwrap();
         let geo = dir.join("geoip");
-        // 185.107.56.0/24
-        fs::write(&geo, "3110811648,3110811903,CH\n").unwrap();
+        // 203.0.113.0/24
+        fs::write(&geo, "3405803776,3405804031,CH\n").unwrap();
 
         let (providers, configs, warnings) = discover_with(&dir, &geo);
+        let warnings: Vec<String> = warnings.iter().map(Warning::to_string).collect();
         assert_eq!(providers, vec!["proton".to_string()], "leere Anbieter-Ordner zählen nicht");
         let names: Vec<(&str, Option<&str>)> = configs.iter().map(|c| (c.name.as_str(), c.country)).collect();
         assert_eq!(names, vec![("kaskade-1", Some("nl")), ("server", Some("ch"))]);
@@ -1392,6 +1551,7 @@ key-direction 1
         fs::write(&geo, "").unwrap();
 
         let (providers, configs, warnings) = discover_with(&dir, &geo);
+        let warnings: Vec<String> = warnings.iter().map(Warning::to_string).collect();
         assert_eq!(providers, vec!["amnezia", "eigene", "proton"]);
         let found: Vec<(&str, Option<&str>, VpnKind)> = configs.iter().map(|c| (c.name.as_str(), c.country, c.kind)).collect();
         assert_eq!(
@@ -1415,6 +1575,7 @@ key-direction 1
         fs::write(dir.join("proton").join(AUTH_FILE), "ich\ngeheim\n").unwrap();
         crate::sys::set_mode(&dir.join("proton").join(AUTH_FILE), 0o644).unwrap();
         let (_, _, warnings) = discover_with(&dir, &geo);
+        let warnings: Vec<String> = warnings.iter().map(Warning::to_string).collect();
         assert!(!warnings.iter().any(|w| w.contains("braucht Benutzername")), "{warnings:?}");
         assert_eq!(warnings.iter().any(|w| w.contains("chmod 600 proton/*")), cfg!(unix), "{warnings:?}");
         fs::remove_dir_all(&dir).unwrap();

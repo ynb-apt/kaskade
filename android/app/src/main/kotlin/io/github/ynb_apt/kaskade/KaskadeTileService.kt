@@ -80,7 +80,7 @@ class KaskadeTileService : TileService() {
         tile.subtitle = when (s.phase) {
             Phase.Off -> getString(R.string.status_off)
             Phase.Starting -> getString(R.string.status_starting, s.bootstrap)
-            Phase.Connected -> exit?.let { Countries.name(it, resources.configuration.locales[0].language == "de") }
+            Phase.Connected -> exit?.let { Countries.name(it, textLocale()) }
                 ?: getString(R.string.status_connected)
             Phase.Stopping -> getString(R.string.status_stopping)
         }

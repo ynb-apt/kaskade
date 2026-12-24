@@ -108,11 +108,128 @@ pub fn supports_option(name: &str) -> Option<bool> {
     Some(String::from_utf8_lossy(&out.stdout).lines().any(|l| l.trim() == name))
 }
 
+/// `Tor version 0.4.9.15.` → `0.4.9.15`. None = tor nicht ausführbar.
+pub fn version() -> Option<String> {
+    let out = Command::new("tor").arg("--version").stderr(Stdio::null()).output().ok()?;
+    parse_version(&String::from_utf8_lossy(&out.stdout))
+}
+
+fn parse_version(text: &str) -> Option<String> {
+    let v = text.lines().find_map(|l| l.strip_prefix("Tor version "))?.split_whitespace().next()?;
+    Some(v.trim_end_matches('.').to_string())
+}
+
+/// Was Tor über sich sagt, wenn man es kurz ohne Netz startet.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Probe {
+    /// GeoIP-Daten geladen (IPv4, IPv6)? Ohne sie kennt Tor keine Länder.
+    pub geoip4: bool,
+    pub geoip6: bool,
+}
+
+/// Startet Tor für `--doctor` kurz mit `DisableNetwork 1` in einem eigenen Ordner und an einem freien
+/// Port. Es baut keine Verbindung auf: Wer Tor versteckt, fällt durch die Prüfung nicht auf.
+pub fn probe(run_dir: &Path, run_as: Option<(u32, u32)>, geoip: Option<&Path>) -> Result<Probe, String> {
+    let dir = run_dir.join("doctor");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).map_err(|e| format!("DataDirectory: {e}"))?;
+    let res = probe_in(&dir, run_as, geoip);
+    let _ = fs::remove_dir_all(&dir);
+    res
+}
+
+fn probe_in(dir: &Path, run_as: Option<(u32, u32)>, geoip: Option<&Path>) -> Result<Probe, String> {
+    crate::sys::set_mode(dir, 0o700).ok();
+    let (torrc, port_file, out) = (dir.join("torrc"), dir.join("port"), dir.join("out"));
+    let mut text = format!(
+        "SocksPort 0\nControlPort auto\nControlPortWriteToFile {}\nCookieAuthentication 1\n\
+         DataDirectory {}\nDisableNetwork 1\n__OwningControllerProcess {}\n",
+        port_file.display(),
+        dir.display(),
+        std::process::id()
+    );
+    if let Some(d) = geoip {
+        text.push_str(&geoip_lines(d));
+    }
+    fs::write(&torrc, text).map_err(|e| format!("torrc: {e}"))?;
+    if let Some(ids) = run_as {
+        crate::sys::chown(dir, ids).map_err(|e| format!("chown: {e}"))?;
+        crate::sys::chown(&torrc, ids).map_err(|e| format!("chown: {e}"))?;
+        // Wie in `start`: Tor läuft als User und muss durch den Ordner von root kommen.
+        if let Some(parent) = dir.parent() {
+            crate::sys::set_mode(parent, 0o711).ok();
+        }
+    }
+    let log = fs::File::create(&out).and_then(|f| Ok((f.try_clone()?, f))).map_err(|e| e.to_string())?;
+    let mut cmd = Command::new("tor");
+    if let Some(ids) = run_as {
+        crate::sys::run_as(&mut cmd, ids);
+    }
+    let mut child = cmd.arg("-f").arg(&torrc).stdout(log.0).stderr(log.1).spawn().map_err(|e| e.to_string())?;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let res = loop {
+        if let Ok(Some(status)) = child.try_wait() {
+            break Err(last_problem(&[&out]).unwrap_or_else(|| status.to_string()));
+        }
+        // „PORT=127.0.0.1:43211“
+        let port = fs::read_to_string(&port_file).ok().and_then(|t| t.trim().rsplit_once(':')?.1.parse().ok());
+        if let Some(mut c) = port.and_then(|p| Control::connect(p, &dir.join("control_auth_cookie")).ok()) {
+            let mut has = |v: &str| {
+                let key = format!("ip-to-country/{v}-available");
+                c.getinfo(&key).is_ok_and(|l| l.iter().any(|l| l.ends_with("=1")))
+            };
+            let probe = Probe { geoip4: has("ipv4"), geoip6: has("ipv6") };
+            let _ = c.command("SIGNAL SHUTDOWN");
+            break Ok(probe);
+        }
+        if Instant::now() > deadline {
+            break Err(t!("der Control-Port antwortet nicht", "the control port does not answer").into());
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while res.is_ok() && Instant::now() < deadline && matches!(child.try_wait(), Ok(None)) {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    res
+}
+
+/// Zustand eines schon laufenden Tor, für `--doctor`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Status {
+    pub progress: u8,
+    /// Tors Beschreibung des Schritts („Done“, „Loading relay descriptors“).
+    pub summary: String,
+    pub version: String,
+    /// Siehe [`TorInstance::version_status`].
+    pub recommended: String,
+    /// Fertige Circuits für normalen Verkehr.
+    pub circuits: usize,
+}
+
+pub fn status(control_port: u16, cookie: &Path) -> Result<Status, String> {
+    let mut c = Control::connect(control_port, cookie)?;
+    let (progress, summary) = parse_bootstrap(&c.getinfo("status/bootstrap-phase")?);
+    let (version, recommended) = parse_version_status(&c.getinfo("version status/version/current")?);
+    let circuits = c.getinfo("circuit-status")?.iter().filter(|l| l.contains(" BUILT ") && is_traffic(l)).count();
+    Ok(Status { progress, summary, version, recommended, circuits })
+}
+
+/// `NOTICE BOOTSTRAP PROGRESS=45 TAG=… SUMMARY="Asking for relay descriptors"` → (45, "Asking …").
+fn parse_bootstrap(lines: &[String]) -> (u8, String) {
+    let line = lines.iter().find(|l| l.contains("PROGRESS=")).map(String::as_str).unwrap_or("");
+    let progress = line.split_whitespace().find_map(|w| w.strip_prefix("PROGRESS=")).and_then(|p| p.parse().ok()).unwrap_or(0);
+    let summary = line.split_once("SUMMARY=\"").and_then(|(_, r)| r.split_once('"')).map(|(s, _)| s).unwrap_or("");
+    (progress, summary.to_string())
+}
+
 /// Land einer IP laut Tors GeoIP, über eine eigene Control-Verbindung
 /// (damit ein Hintergrund-Thread den Worker nicht blockiert).
 pub fn geoip_lookup(control_port: u16, cookie: &Path, ip: &str) -> Result<Option<&'static str>, String> {
     if ip.is_empty() || !ip.chars().all(|c| c.is_ascii_hexdigit() || c == '.' || c == ':') {
-        return Err(tf!("ungültige IP: {ip}", "invalid IP: {ip}"));
+        return Err(tf!("ungültige IP: {ip}", "invalid IP: {ip}"; ip));
     }
     let mut c = Control::connect(control_port, cookie)?;
     let mut cc = None;
@@ -154,7 +271,7 @@ impl TorInstance {
                 for (port, name) in [(s.socks_port, SOCKS_SOCK), (s.control_port, CONTROL_SOCK)] {
                     let sock = s.data_dir.join(name);
                     let _ = fs::remove_file(&sock);
-                    fwd.push(Forward::unix(port, sock).map_err(|e| tf!("127.0.0.1:{port}: {e} (Port belegt?)", "127.0.0.1:{port}: {e} (port in use?)"))?);
+                    fwd.push(Forward::unix(port, sock).map_err(|e| tf!("127.0.0.1:{port}: {e} (Port belegt?)", "127.0.0.1:{port}: {e} (port in use?)"; port, e))?);
                 }
                 // `ip netns exec` und `setpriv` ersetzen sich per exec durch tor: Die PID ist Tors.
                 let mut c = crate::vpn::sys("ip");
@@ -180,7 +297,7 @@ impl TorInstance {
             Ok((a, b)) => cmd.stdout(a).stderr(b),
             Err(_) => cmd.stdout(Stdio::null()).stderr(Stdio::null()),
         };
-        let mut child = cmd.spawn().map_err(|e| tf!("tor starten: {e} (ist tor installiert?)", "starting tor: {e} (is tor installed?)"))?;
+        let mut child = cmd.spawn().map_err(|e| tf!("tor starten: {e} (ist tor installiert?)", "starting tor: {e} (is tor installed?)"; e))?;
 
         // Warten bis der Control-Port lauscht und das Cookie existiert.
         let cookie_path = Self::cookie_path(s);
@@ -192,7 +309,7 @@ impl TorInstance {
                 let p = torrc_path.display();
                 return Err(tf!(
                     "tor beendet sich sofort ({status}): {why} – `tor -f {p}` manuell testen.",
-                    "tor exits right away ({status}): {why} – try `tor -f {p}` by hand."
+                    "tor exits right away ({status}): {why} – try `tor -f {p}` by hand."; status, why, p
                 ));
             }
             if cookie_path.exists() {
@@ -214,7 +331,7 @@ impl TorInstance {
             };
             match Forward::http(port, up) {
                 Ok(f) => fwd.push(f),
-                Err(e) => http_error = Some(tf!("HTTP-Proxy 127.0.0.1:{port}: {e} (Port belegt?)", "HTTP proxy 127.0.0.1:{port}: {e} (port in use?)")),
+                Err(e) => http_error = Some(tf!("HTTP-Proxy 127.0.0.1:{port}: {e} (Port belegt?)", "HTTP proxy 127.0.0.1:{port}: {e} (port in use?)"; port, e)),
             }
         }
         let stream_names = Arc::new(Mutex::new(StreamNames::new()));
@@ -248,13 +365,7 @@ impl TorInstance {
     }
 
     pub fn bootstrap(&mut self) -> Result<u8, String> {
-        let lines = self.ctl.getinfo("status/bootstrap-phase")?;
-        let pct = lines
-            .iter()
-            .find_map(|l| l.split_whitespace().find_map(|w| w.strip_prefix("PROGRESS=")))
-            .and_then(|p| p.parse().ok())
-            .unwrap_or(0);
-        Ok(pct)
+        Ok(parse_bootstrap(&self.ctl.getinfo("status/bootstrap-phase")?).0)
     }
 
     /// Bisher über Tor gelesene und geschriebene Bytes (für die Anzeige ↓/↑).
@@ -427,8 +538,6 @@ impl TorInstance {
     }
 }
 
-/// Grund für einen gescheiterten Tor-Start aus dessen Ausgaben, ohne Zeitstempel. Die letzte
-/// Warnung zählt: Die `[err]`-Zeile danach sagt meist nur „see warnings above“.
 /// Eigene Control-Verbindung nur für STREAM-Ereignisse; endet, wenn Tor sie schließt.
 fn watch_streams(port: u16, cookie: &Path, names: &Mutex<StreamNames>) {
     let Ok(mut c) = Control::connect(port, cookie) else { return };
@@ -447,6 +556,8 @@ fn watch_streams(port: u16, cookie: &Path, names: &Mutex<StreamNames>) {
     }
 }
 
+/// Grund für einen gescheiterten Tor-Start aus dessen Ausgaben, ohne Zeitstempel. Die letzte
+/// Warnung zählt: Die `[err]`-Zeile danach sagt meist nur „see warnings above“.
 fn last_problem(files: &[&Path]) -> Option<String> {
     let lines: Vec<String> = files
         .iter()
@@ -470,6 +581,10 @@ pub const DNS_PORT: u16 = 9053;
 pub const VIRTUAL_NET: &str = "10.128.0.0/10";
 const CONTROL_SOCK: &str = "control.sock";
 
+fn geoip_lines(dir: &Path) -> String {
+    format!("GeoIPFile {}\nGeoIPv6File {}\n", dir.join("geoip").display(), dir.join("geoip6").display())
+}
+
 fn torrc(s: &TorSettings, sel: &Selection, unix_sockets: bool, opts: &StartOpts) -> String {
     let (socks, control) = if unix_sockets {
         (
@@ -487,7 +602,7 @@ fn torrc(s: &TorSettings, sel: &Selection, unix_sockets: bool, opts: &StartOpts)
         s.data_dir.join("notice.log").display(),
     );
     if let Some(d) = &s.geoip {
-        t.push_str(&format!("GeoIPFile {}\nGeoIPv6File {}\n", d.join("geoip").display(), d.join("geoip6").display()));
+        t.push_str(&geoip_lines(d));
     }
     t.push_str(&sel.torrc(s.middle_supported, opts.bridges.is_none()));
     if let Some(b) = &opts.bridges {
@@ -559,7 +674,7 @@ impl Control {
         stream.set_read_timeout(Some(Duration::from_secs(10))).ok();
         let writer = stream.try_clone().map_err(|e| e.to_string())?;
         let mut c = Self { reader: BufReader::with_capacity(64 * 1024, stream), writer };
-        let cookie = fs::read(cookie).map_err(|e| tf!("Cookie lesen: {e}", "Reading cookie: {e}"))?;
+        let cookie = fs::read(cookie).map_err(|e| tf!("Cookie lesen: {e}", "Reading cookie: {e}"; e))?;
         let hex = cookie.iter().fold(String::with_capacity(cookie.len() * 2), |mut s, b| {
             use std::fmt::Write as _;
             let _ = write!(s, "{b:02X}");
@@ -586,7 +701,7 @@ impl Control {
     fn command_with(&mut self, cmd: &str, f: impl FnMut(&str)) -> Result<(), String> {
         self.writer
             .write_all(format!("{cmd}\r\n").as_bytes())
-            .map_err(|e| tf!("Control-Port: {e}", "Control port: {e}"))?;
+            .map_err(|e| tf!("Control-Port: {e}", "Control port: {e}"; e))?;
         read_reply(&mut self.reader, f)
     }
 }
@@ -622,11 +737,11 @@ pub fn version_warning(version: &str, status: &str) -> Option<String> {
     match status {
         "obsolete" => Some(tf!(
             "Tor {v} ist veraltet und wird nicht mehr unterstützt – bitte aktualisieren (z. B. aus deb.torproject.org).",
-            "Tor {v} is obsolete and no longer supported – please update (e.g. from deb.torproject.org)."
+            "Tor {v} is obsolete and no longer supported – please update (e.g. from deb.torproject.org)."; v
         )),
         "old" | "unrecommended" => Some(tf!(
             "Tor {v} wird vom Tor-Netz nicht mehr empfohlen – ein Update bringt Sicherheitskorrekturen (z. B. aus deb.torproject.org).",
-            "Tor {v} is no longer recommended by the Tor network – an update brings security fixes (e.g. from deb.torproject.org)."
+            "Tor {v} is no longer recommended by the Tor network – an update brings security fixes (e.g. from deb.torproject.org)."; v
         )),
         _ => None,
     }
@@ -638,7 +753,7 @@ fn read_reply(r: &mut impl BufRead, mut f: impl FnMut(&str)) -> Result<(), Strin
     let mut in_data = false;
     loop {
         buf.clear();
-        let n = r.read_line(&mut buf).map_err(|e| tf!("Control-Port: {e}", "Control port: {e}"))?;
+        let n = r.read_line(&mut buf).map_err(|e| tf!("Control-Port: {e}", "Control port: {e}"; e))?;
         if n == 0 {
             return Err(t!("Control-Port geschlossen", "Control port closed").into());
         }
@@ -701,6 +816,17 @@ mod tests {
         crate::i18n::set(crate::i18n::Lang::En);
         assert!(version_warning("0.4.8.9", "obsolete").unwrap().contains("is obsolete"));
         crate::i18n::set(crate::i18n::Lang::De);
+    }
+
+    #[test]
+    fn versions_and_bootstrap_phase() {
+        assert_eq!(parse_version("Tor version 0.4.9.15.\nThis build …").as_deref(), Some("0.4.9.15"));
+        assert_eq!(parse_version("Tor version 0.4.8.10 (git-1234).").as_deref(), Some("0.4.8.10"));
+        assert_eq!(parse_version("nix"), None);
+        let l = |s: &str| vec![s.to_string()];
+        let line = "status/bootstrap-phase=NOTICE BOOTSTRAP PROGRESS=45 TAG=requesting_descriptors SUMMARY=\"Asking for relay descriptors\"";
+        assert_eq!(parse_bootstrap(&l(line)), (45, "Asking for relay descriptors".into()));
+        assert_eq!(parse_bootstrap(&l("status/bootstrap-phase=kaputt")), (0, String::new()));
     }
 
     #[test]

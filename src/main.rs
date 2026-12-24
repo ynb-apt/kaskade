@@ -6,6 +6,7 @@ mod appnet;
 mod bridges;
 mod browser;
 mod countries;
+mod doctor;
 mod fwd;
 mod geo;
 mod headless;
@@ -17,6 +18,7 @@ mod relays;
 mod screenshots;
 mod selection;
 mod signals;
+mod spread;
 mod store;
 mod sys;
 mod theme;
@@ -25,7 +27,7 @@ mod ui;
 mod vpn;
 mod worker;
 
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Duration;
@@ -68,12 +70,14 @@ Optionen:
   --http-port <port>         HTTP-Proxy (Standard: SOCKS-Port + 2, also 9252; abschaltbar mit o)
   --tor-browser <ordner>     Tor Browser hier statt an den üblichen Orten suchen
   --marker <stil>            Kartenstil: braille (Standard), halfblock, dot
-  --lang <de|en>             Sprache (Standard: Systemsprache; umschaltbar mit o)
+  --lang <de|en|es|fr>       Sprache (Standard: Systemsprache; umschaltbar mit o)
   --allow-tor-without-vpn    Tor ohne VPN starten, obwohl VPN-Configs vorhanden sind
   --setup-mullvad            Mullvad einrichten: fragt die Kontonummer (unsichtbar), meldet
                              einen Schlüssel an und schreibt Configs nach <configs>/mullvad/
     --countries <de,ch,…>    dabei nur diese Länder (Standard: alle)
     --per-country <n>        dabei Server je Land (Standard: 2, 0 = alle)
+  --doctor                   Tor, Bridges, VPN und Rechte prüfen und einen Bericht ausgeben, der in ein
+                             Issue passt (ohne IPs, Schlüssel und Namen; ohne Netzverbindung)
   -V, --version              Version anzeigen
   -h, --help                 Diese Hilfe
 
@@ -113,12 +117,14 @@ Options:
   --http-port <port>         HTTP proxy (default: SOCKS port + 2, i.e. 9252; can be turned off with o)
   --tor-browser <dir>        Look for Tor Browser here instead of the usual places
   --marker <style>           Map style: braille (default), halfblock, dot
-  --lang <de|en>             Language (default: system language; can be changed with o)
+  --lang <de|en|es|fr>       Language (default: system language; can be changed with o)
   --allow-tor-without-vpn    Start Tor without a VPN even though VPN configs exist
   --setup-mullvad            Set up Mullvad: asks for the account number (hidden), registers
                              a key and writes configs to <configs>/mullvad/
     --countries <de,ch,…>    only these countries (default: all)
     --per-country <n>        servers per country (default: 2, 0 = all)
+  --doctor                   Check Tor, bridges, VPN and permissions and print a report that fits
+                             into an issue (no IPs, keys or names; no network connection)
   -V, --version              Show the version
   -h, --help                 This help
 
@@ -130,6 +136,16 @@ o opens the extras: Tor Browser, run a program over Tor, speed test, block count
 bridges, auto-reconnect, notifications, route timer, HTTP proxy, colors, language.
 Without colors: NO_COLOR=1. More: man kaskade.
 ";
+
+/// Text zu `--help`. In den Sprachdateien wäre er ein einziger riesiger Eintrag, deshalb eigene Dateien.
+fn help(l: Lang) -> &'static str {
+    match l {
+        Lang::De => HELP_DE,
+        Lang::En => HELP_EN,
+        Lang::Es => include_str!("../lang/help.es.txt"),
+        Lang::Fr => include_str!("../lang/help.fr.txt"),
+    }
+}
 
 struct Args {
     configs: Option<PathBuf>,
@@ -145,6 +161,7 @@ struct Args {
     countries: Vec<&'static str>,
     per_country: Option<usize>,
     headless: bool,
+    doctor: bool,
     user: Option<String>,
     /// Länder von der Kommandozeile, je Rolle; None: nicht angegeben.
     roles: [Option<Vec<&'static str>>; 4],
@@ -176,15 +193,16 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
         countries: Vec::new(),
         per_country: None,
         headless: false,
+        doctor: false,
         user: None,
         roles: Default::default(),
     };
     let mut it = args.into_iter();
     while let Some(arg) = it.next() {
-        let mut val = |name: &str| it.next().ok_or(tf!("{name} braucht einen Wert", "{name} needs a value"));
+        let mut val = |name: &str| it.next().ok_or(tf!("{name} braucht einen Wert", "{name} needs a value"; name));
         match arg.as_str() {
             "-h" | "--help" => {
-                print!("{}", t!(HELP_DE, HELP_EN));
+                print!("{}", help(i18n::get()));
                 std::process::exit(0);
             }
             "-V" | "--version" => {
@@ -196,13 +214,14 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
             "--control-port" => a.control_port = val("--control-port")?.parse().map_err(|_| bad_port())?,
             "--marker" => {
                 let v = val("--marker")?;
-                let e = tf!("unbekannter Stil {v} (braille, halfblock, dot)", "unknown style {v} (braille, halfblock, dot)");
+                let e = tf!("unbekannter Stil {v} (braille, halfblock, dot)", "unknown style {v} (braille, halfblock, dot)"; v);
                 a.marker = Some(MarkerStyle::parse(&v).ok_or(e)?);
             }
             // Die Sprache gilt da schon (pick_lang), hier nur prüfen.
             "--lang" => {
                 let v = val("--lang")?;
-                Lang::parse(&v).ok_or(tf!("unbekannte Sprache {v} (de, en)", "unknown language {v} (de, en)"))?;
+                let known = Lang::ALL.map(Lang::key).join(", ");
+                Lang::parse(&v).ok_or(tf!("unbekannte Sprache {v} ({known})", "unknown language {v} ({known})"; v, known))?;
             }
             "--allow-tor-without-vpn" => a.allow_tor_without_vpn = true,
             "-c" | "--connect" => a.connect = true,
@@ -213,15 +232,16 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
             "--countries" => a.countries = country_list(&val("--countries")?)?,
             "--per-country" => {
                 let v = val("--per-country")?;
-                a.per_country = Some(v.parse().map_err(|_| tf!("--per-country: keine Zahl: {v}", "--per-country: not a number: {v}"))?);
+                a.per_country = Some(v.parse().map_err(|_| tf!("--per-country: keine Zahl: {v}", "--per-country: not a number: {v}"; v))?);
             }
             "--headless" => a.headless = true,
+            "--doctor" => a.doctor = true,
             "--user" => a.user = Some(val("--user")?),
             role @ ("--entry" | "--middle" | "--exit" | "--exclude") => {
                 let i = ["--entry", "--middle", "--exit", "--exclude"].iter().position(|r| *r == role).unwrap_or(0);
                 a.roles[i] = Some(country_list(&val(role)?)?);
             }
-            other => return Err(tf!("Unbekannte Option: {other} (--help)", "Unknown option: {other} (--help)")),
+            other => return Err(tf!("Unbekannte Option: {other} (--help)", "Unknown option: {other} (--help)"; other)),
         }
     }
     if !a.setup_mullvad && (!a.countries.is_empty() || a.per_country.is_some()) {
@@ -238,7 +258,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
         if let Some(cc) = sel.exclude.iter().find(|cc| sel.entry.contains(cc) || sel.middle.contains(cc) || sel.exit.contains(cc)) {
             return Err(tf!(
                 "{cc} steht in --exclude und zugleich in einer Rolle.",
-                "{cc} is in --exclude and in a role at the same time."
+                "{cc} is in --exclude and in a role at the same time."; cc
             ));
         }
     }
@@ -248,6 +268,9 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
     }
     if a.headless && a.setup_mullvad {
         return Err(t!("--headless und --setup-mullvad passen nicht zusammen.", "--headless and --setup-mullvad don't go together.").into());
+    }
+    if a.doctor && (a.headless || a.setup_mullvad) {
+        return Err(t!("--doctor geht nicht mit --headless oder --setup-mullvad.", "--doctor doesn't go together with --headless or --setup-mullvad.").into());
     }
     let ports = [a.socks_port, a.control_port, a.http_port.unwrap_or(a.socks_port.wrapping_add(2))];
     if ports[0] == ports[1] || ports[0] == ports[2] || ports[1] == ports[2] {
@@ -266,7 +289,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
 fn country_list(v: &str) -> Result<Vec<&'static str>, String> {
     let mut out = Vec::new();
     for t in v.split([',', ' ', ';']).filter(|t| !t.is_empty()) {
-        let cc = countries::normalize(t).ok_or(tf!("unbekanntes Land: {t} (ISO-Code wie de, ch, se)", "unknown country: {t} (ISO code like de, ch, se)"))?;
+        let cc = countries::normalize(t).ok_or(tf!("unbekanntes Land: {t} (ISO-Code wie de, ch, se)", "unknown country: {t} (ISO code like de, ch, se)"; t))?;
         if !out.contains(&cc) {
             out.push(cc);
         }
@@ -394,7 +417,7 @@ fn main() -> io::Result<()> {
                 "--user only works as root (e.g. in the systemd service kaskade@.service)."
             )
             .to_string(),
-            None => tf!("--user: unbekannter User {name}", "--user: unknown user {name}"),
+            None => tf!("--user: unbekannter User {name}", "--user: unknown user {name}"; name),
             Some(_) => String::new(),
         };
         if !why.is_empty() {
@@ -422,6 +445,27 @@ fn main() -> io::Result<()> {
             }
         }
     }
+    if args.doctor {
+        let user = service_user.as_ref().map(|(name, _)| name.clone());
+        let env_user = || ["SUDO_USER", "USER", "USERNAME"].iter().find_map(|k| env::var(k).ok());
+        let report = doctor::report(&doctor::Input {
+            home: &home,
+            config_dir: &args.configs.clone().unwrap_or_else(|| home.join(".config/kaskade")),
+            run_dir: &run_dir,
+            is_root,
+            sudo_ids,
+            uid,
+            user: user.or_else(env_user),
+            ports: [args.socks_port, args.control_port, args.http_port.unwrap_or(args.socks_port.wrapping_add(2))],
+            tor_browser: args.tor_browser.as_deref(),
+            state: &state,
+        });
+        let color = io::stdout().is_terminal() && env::var_os("NO_COLOR").is_none_or(|v| v.is_empty());
+        println!("{}", report.render(color));
+        // Nicht Teil des Berichts: So bleibt `kaskade --doctor > bericht.txt` sauber.
+        eprintln!("{}", doctor::footer());
+        std::process::exit(i32::from(report.count(doctor::Mark::Bad) > 0));
+    }
     fs::create_dir_all(&run_dir)?;
 
     let profiles_path = home.join(".config/kaskade/profiles.conf");
@@ -438,12 +482,12 @@ fn main() -> io::Result<()> {
                         "{}",
                         tf!(
                             "Profil „{want}“ gibt es nicht – noch keine Profile gespeichert (in kaskade: p).",
-                            "There is no profile “{want}” – no profiles saved yet (in kaskade: p)."
+                            "There is no profile “{want}” – no profiles saved yet (in kaskade: p)."; want
                         )
                     );
                 } else {
                     let list = names.join("\n");
-                    eprintln!("{}", tf!("Profil „{want}“ gibt es nicht. Vorhanden:\n{list}", "There is no profile “{want}”. Available:\n{list}"));
+                    eprintln!("{}", tf!("Profil „{want}“ gibt es nicht. Vorhanden:\n{list}", "There is no profile “{want}”. Available:\n{list}"; want, list));
                 }
                 std::process::exit(2);
             }
@@ -451,13 +495,14 @@ fn main() -> io::Result<()> {
     };
     let cache_path = home.join(".cache/kaskade/relays.tsv");
     let config_dir = args.configs.clone().unwrap_or_else(|| home.join(".config/kaskade"));
-    let (mut providers, mut configs, mut warnings) = vpn::discover(&config_dir);
+    let (mut providers, mut configs, warnings) = vpn::discover(&config_dir);
+    let mut warnings: Vec<String> = warnings.iter().map(vpn::Warning::to_string).collect();
     // Das VPN braucht Netz-Namespaces, die gibt es nur unter Linux. Sonst nur Tor.
     if !cfg!(target_os = "linux") && !configs.is_empty() {
         let dir = config_dir.display();
         warnings = vec![tf!(
             "VPN vor Tor gibt es nur unter Linux – die Configs in {dir} bleiben unbenutzt.",
-            "A VPN in front of Tor is Linux only – the configs in {dir} stay unused."
+            "A VPN in front of Tor is Linux only – the configs in {dir} stay unused."; dir
         )];
         providers.clear();
         configs.clear();
@@ -529,9 +574,9 @@ fn main() -> io::Result<()> {
     let restored_note = (!restored.is_empty() && start_profile.is_none()).then(|| {
         let s = worker::summary(&restored);
         if from_args.is_some() || args.headless {
-            tf!("Auswahl: {s}", "Selection: {s}")
+            tf!("Auswahl: {s}", "Selection: {s}"; s)
         } else {
-            tf!("Letzte Auswahl: {s} (a: alles automatisch).", "Last selection: {s} (a: all automatic).")
+            tf!("Letzte Auswahl: {s} (a: alles automatisch).", "Last selection: {s} (a: all automatic)."; s)
         }
     });
     if from_args.is_some() {
@@ -565,7 +610,7 @@ fn main() -> io::Result<()> {
     }
     if has_configs {
         let (n, dir) = (app.configs.len(), config_dir.display());
-        app.log(Level::Info, tf!("{n} VPN-Configs aus {dir}", "{n} VPN configs from {dir}"));
+        app.log(Level::Info, tf!("VPN-Configs aus {dir}: {n}", "VPN configs from {dir}: {n}"; dir, n));
         if args.allow_tor_without_vpn && !args.headless {
             app.log(
                 Level::Info,
@@ -689,7 +734,7 @@ fn run_headless(
     let v = env!("CARGO_PKG_VERSION");
     let hello = tf!(
         "kaskade {v} ohne Fenster: {ports} · Ende mit SIGTERM oder Strg+C, neue Route mit SIGUSR1",
-        "kaskade {v} without a window: {ports} · stop with SIGTERM or Ctrl+C, new route with SIGUSR1"
+        "kaskade {v} without a window: {ports} · stop with SIGTERM or Ctrl+C, new route with SIGUSR1"; v, ports
     );
     app.logs.insert(0, (Level::Info, hello));
     // Status 2 wie bei falschen Optionen: Die systemd-Units starten dann nicht endlos neu.
@@ -750,6 +795,8 @@ mod tests {
         assert_eq!(parse("--setup-mullvad").is_ok(), cfg!(target_os = "linux"));
         assert_eq!(parse("--headless --user bob").unwrap().user.as_deref(), Some("bob"));
         assert!(parse("--user").is_err());
+        assert!(parse("--doctor --configs /x").unwrap().doctor);
+        assert!(parse("--doctor --headless").is_err());
         let opts = long_options(HELP_DE);
         for o in ["--entry", "--middle", "--exit", "--exclude", "--headless", "--user"] {
             assert!(opts.contains(&o), "{o} fehlt in der Hilfe");
@@ -793,7 +840,10 @@ mod tests {
     fn completions_and_man_pages_know_every_option() {
         let opts = long_options(HELP_EN);
         assert!(opts.len() >= 12 && opts.contains(&"--allow-tor-without-vpn"), "{opts:?}");
-        assert_eq!(opts, long_options(HELP_DE), "beide Hilfetexte haben dieselben Optionen");
+        for l in Lang::ALL {
+            assert_eq!(opts, long_options(help(l)), "der Hilfetext in {} hat dieselben Optionen", l.label());
+            assert!(help(l).contains(&format!("--lang <{}>", Lang::ALL.map(Lang::key).join("|"))), "{}", l.label());
+        }
         let files = [
             ("completions/kaskade.bash", include_str!("../completions/kaskade.bash")),
             ("completions/_kaskade", include_str!("../completions/_kaskade")),
@@ -911,5 +961,6 @@ mod tests {
         let args = |s: &str| s.split_whitespace().map(String::from).collect::<Vec<_>>();
         assert_eq!(pick_lang(&args("kaskade --lang en"), Some(Lang::De)), Lang::En);
         assert_eq!(pick_lang(&args("kaskade -c"), Some(Lang::En)), Lang::En);
+        assert_eq!(pick_lang(&args("kaskade --lang es"), None), Lang::Es);
     }
 }

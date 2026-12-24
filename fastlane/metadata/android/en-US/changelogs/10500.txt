@@ -1,0 +1,6 @@
+• Exit country per app (experimental): single apps leave Tor in a country of their own
+• WireGuard and bridges together
+• “Choice” shows how much of Tor your countries leave, and warns when it gets narrow
+• Diagnostic report for bug reports, without IP addresses, keys or server names
+• New: Spanish, French, Persian (machine-translated, corrections welcome)
+• Fixed: obfs4, Snowflake and meek could keep running after disconnecting

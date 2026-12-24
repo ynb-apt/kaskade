@@ -216,7 +216,7 @@ fn split_host(s: &str, default: u16) -> Option<(String, u16)> {
 
 /// SOCKS5 ohne Anmeldung, Ziel als Name: Tor löst ihn selbst auf (kein DNS-Leck).
 fn socks_connect(up: &Upstream, host: &str, port: u16) -> Result<Box<dyn Sock>, String> {
-    let mut s = up.connect().map_err(|e| tf!("Tor nicht erreichbar: {e}", "Tor not reachable: {e}"))?;
+    let mut s = up.connect().map_err(|e| tf!("Tor nicht erreichbar: {e}", "Tor not reachable: {e}"; e))?;
     let io = |e: io::Error| format!("SOCKS: {e}");
     if host.len() > 255 {
         return Err(t!("Hostname zu lang", "host name too long").into());
@@ -240,7 +240,7 @@ fn socks_connect(up: &Upstream, host: &str, port: u16) -> Result<Box<dyn Sock>, 
             3 | 4 => t!("Tor: Ziel nicht erreichbar", "Tor: target unreachable").into(),
             5 => t!("Tor: Verbindung abgelehnt", "Tor: connection refused").into(),
             6 => t!("Tor: Zeitüberschreitung", "Tor: timed out").into(),
-            n => tf!("Tor: SOCKS-Fehler {n}", "Tor: SOCKS error {n}"),
+            n => tf!("Tor: SOCKS-Fehler {n}", "Tor: SOCKS error {n}"; n),
         });
     }
     // Gebundene Adresse überspringen.
@@ -379,7 +379,9 @@ mod tests {
             assert_eq!(got, "echo:hallo");
         }
         drop(fwd);
-        TcpListener::bind(("127.0.0.1", port)).expect("Port nach Drop frei");
+        // Startet ein anderer Test gerade ein Programm, erbt es den Port für den Moment bis zu exec().
+        let free = || TcpListener::bind(("127.0.0.1", port)).is_ok();
+        assert!((0..100).any(|_| free() || { thread::sleep(std::time::Duration::from_millis(10)); false }), "Port nach Drop frei");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

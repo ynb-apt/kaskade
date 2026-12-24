@@ -1,6 +1,6 @@
 [package]
 name = "kaskade"
-version = "1.4.0"
+version = "1.5.0"
 edition = "2021"
 rust-version = "1.85"
 resolver = "3"
@@ -11,13 +11,15 @@ repository = "https://github.com/ynb-apt/kaskade"
 readme = "README.md"
 keywords = ["tor", "tui", "wireguard", "privacy", "vpn"]
 categories = ["command-line-utilities", "network-programming"]
-# Was auf crates.io landet: Code, Kartendaten, Demo-Relays für die Bild-Tests, Manpages,
+# Was auf crates.io landet: Code, Kartendaten, Sprachen, Beispiele für die Tests (tools/*.tsv), Manpages,
 # Vervollständigung, systemd-Units und die Paket-Skripte (die Tests lesen sie mit include_str!).
 # Bilder, übrige Werkzeuge und werbung/ bleiben weg.
 include = [
     "/src/",
     "/assets/world.bin",
+    "/lang/",
     "/tools/demo-relays.tsv",
+    "/tools/redact-cases.tsv",
     "/tools/deb.sh",
     "/tools/rpm.sh",
     "/tools/aur.sh",

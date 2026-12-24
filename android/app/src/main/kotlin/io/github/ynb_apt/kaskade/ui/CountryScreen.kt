@@ -54,6 +54,9 @@ import io.github.ynb_apt.kaskade.R
 import io.github.ynb_apt.kaskade.RelayStats
 import io.github.ynb_apt.kaskade.Role
 import io.github.ynb_apt.kaskade.Selection
+import io.github.ynb_apt.kaskade.Spread
+import io.github.ynb_apt.kaskade.shareText
+import java.util.Locale
 import kotlin.math.ln
 
 /**
@@ -65,7 +68,8 @@ fun CountryScreen(
     tab: Tab,
     selection: Selection,
     relays: RelayStats,
-    german: Boolean,
+    bridges: Boolean,
+    locale: Locale,
     onTab: (Tab) -> Unit,
     onChange: (Selection) -> Unit,
     onBack: () -> Unit,
@@ -111,7 +115,7 @@ fun CountryScreen(
                 val bg by animateColorAsState(if (active) t.color() else Color.Transparent, tween(250), label = "tab")
                 val n = t.list(selection).size
                 Text(
-                    t.label() + if (n > 0) " $n" else "",
+                    t.label() + if (n > 0) " ${digits(n)}" else "",
                     Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(6.dp))
@@ -179,10 +183,25 @@ fun CountryScreen(
             }
         }
 
-        val available = tab.role?.let { selection.available(it, relays) }
-        when {
-            relays.isEmpty -> Hint(stringResource(R.string.no_stats), K.Dim)
-            available != null && available < MIN_RELAYS -> Hint("⚠ " + pluralStringResource(R.plurals.few_relays, available, available), K.Warn)
+        val spread = remember(selection, relays, bridges) { if (relays.isEmpty || selection.isEmpty) null else Spread(selection, relays, bridges) }
+        if (relays.isEmpty) {
+            Hint(stringResource(R.string.no_stats), K.Dim)
+        } else if (spread != null) {
+            // Links die ganze Auswahl, rechts, was für diese Position übrig bleibt.
+            val left = tab.role?.let { spread[it] }
+            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                SpreadLine(spread, odds = false, style = MaterialTheme.typography.bodySmall)
+                if (left != null && left.share < 1) {
+                    Text(
+                        pluralStringResource(countLabel(tab), left.relays, left.relays) + " · " + shareText(left.share, uiLocale()),
+                        color = K.Faint,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+            if (left != null && chosen.isNotEmpty() && left.relays < MIN_RELAYS) {
+                Hint("⚠ " + pluralStringResource(R.plurals.few_relays, left.relays, left.relays), K.Warn)
+            }
         }
 
         if (tab == Tab.Exclude) {
@@ -224,11 +243,11 @@ fun CountryScreen(
             },
         )
 
-        val rows = remember(query, relays, tab) { sortedCountries(tab, relays).filter { Countries.matches(it, query) } }
+        val rows = remember(query, relays, tab) { sortedCountries(tab, relays).filter { Countries.matches(it, query, locale) } }
         val most = remember(relays, tab) { Countries.all.maxOfOrNull { count(tab, relays, it.code) } ?: 0 }
         LazyColumn(Modifier.weight(1f).padding(top = 6.dp)) {
             items(rows, key = { it.code }) { c ->
-                CountryRow(c, tab, selection, relays, most, german) { toggle(c.code) }
+                CountryRow(c, tab, selection, relays, most, locale) { toggle(c.code) }
             }
             item {
                 Text(
@@ -253,7 +272,7 @@ private fun Hint(text: String, color: Color) {
  * dünner Balken (logarithmisch, damit auch kleine Länder sichtbar bleiben).
  */
 @Composable
-private fun CountryRow(c: Country, tab: Tab, sel: Selection, relays: RelayStats, most: Int, german: Boolean, onClick: () -> Unit) {
+internal fun CountryRow(c: Country, tab: Tab, sel: Selection, relays: RelayStats, most: Int, locale: Locale, onClick: () -> Unit) {
     val on = c.code in tab.list(sel)
     val n = count(tab, relays, c.code)
     val color = tab.color()
@@ -273,7 +292,7 @@ private fun CountryRow(c: Country, tab: Tab, sel: Selection, relays: RelayStats,
             Text(" ${flag(c.code)} ", style = MaterialTheme.typography.bodyLarge)
             Text(c.code.uppercase(), Modifier.width(30.dp), color = if (on) color else K.Text, fontWeight = FontWeight.Bold)
             Text(
-                if (german) c.nameDe else c.nameEn,
+                Countries.name(c.code, locale),
                 Modifier.weight(1f),
                 color = if (empty) K.Dim else K.Text,
                 maxLines = 1,
@@ -296,11 +315,13 @@ private fun CountryRow(c: Country, tab: Tab, sel: Selection, relays: RelayStats,
             val share = if (n == 0) 0f else (ln(n + 1f) / ln(most + 1f)).coerceIn(0.03f, 1f)
             Canvas(Modifier.padding(top = 6.dp, start = 36.dp).fillMaxWidth().height(3.dp)) {
                 drawRoundRect(K.Border.copy(alpha = 0.35f), cornerRadius = CornerRadius(2.dp.toPx()))
-                drawRoundRect(
-                    (if (on) color else color.copy(alpha = 0.45f)),
-                    size = Size(size.width * share, size.height),
-                    cornerRadius = CornerRadius(2.dp.toPx()),
-                )
+                inReadingDirection {
+                    drawRoundRect(
+                        (if (on) color else color.copy(alpha = 0.45f)),
+                        size = Size(size.width * share, size.height),
+                        cornerRadius = CornerRadius(2.dp.toPx()),
+                    )
+                }
             }
         }
     }
@@ -317,7 +338,7 @@ private fun count(tab: Tab, relays: RelayStats, cc: String): Int {
 }
 
 /** Länder mit den meisten passenden Relays zuerst; ohne Relay-Zahlen alphabetisch nach Code. */
-private fun sortedCountries(tab: Tab, relays: RelayStats): List<Country> =
+internal fun sortedCountries(tab: Tab, relays: RelayStats): List<Country> =
     if (relays.isEmpty) {
         Countries.all
     } else {

@@ -1,5 +1,9 @@
 package io.github.ynb_apt.kaskade
 
+import android.content.Context
+import java.text.Normalizer
+import java.util.Locale
+
 /** Ein Land mit ungefährer Position für die Karte (meist Hauptstadt bzw. typischer Server-Standort). */
 data class Country(
     val code: String,
@@ -24,9 +28,18 @@ object Countries {
 
     fun byCode(code: String): Country? = normalize(code)?.let { byCode[it] }
 
-    /** Name in der Sprache der Oberfläche; unbekannte Codes groß geschrieben. */
-    fun name(code: String, german: Boolean): String =
-        byCode(code)?.let { if (german) it.nameDe else it.nameEn } ?: code.uppercase()
+    /**
+     * Name in der Sprache der Oberfläche; unbekannte Codes groß geschrieben. Deutsch und Englisch
+     * wie in der Desktop-Version (kurz), alle anderen Sprachen kennt Android selbst.
+     */
+    fun name(code: String, locale: Locale): String {
+        val c = byCode(code) ?: return code.uppercase()
+        return when (locale.language) {
+            "de" -> c.nameDe
+            "en" -> c.nameEn
+            else -> Locale.Builder().setRegion(c.code.uppercase()).build().getDisplayCountry(locale).ifEmpty { c.nameEn }
+        }
+    }
 
     /** Andere Namen für die Suche (wie ALIASES in src/countries.rs). */
     private val aliases = listOf(
@@ -37,11 +50,24 @@ object Countries {
         "tr" to "Türkiye", "ci" to "Côte d'Ivoire", "mk" to "Macedonia", "tl" to "East Timor",
     )
 
-    /** Passt das Land zur Suche? Code, deutscher und englischer Name und Aliasse. */
-    fun matches(c: Country, query: String): Boolean {
-        val q = query.trim().lowercase()
+    /** Kleinbuchstaben ohne Akzente: „mexico“ findet auch „México“. */
+    private fun fold(s: String): String =
+        Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).filterNot { it.category == CharCategory.NON_SPACING_MARK }
+
+    /** Passt das Land zur Suche? Code, Name auf Deutsch, Englisch und in [locale] und Aliasse. */
+    fun matches(c: Country, query: String, locale: Locale): Boolean {
+        val q = fold(query.trim())
         if (q.isEmpty()) return true
-        return c.code == q || c.nameDe.lowercase().contains(q) || c.nameEn.lowercase().contains(q) ||
-            aliases.any { it.first == c.code && it.second.lowercase().contains(q) }
+        return c.code == q || listOf(c.nameDe, c.nameEn, name(c.code, locale)).any { q in fold(it) } ||
+            aliases.any { it.first == c.code && q in fold(it.second) }
     }
 }
+
+/**
+ * Sprache der Texte, für Ländernamen und Zahlen. Auf einem italienischen Handy ist kaskade
+ * englisch, dann sollen auch die Länder englisch heißen.
+ */
+fun textLocale(device: Locale, code: String): Locale =
+    if (device.language == code) device else Locale.forLanguageTag(code)
+
+fun Context.textLocale(): Locale = textLocale(resources.configuration.locales[0], getString(R.string.language_code))

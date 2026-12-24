@@ -1,13 +1,13 @@
 package io.github.ynb_apt.kaskade
 
 /**
- * JNI-Brücke zu hev-socks5-tunnel (Git-Submodul unter src/main/jni). Namen und Signaturen gibt
- * hev-jni.c vor; es registriert die Funktionen beim Laden an dieser Klasse.
+ * JNI-Brücke zu hev-socks5-tunnel (Git-Submodul unter src/main/jni, gebaut zusammen mit app-exits.c).
+ * Namen und Signaturen gibt hev-jni.c vor; es registriert die Funktionen beim Laden an dieser Klasse.
  */
 @Suppress("FunctionName")
 object Tunnel {
     init {
-        System.loadLibrary("hev-socks5-tunnel")
+        System.loadLibrary("kaskade-tunnel")
     }
 
     /** Startet den Tunnel in einem eigenen Thread; [fd] ist die VPN-Schnittstelle. */

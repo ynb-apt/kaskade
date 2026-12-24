@@ -62,6 +62,20 @@ pub fn others_can_access(meta: &fs::Metadata) -> bool {
     }
 }
 
+/// UID des Besitzers; None ohne Unix.
+pub fn owner(meta: &fs::Metadata) -> Option<u32> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        Some(meta.uid())
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = meta;
+        None
+    }
+}
+
 /// Neue Dateien gleich mit diesen Rechten anlegen.
 pub fn create_mode(opts: &mut OpenOptions, mode: u32) -> &mut OpenOptions {
     #[cfg(unix)]

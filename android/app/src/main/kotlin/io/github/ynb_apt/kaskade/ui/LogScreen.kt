@@ -26,13 +26,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import io.github.ynb_apt.kaskade.R
 
-/** Protokoll mit Teilen-Knopf, damit Fehler auch ohne USB-Debugging sichtbar werden. */
+/**
+ * Protokoll, damit Fehler auch ohne USB-Debugging sichtbar werden. Geteilt wird es nur geschwärzt,
+ * als Teil des Diagnoseberichts.
+ */
 @Composable
-fun LogScreen(lines: List<String>, onShare: () -> Unit, onClear: () -> Unit, onBack: () -> Unit) {
+fun LogScreen(lines: List<String>, onReport: () -> Unit, onClear: () -> Unit, onBack: () -> Unit) {
     val list = rememberLazyListState()
     // Immer die neueste Zeile zeigen.
     LaunchedEffect(lines.size) {
@@ -72,28 +77,37 @@ fun LogScreen(lines: List<String>, onShare: () -> Unit, onClear: () -> Unit, onB
             if (lines.isEmpty()) {
                 Text(stringResource(R.string.log_empty), Modifier.padding(10.dp), color = K.Dim)
             } else {
+                val errors = errorWords()
                 LazyColumn(state = list, contentPadding = PaddingValues(10.dp)) {
                     items(lines) { line ->
                         Text(
                             line,
                             Modifier.padding(vertical = 2.dp),
-                            color = lineColor(line),
-                            style = MaterialTheme.typography.bodySmall,
+                            color = lineColor(line, errors),
+                            style = MaterialTheme.typography.bodySmall.ownDirection(),
                         )
                     }
                 }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TuiButton(stringResource(R.string.share), K.Entry, Modifier.weight(1f), enabled = lines.isNotEmpty(), onClick = onShare)
+            TuiButton(stringResource(R.string.diag_title), K.Entry, Modifier.weight(1.6f), onClick = onReport)
             GhostButton(stringResource(R.string.clear), K.Faint, Modifier.weight(1f), enabled = lines.isNotEmpty(), onClick = onClear)
         }
     }
 }
 
+/** Tor schreibt englisch: Auf Persisch läuft jede Zeile in ihrer eigenen Richtung. */
+internal fun TextStyle.ownDirection(): TextStyle = copy(textDirection = TextDirection.Content)
+
+/** Woran man eigene Fehlermeldungen in der Sprache der Oberfläche erkennt, für [lineColor]. */
+@Composable
+internal fun errorWords(): List<String> =
+    listOf(stringResource(R.string.log_error, ""), stringResource(R.string.log_crash)).map { it.trim() }
+
 /** Warnungen gelb, Fehler rot, sonst normal. */
-internal fun lineColor(line: String): Color = when {
-    "[ERR]" in line || " Error: " in line || " Fehler: " in line || "crashed" in line || "abgestürzt" in line -> K.Red
+internal fun lineColor(line: String, errors: List<String>): Color = when {
+    "[ERR]" in line || errors.any { it in line } -> K.Red
     "[WARN]" in line -> K.Warn
     else -> K.Text
 }

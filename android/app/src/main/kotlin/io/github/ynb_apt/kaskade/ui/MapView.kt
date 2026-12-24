@@ -20,6 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -195,10 +197,9 @@ fun WorldMapView(
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash), -flow * 2 * dash),
             )
         }
-        val label = TextStyle(fontFamily = Hack, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        for (m in markers) {
-            val p = screen(m.lon, m.lat)
-            if (p.x < -20 || p.y < -20 || p.x > size.width + 20 || p.y > size.height + 20) continue
+        val shown = markers.map { it to screen(it.lon, it.lat) }
+            .filter { (_, p) -> p.x >= -20 && p.y >= -20 && p.x <= size.width + 20 && p.y <= size.height + 20 }
+        for ((m, p) in shown) {
             val r = m.radius.toPx()
             if (m.excluded) {
                 val d = r * 0.8f
@@ -214,21 +215,37 @@ fun WorldMapView(
                 drawCircle(m.color, r, p)
                 if (m.label) drawCircle(K.Bg, r * 0.38f, p)
             }
-            if (m.label) {
-                val text = measurer.measure(m.cc.uppercase(), label.copy(color = m.color))
-                val pad = 3.dp.toPx()
-                val tl = p + Offset(r + 4.dp.toPx(), -text.size.height / 2f)
-                drawRoundRect(
-                    K.Bg.copy(alpha = 0.85f),
-                    topLeft = tl - Offset(pad, 1.dp.toPx()),
-                    size = androidx.compose.ui.geometry.Size(text.size.width + 2 * pad, text.size.height + 2.dp.toPx()),
-                    cornerRadius = CornerRadius(3.dp.toPx()),
-                )
-                drawText(text, topLeft = tl)
-            }
+        }
+        // Schilder zuletzt, damit kein Punkt sie verdeckt, und nie über einem anderen gewählten Land.
+        val label = TextStyle(fontFamily = Hack, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        val pad = Offset(3.dp.toPx(), 1.dp.toPx())
+        val taken = shown.filter { it.first.label }.map { (m, p) -> Rect(p, m.radius.toPx()) }.toMutableList()
+        for ((m, p) in shown) {
+            if (!m.label) continue
+            val text = measurer.measure(m.cc.uppercase(), label.copy(color = m.color))
+            val box = Size(text.size.width + 2 * pad.x, text.size.height + 2 * pad.y)
+            val at = placeLabel(p, m.radius.toPx() + 1.dp.toPx(), box, taken, Size(size.width.toFloat(), size.height.toFloat())) ?: continue
+            taken += at
+            drawRoundRect(K.Bg.copy(alpha = 0.85f), at.topLeft, at.size, CornerRadius(3.dp.toPx()))
+            drawText(text, topLeft = at.topLeft + pad)
         }
     }
 }
+
+/**
+ * Platz für das Schild eines Landes neben seinem Punkt [p]: rechts, links, darüber oder darunter, je
+ * nachdem, wo es ganz auf der Karte liegt und nichts aus [taken] verdeckt. null = nirgends; beim
+ * Hineinzoomen rücken die Punkte auseinander, dann erscheint es.
+ */
+internal fun placeLabel(p: Offset, gap: Float, box: Size, taken: List<Rect>, map: Size): Rect? =
+    sequenceOf(
+        Offset(p.x + gap, p.y - box.height / 2),
+        Offset(p.x - gap - box.width, p.y - box.height / 2),
+        Offset(p.x - box.width / 2, p.y - gap - box.height),
+        Offset(p.x - box.width / 2, p.y + gap),
+    ).map { Rect(it, box) }.firstOrNull { r ->
+        r.left >= 0 && r.top >= 0 && r.right <= map.width && r.bottom <= map.height && taken.none(r::overlaps)
+    }
 
 /** Punktgröße nach Relay-Zahl: mehr Relays, größerer Punkt. */
 fun markerRadius(relays: Int): Dp =

@@ -17,6 +17,8 @@ pub struct Counts {
     /// Tor wählt Relays nach diesem Gewicht: Der Anteil ist die Chance, gewählt zu werden.
     pub bw: u64,
     pub exit_bw: u64,
+    /// Bandbreite der Guards ohne Exit-Flag: Nur die nimmt Tor als Einstieg, solange Exits knapp sind.
+    pub guard_bw: u64,
 }
 
 /// Aggregierte Relay-Zahlen pro Land.
@@ -58,41 +60,27 @@ impl RelayStats {
         (total > 0).then(|| self.get(cc).exit_bw as f64 / total as f64)
     }
 
-    /// Was an Exit-Kapazität bleibt, wenn diese Länder gesperrt sind (nach Bandbreite, sonst Anzahl).
-    pub fn exit_share_without(&self, ccs: &[&str]) -> f64 {
-        let (all, gone): (u64, u64) = if self.exit_bw_total() > 0 {
-            (self.exit_bw_total(), ccs.iter().map(|c| self.get(c).exit_bw).sum())
-        } else {
-            (self.by_cc.values().map(|c| c.exits as u64).sum(), ccs.iter().map(|c| self.get(c).exits as u64).sum())
-        };
-        if all == 0 {
-            1.0
-        } else {
-            1.0 - gone as f64 / all as f64
-        }
-    }
-
-    /// Einfaches TSV für den Cache: `cc relays guards exits bw exit_bw` (Tab-getrennt).
+    /// Einfaches TSV für den Cache: `cc relays guards exits bw exit_bw guard_bw` (Tab-getrennt).
     pub fn to_tsv(&self) -> String {
-        let mut s = String::from("# kaskade relay-cache: cc relays guards exits bw exit_bw\n");
+        let mut s = String::from("# kaskade relay-cache: cc relays guards exits bw exit_bw guard_bw\n");
         for (cc, c) in &self.by_cc {
-            s.push_str(&format!("{cc}\t{}\t{}\t{}\t{}\t{}\n", c.relays, c.guards, c.exits, c.bw, c.exit_bw));
+            s.push_str(&format!("{cc}\t{}\t{}\t{}\t{}\t{}\t{}\n", c.relays, c.guards, c.exits, c.bw, c.exit_bw, c.guard_bw));
         }
-        s.push_str(&format!("??\t{}\t0\t0\t0\t0\n", self.unknown));
+        s.push_str(&format!("??\t{}\t0\t0\t0\t0\t0\n", self.unknown));
         s
     }
 
-    /// Liest auch das alte Format mit vier Spalten (ohne Bandbreite).
+    /// Liest auch die alten Formate mit vier (ohne Bandbreite) und sechs Spalten (ohne `guard_bw`).
     pub fn from_tsv(s: &str) -> Option<Self> {
         let mut st = RelayStats { from_cache: true, ..Default::default() };
         for line in s.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()) {
             let f: Vec<&str> = line.split('\t').collect();
-            if f.len() != 4 && f.len() != 6 {
+            if !matches!(f.len(), 4 | 6 | 7) {
                 return None;
             }
             let n = |i: usize| f[i].parse::<u32>().ok();
             let b = |i: usize| f.get(i).map_or(Some(0), |v| v.parse::<u64>().ok());
-            let c = Counts { relays: n(1)?, guards: n(2)?, exits: n(3)?, bw: b(4)?, exit_bw: b(5)? };
+            let c = Counts { relays: n(1)?, guards: n(2)?, exits: n(3)?, bw: b(4)?, exit_bw: b(5)?, guard_bw: b(6)? };
             st.total += c.relays;
             match countries::normalize(f[0]) {
                 Some(cc) => {
@@ -187,6 +175,8 @@ pub fn aggregate(relays: &[Relay]) -> RelayStats {
         c.bw += r.bw as u64;
         if r.exit {
             c.exit_bw += r.bw as u64;
+        } else if r.guard {
+            c.guard_bw += r.bw as u64;
         }
     }
     st
@@ -291,8 +281,9 @@ s Fast Running Valid";
         let st = aggregate(&p.relays);
         assert_eq!(st.total, 4);
         assert_eq!(st.unknown, 1);
-        assert_eq!(st.get("de"), Counts { relays: 1, guards: 0, exits: 0, bw: 3400, exit_bw: 0 });
-        assert_eq!(st.get("us"), Counts { relays: 2, guards: 2, exits: 1, bw: 12200, exit_bw: 12000 }, "BadExit zählt nicht als Exit-Kapazität");
+        assert_eq!(st.get("de"), Counts { relays: 1, guards: 0, exits: 0, bw: 3400, exit_bw: 0, guard_bw: 0 });
+        let us = Counts { relays: 2, guards: 2, exits: 1, bw: 12200, exit_bw: 12000, guard_bw: 200 };
+        assert_eq!(st.get("us"), us, "BadExit zählt nicht als Exit-Kapazität, ein Exit nicht als Guard-Kapazität");
         assert_eq!(st.ranked(), vec!["us", "de"]);
 
         let back = RelayStats::from_tsv(&st.to_tsv()).unwrap();
@@ -317,5 +308,9 @@ s Fast Running Valid";
     fn tsv_rejects_garbage() {
         assert!(RelayStats::from_tsv("").is_none());
         assert!(RelayStats::from_tsv("de\tx\t1\t1\n").is_none());
+        // Alte Caches: ohne Bandbreite, ohne Guard-Bandbreite.
+        let old = RelayStats::from_tsv("de\t3\t2\t1\t90\t40\nch\t1\t1\t0\n").unwrap();
+        assert_eq!(old.get("de"), Counts { relays: 3, guards: 2, exits: 1, bw: 90, exit_bw: 40, guard_bw: 0 });
+        assert_eq!(old.get("ch").bw, 0);
     }
 }

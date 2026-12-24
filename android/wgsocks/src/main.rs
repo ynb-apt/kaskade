@@ -4,12 +4,15 @@
 //! hinter einem WireGuard-VPN laufen kann, bekommt es `Socks5Proxy 127.0.0.1:<port>`: Alle
 //! Verbindungen zu Relays gehen dann an wgsocks, das sie über einen eigenen TCP/IP-Stack
 //! (smoltcp) durch den WireGuard-Tunnel (boringtun) schickt. Ohne root, ohne Tun-Schnittstelle.
+//! Mit Bridges benutzen die Transporte (obfs4, WebTunnel, meek, Snowflake) denselben Proxy; für
+//! sie löst wgsocks Namen im Tunnel auf und reicht UDP durch.
 //!
 //! Aufruf: `libwgsocks.so --config <wg.conf> [--listen 127.0.0.1:0] [--exit-with-stdin]`
 //! Zugangsdaten für den Proxy in `WGSOCKS_AUTH=<name>:<passwort>`, nicht in der Befehlszeile.
 //! Meldungen zeilenweise auf stdout: `LISTEN <port>`, `HANDSHAKE`, `EXPIRED`, `ERROR <text>`.
 //! Mit `--exit-with-stdin` endet wgsocks, sobald stdin zugeht, also wenn die App beendet wird.
 
+mod associate;
 mod conf;
 mod socks;
 mod tunnel;

@@ -5,6 +5,11 @@ data class Counts(
     val relays: Int = 0,
     val guards: Int = 0,
     val exits: Int = 0,
+    /** Konsens-Bandbreite aller Relays und der Exits; 0 in alten Caches. */
+    val bw: Long = 0,
+    val exitBw: Long = 0,
+    /** Bandbreite der Guards ohne Exit-Flag: Nur die nimmt Tor als Einstieg, solange Exits knapp sind. */
+    val guardBw: Long = 0,
 )
 
 /** Relay-Zahlen pro Land aus dem Tor-Konsens (wie RelayStats in src/relays.rs). */
@@ -18,15 +23,15 @@ data class RelayStats(
 
     val isEmpty: Boolean get() = byCc.isEmpty()
 
-    /** Einfaches TSV für den Cache: `cc relays guards exits` (Tab-getrennt). */
+    /** Einfaches TSV für den Cache, wie in der Desktop-Version (Tab-getrennt). */
     fun toTsv(): String = buildString {
-        append("# kaskade relay-cache: cc relays guards exits\n")
-        for ((cc, c) in byCc.toSortedMap()) append("$cc\t${c.relays}\t${c.guards}\t${c.exits}\n")
-        append("??\t$unknown\t0\t0\n")
+        append("# kaskade relay-cache: cc relays guards exits bw exit_bw guard_bw\n")
+        for ((cc, c) in byCc.toSortedMap()) append("$cc\t${c.relays}\t${c.guards}\t${c.exits}\t${c.bw}\t${c.exitBw}\t${c.guardBw}\n")
+        append("??\t$unknown\t0\t0\t0\t0\t0\n")
     }
 
     companion object {
-        /** Liest [toTsv]; null bei kaputten Daten. Weitere Spalten der Desktop-Version werden ignoriert. */
+        /** Liest [toTsv]; null bei kaputten Daten. In alten Caches fehlen die Spalten mit der Bandbreite. */
         fun fromTsv(s: String): RelayStats? {
             val by = mutableMapOf<String, Counts>()
             var total = 0
@@ -35,9 +40,10 @@ data class RelayStats(
                 val f = line.split('\t')
                 if (f.size < 4) return null
                 val n = (1..3).map { f[it].toIntOrNull() ?: return null }
+                val bw = (4..6).map { (f.getOrNull(it) ?: "0").toLongOrNull() ?: return null }
                 total += n[0]
                 val cc = Countries.normalize(f[0])
-                if (cc == null) unknown += n[0] else by[cc] = Counts(n[0], n[1], n[2])
+                if (cc == null) unknown += n[0] else by[cc] = Counts(n[0], n[1], n[2], bw[0], bw[1], bw[2])
             }
             return if (by.isEmpty()) null else RelayStats(by, total, unknown)
         }
@@ -52,9 +58,11 @@ data class Relay(
     val ip: String,
     var guard: Boolean = false,
     var exit: Boolean = false,
+    /** Bandbreite im Konsens: Danach wählt Tor. */
+    var bw: Long = 0,
 )
 
-/** Parser für die Zeilen von `GETINFO ns/all` (r-Zeile + s-Zeile mit Flags). */
+/** Parser für die Zeilen von `GETINFO ns/all` (r-Zeile, s-Zeile mit Flags, w-Zeile mit Bandbreite). */
 class NsParser {
     val relays = mutableListOf<Relay>()
 
@@ -75,6 +83,9 @@ class NsParser {
                 r.guard = "Guard" in flags
                 r.exit = "Exit" in flags && "BadExit" !in flags
             }
+            line.startsWith("w ") -> current?.let { r ->
+                r.bw = line.split(' ').firstOrNull { it.startsWith("Bandwidth=") }?.substringAfter('=')?.toLongOrNull() ?: 0
+            }
         }
     }
 }
@@ -90,7 +101,14 @@ fun aggregate(relays: List<Relay>, geo: Map<String, String?>): RelayStats {
             continue
         }
         val c = by[cc] ?: Counts()
-        by[cc] = Counts(c.relays + 1, c.guards + if (r.guard) 1 else 0, c.exits + if (r.exit) 1 else 0)
+        by[cc] = Counts(
+            relays = c.relays + 1,
+            guards = c.guards + if (r.guard) 1 else 0,
+            exits = c.exits + if (r.exit) 1 else 0,
+            bw = c.bw + r.bw,
+            exitBw = c.exitBw + if (r.exit) r.bw else 0,
+            guardBw = c.guardBw + if (r.guard && !r.exit) r.bw else 0,
+        )
     }
     return RelayStats(by, relays.size, unknown)
 }
@@ -128,10 +146,10 @@ fun generalCircuitIds(status: String): List<String> =
         .mapNotNull { it.split(' ').firstOrNull() }
 
 /**
- * (Fingerprint, Nick) des jüngsten fertigen Circuits für normalen Verkehr
- * (höchste ID; die Reihenfolge in circuit-status ist nicht sortiert).
+ * Fertige Circuits für normalen Verkehr, die neuesten zuerst (höchste ID; die Reihenfolge in
+ * circuit-status ist nicht sortiert), je als (Fingerprint, Nick) der Relays.
  */
-fun pickCircuit(status: String): List<Pair<String, String>> =
+private fun builtCircuits(status: String): List<List<Pair<String, String>>> =
     circuitLines(status)
         .filter {
             " BUILT " in it && ("PURPOSE=GENERAL" in it || "PURPOSE=CONFLUX_LINKED" in it) &&
@@ -139,15 +157,25 @@ fun pickCircuit(status: String): List<Pair<String, String>> =
         }
         .mapNotNull { l -> l.split(' ').first().toLongOrNull()?.let { it to l } }
         .sortedByDescending { it.first }
-        .firstNotNullOfOrNull { (_, l) ->
-            val path = l.split(' ').getOrNull(2) ?: return@firstNotNullOfOrNull null
+        .mapNotNull { (_, l) ->
+            val path = l.split(' ').getOrNull(2) ?: return@mapNotNull null
             val hops = path.split(',').map { h ->
                 val hop = h.removePrefix("$")
                 val i = hop.indexOfAny(charArrayOf('~', '='))
                 if (i < 0) hop to "" else hop.substring(0, i) to hop.substring(i + 1)
             }
             hops.takeIf { it.size >= 3 }
-        }.orEmpty()
+        }
+
+/**
+ * (Fingerprint, Nick) der Relays im jüngsten fertigen Circuit. Circuits zu einem Exit aus [skip]
+ * gehören einzelnen Apps (siehe [ExitPool]) und zählen nicht.
+ */
+fun pickCircuit(status: String, skip: Set<String> = emptySet()): List<Pair<String, String>> =
+    builtCircuits(status).firstOrNull { it.last().first !in skip }.orEmpty()
+
+/** Fingerprints aller Exits, zu denen gerade ein fertiger Circuit führt. */
+fun builtExits(status: String): Set<String> = builtCircuits(status).map { it.last().first }.toSet()
 
 /** Fortschritt und Warnung aus `status/bootstrap-phase`. */
 data class Bootstrap(val progress: Int, val summary: String, val warning: String?)

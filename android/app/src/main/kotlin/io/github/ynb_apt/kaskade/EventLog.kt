@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.update
 import java.io.File
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
  * Protokoll für die Oberfläche: Schritte beim Verbinden, Meldungen von Tor und ein Absturz beim
@@ -18,20 +19,38 @@ object EventLog {
     private const val CRASH_FILE = "crash.txt"
     private val time = DateTimeFormatter.ofPattern("HH:mm:ss")
 
-    val lines = MutableStateFlow<List<String>>(emptyList())
+    /**
+     * Eine Meldung: [text] mit Uhrzeit für die Anzeige, [report] für den Diagnosebericht, also ohne
+     * Länder und Relays. [seconds] ist die Uhrzeit in Sekunden, der Bericht zeigt nur Abstände.
+     */
+    data class Entry(val seconds: Int, val text: String, val report: String)
 
-    fun add(msg: String) {
+    val entries = MutableStateFlow<List<Entry>>(emptyList())
+
+    /** [report]: was der Diagnosebericht statt [msg] zeigt, wenn darin Länder oder Relays stehen. */
+    fun add(msg: String, report: String = msg) {
         // Auch nach logcat; in Unit-Tests gibt es kein android.util.Log.
         quietly { Log.i("kaskade", msg) }
-        val line = "${LocalTime.now().format(time)} $msg"
-        lines.update { (it + line).takeLast(MAX_LINES) }
+        val now = LocalTime.now()
+        entries.update { (it + Entry(now.toSecondOfDay(), "${now.format(time)} $msg", report)).takeLast(MAX_LINES) }
     }
 
     fun clear() {
-        lines.value = emptyList()
+        entries.value = emptyList()
     }
 
-    fun text(): String = lines.value.joinToString("\n")
+    /**
+     * Protokoll für den Bericht: geschwärzt (auch die Servernamen [hosts]), mit Abständen („0:07“)
+     * statt Uhrzeiten, damit niemand sieht, wann du online warst.
+     */
+    fun report(list: List<Entry> = entries.value, hosts: Set<String> = emptySet()): List<String> {
+        val start = list.firstOrNull()?.seconds ?: return emptyList()
+        return list.map { e ->
+            // Über Mitternacht läuft die Uhrzeit wieder bei 0 los.
+            val s = Math.floorMod(e.seconds - start, 24 * 3600)
+            "%d:%02d %s".format(Locale.ROOT, s / 60, s % 60, Redact.text(e.report, hosts))
+        }
+    }
 
     /** Hält einen Absturz fest, bevor Android den Prozess beendet. */
     fun installCrashHandler(dir: File) {

@@ -361,6 +361,15 @@ mod tests {
         for (cc, _) in ALIASES {
             assert!(by_code(cc).is_some(), "Alias für unbekanntes Land {cc}");
         }
+        // Auch übersetzt: eindeutig und nicht länger.
+        for l in crate::i18n::Lang::ALL {
+            crate::i18n::set(l);
+            let mut names: Vec<String> = COUNTRIES.iter().map(|c| name(c.code)).collect();
+            assert!(names.iter().all(|n| n.chars().count() <= 26), "{}: {names:?}", l.key());
+            names.sort();
+            names.dedup();
+            assert_eq!(names.len(), COUNTRIES.len(), "{}: ein Name steht doppelt da", l.key());
+        }
     }
 
     #[test]

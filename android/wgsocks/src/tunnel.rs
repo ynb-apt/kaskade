@@ -1,6 +1,6 @@
 //! Die Ereignisschleife: UDP zum WireGuard-Server (boringtun ver- und entschlüsselt), ein
-//! TCP/IP-Stack im Programm (smoltcp) und die SOCKS-Clients (Tor). Alles in einem Thread,
-//! gewartet wird mit poll(2) auf alle Sockets.
+//! TCP/IP-Stack im Programm (smoltcp) und die SOCKS-Clients (Tor und die Transporte für Bridges).
+//! Alles in einem Thread, gewartet wird mit poll(2) auf alle Sockets.
 
 use std::collections::{HashSet, VecDeque};
 use std::io::{self, Read, Write};
@@ -12,12 +12,13 @@ use boringtun::noise::{Tunn, TunnResult};
 use boringtun::x25519::{PublicKey, StaticSecret};
 use smoltcp::iface::{Config, Interface, SocketHandle, SocketSet};
 use smoltcp::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
-use smoltcp::socket::tcp;
+use smoltcp::socket::{dns, tcp};
 use smoltcp::time::Instant as SmolInstant;
-use smoltcp::wire::{HardwareAddress, IpAddress, IpCidr};
+use smoltcp::wire::{DnsQueryType, HardwareAddress, IpAddress, IpCidr};
 
+use crate::associate::{self, Association};
 use crate::conf::Conf;
-use crate::socks::{self, Parsed};
+use crate::socks::{self, Parsed, Request, Target};
 
 /// Puffer je Verbindung im Stack (Empfangsfenster und Sendepuffer).
 const TCP_BUF: usize = 256 * 1024;
@@ -27,6 +28,8 @@ const CLIENT_BUF: usize = 256 * 1024;
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 /// TCP-Verbindungsaufbau durch den Tunnel (Tor wartet selbst kürzer und versucht ein anderes Relay).
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+/// Antwort der Nameserver. Nach gut 15 s ohne Antwort fragt smoltcp den nächsten.
+const RESOLVE_TIMEOUT: Duration = Duration::from_secs(30);
 /// Eine Verbindung im Tunnel, von der so lange nichts kommt (nicht einmal die Antwort auf ein
 /// Keepalive), ist tot: Sie wird abgebrochen, statt mit ihren Puffern ewig liegen zu bleiben.
 const TCP_TIMEOUT: smoltcp::time::Duration = smoltcp::time::Duration::from_secs(180);
@@ -111,13 +114,25 @@ enum Phase {
     Greeting,
     Auth,
     Request,
+    /// Ein Nameserver im Tunnel ist gefragt.
+    Resolving(Instant),
     Connecting(Instant),
     Relay,
+    /// UDP ASSOCIATE: Die TCP-Verbindung hält nur noch die Zuordnung offen.
+    Associated,
     /// Fertig: nur noch ausstehende Antworten schreiben, dann schließen.
     Done,
 }
 
-/// Eine Verbindung von Tor.
+/// Ein Name, den ein Client erreichen will: zuerst als IPv4 gesucht, dann als IPv6.
+struct Lookup {
+    name: String,
+    port: u16,
+    query: dns::QueryHandle,
+    ipv6: bool,
+}
+
+/// Eine Verbindung von Tor oder einem Transport.
 struct Client {
     stream: TcpStream,
     phase: Phase,
@@ -127,6 +142,8 @@ struct Client {
     /// Für Tor bestimmt (SOCKS-Antworten, Daten vom Ziel), noch nicht geschrieben.
     outbuf: Vec<u8>,
     socket: Option<(SocketHandle, u16)>,
+    lookup: Option<Lookup>,
+    udp: Option<Association>,
     /// Tor hat seine Senderichtung geschlossen.
     client_eof: bool,
     fin_sent: bool,
@@ -146,6 +163,8 @@ impl Client {
             inbuf: Vec::new(),
             outbuf: Vec::new(),
             socket: None,
+            lookup: None,
+            udp: None,
             client_eof: false,
             fin_sent: false,
             remote_eof: false,
@@ -205,8 +224,8 @@ impl Client {
         self.phase = Phase::Done;
     }
 
-    /// SOCKS-Begrüßung, Anmeldung und Anfrage; liefert das Ziel, sobald die Anfrage da ist.
-    fn handshake(&mut self, login: Option<&(String, String)>, now: Instant) -> Option<SocketAddr> {
+    /// SOCKS-Begrüßung, Anmeldung und Anfrage; liefert die Anfrage, sobald sie da ist.
+    fn handshake(&mut self, login: Option<&(String, String)>, now: Instant) -> Option<Request> {
         if matches!(self.phase, Phase::Greeting | Phase::Auth | Phase::Request) && now - self.since > HANDSHAKE_TIMEOUT {
             self.phase = Phase::Done;
             return None;
@@ -233,9 +252,7 @@ impl Client {
                     Parsed::Bad => self.broken(),
                     Parsed::Ok((user, pass), n) => {
                         self.inbuf.drain(..n);
-                        let (u, p) = login.expect("Anmeldung nur mit Zugangsdaten");
-                        // Beides prüfen, auch wenn der Name schon falsch ist (gleiche Dauer).
-                        let ok = socks::same(&user, u.as_bytes()) & socks::same(&pass, p.as_bytes());
+                        let ok = socks::login_ok(&user, &pass, login.expect("Anmeldung nur mit Zugangsdaten"));
                         self.outbuf.extend_from_slice(&[1, if ok { 0 } else { 1 }]);
                         self.phase = if ok { Phase::Request } else { Phase::Done };
                     }
@@ -243,13 +260,10 @@ impl Client {
                 Phase::Request => match socks::request(&self.inbuf) {
                     Parsed::Need => return None,
                     Parsed::Bad => self.broken(),
-                    Parsed::Ok(target, n) => {
+                    Parsed::Ok(request, n) => {
                         self.inbuf.drain(..n);
-                        match target {
-                            Ok(addr) => {
-                                self.phase = Phase::Connecting(now);
-                                return Some(addr);
-                            }
+                        match request {
+                            Ok(r) => return Some(r),
                             Err(code) => self.fail(code),
                         }
                     }
@@ -259,8 +273,21 @@ impl Client {
         }
     }
 
+    /// Eine UDP-Zuordnung: Datagramme an das Programm, und Schluss, wenn es weg oder lange still ist.
+    fn associated(&mut self, sockets: &mut SocketSet<'_>, now: Instant) {
+        self.inbuf.clear();
+        let Some(udp) = &mut self.udp else { return };
+        udp.write(sockets, now);
+        if self.client_eof || self.hup || now - udp.last > associate::IDLE {
+            self.phase = Phase::Done;
+        }
+    }
+
     /// Verbindungsaufbau verfolgen und Daten zwischen Tor und dem Stack schieben.
     fn pump(&mut self, sockets: &mut SocketSet<'_>, now: Instant) {
+        if self.phase == Phase::Associated {
+            return self.associated(sockets, now);
+        }
         let Some((handle, _)) = self.socket else { return };
         let s = sockets.get_mut::<tcp::Socket>(handle);
         match self.phase {
@@ -325,6 +352,158 @@ impl Client {
     }
 }
 
+/// Der TCP/IP-Stack im Tunnel mit allem, was die Clients darin belegen.
+struct Stack {
+    iface: Interface,
+    dev: Queues,
+    sockets: SocketSet<'static>,
+    dns: SocketHandle,
+    tcp_ports: Ports,
+    udp_ports: Ports,
+    ipv4: bool,
+    ipv6: bool,
+}
+
+impl Stack {
+    fn new(conf: &Conf) -> Self {
+        let mut dev = Queues { rx: VecDeque::new(), tx: VecDeque::new(), mtu: conf.mtu as usize };
+        let mut config = Config::new(HardwareAddress::Ip);
+        config.random_seed = random_u64();
+        let mut iface = Interface::new(config, &mut dev, SmolInstant::now());
+        iface.update_ip_addrs(|addrs| {
+            for (ip, prefix) in &conf.addresses {
+                let _ = addrs.push(IpCidr::new(IpAddress::from(*ip), *prefix));
+            }
+        });
+        // Alles geht durch den Tunnel. Als „Gateway“ dient die eigene Adresse: Auf einer reinen
+        // IP-Schnittstelle gibt es keine Nachbarn, die smoltcp auflösen müsste.
+        for (ip, _) in &conf.addresses {
+            let _ = match ip {
+                IpAddr::V4(a) => iface.routes_mut().add_default_ipv4_route(*a).map(|_| ()),
+                IpAddr::V6(a) => iface.routes_mut().add_default_ipv6_route(*a).map(|_| ()),
+            };
+        }
+        let mut sockets = SocketSet::new(vec![]);
+        let servers: Vec<IpAddress> = conf.nameservers().into_iter().map(IpAddress::from).collect();
+        let dns = sockets.add(dns::Socket::new(&servers, vec![]));
+        let (ipv4, ipv6) = (conf.has_family(true), conf.has_family(false));
+        Stack { iface, dev, sockets, dns, tcp_ports: Ports::new(), udp_ports: Ports::new(), ipv4, ipv6 }
+    }
+
+    fn poll(&mut self) {
+        self.iface.poll(SmolInstant::now(), &mut self.dev, &mut self.sockets);
+    }
+
+    fn serve(&mut self, c: &mut Client, request: Request, now: Instant) {
+        match request {
+            Request::Connect(Target::Addr(addr)) => self.connect(c, addr, now),
+            Request::Connect(Target::Name(name, port)) => self.resolve(c, name, port, !self.ipv4, now),
+            Request::Associate => self.associate(c, now),
+        }
+    }
+
+    /// Hat der Tunnel eine Adresse, von der aus `to` erreichbar ist? smoltcp nähme sonst ::1.
+    fn reaches(&self, to: IpAddr) -> bool {
+        if to.is_ipv4() { self.ipv4 } else { self.ipv6 }
+    }
+
+    fn connect(&mut self, c: &mut Client, to: SocketAddr, now: Instant) {
+        if !self.reaches(to.ip()) {
+            return c.fail(socks::REP_NET_UNREACHABLE);
+        }
+        let mut s = tcp::Socket::new(tcp::SocketBuffer::new(vec![0; TCP_BUF]), tcp::SocketBuffer::new(vec![0; TCP_BUF]));
+        // Tor schickt Zellen von 514 Bytes: nicht auf mehr warten.
+        s.set_nagle_enabled(false);
+        s.set_timeout(Some(TCP_TIMEOUT));
+        s.set_keep_alive(Some(TCP_KEEPALIVE));
+        let port = self.tcp_ports.take();
+        match s.connect(self.iface.context(), (IpAddress::from(to.ip()), to.port()), port) {
+            Ok(()) => {
+                c.socket = Some((self.sockets.add(s), port));
+                c.phase = Phase::Connecting(now);
+            }
+            Err(_) => {
+                self.tcp_ports.used.remove(&port);
+                c.fail(socks::REP_NET_UNREACHABLE);
+            }
+        }
+    }
+
+    /// Einen Nameserver im Tunnel fragen. Außerhalb wird nie gefragt: Das würde dem Netz, in dem
+    /// das Handy hängt, die Bridge verraten.
+    fn resolve(&mut self, c: &mut Client, name: String, port: u16, ipv6: bool, since: Instant) {
+        let kind = if ipv6 { DnsQueryType::Aaaa } else { DnsQueryType::A };
+        match self.sockets.get_mut::<dns::Socket>(self.dns).start_query(self.iface.context(), &name, kind) {
+            Ok(query) => {
+                c.lookup = Some(Lookup { name, port, query, ipv6 });
+                c.phase = Phase::Resolving(since);
+            }
+            Err(_) => c.fail(socks::REP_HOST_UNREACHABLE),
+        }
+    }
+
+    /// Die Antwort des Nameservers abholen; mit ihr beginnt der Verbindungsaufbau.
+    fn resolved(&mut self, c: &mut Client, now: Instant) {
+        let Phase::Resolving(since) = c.phase else { return };
+        let Some(l) = c.lookup.take() else { return };
+        let dns = self.sockets.get_mut::<dns::Socket>(self.dns);
+        match dns.get_query_result(l.query) {
+            Ok(ips) if !ips.is_empty() => self.connect(c, SocketAddr::new(ips[0].into(), l.port), now),
+            Err(dns::GetQueryResultError::Pending) if now - since <= RESOLVE_TIMEOUT => c.lookup = Some(l),
+            Err(dns::GetQueryResultError::Pending) => {
+                dns.cancel_query(l.query);
+                c.fail(socks::REP_HOST_UNREACHABLE);
+            }
+            _ if !l.ipv6 && self.ipv6 => self.resolve(c, l.name, l.port, true, since),
+            _ => c.fail(socks::REP_HOST_UNREACHABLE),
+        }
+    }
+
+    fn associate(&mut self, c: &mut Client, now: Instant) {
+        let port = self.udp_ports.take();
+        let opened = c.stream.local_addr().and_then(|on| Ok((on.ip(), c.stream.peer_addr()?.ip()))).and_then(|(on, client)| {
+            let udp = Association::open(&mut self.sockets, on, client, port, now)?;
+            Ok((udp.local.local_addr()?, udp))
+        });
+        match opened {
+            Ok((addr, udp)) => {
+                c.outbuf.extend_from_slice(&socks::reply_bound(addr));
+                c.udp = Some(udp);
+                c.phase = Phase::Associated;
+            }
+            Err(_) => {
+                self.udp_ports.used.remove(&port);
+                c.fail(socks::REP_FAILURE);
+            }
+        }
+    }
+
+    /// Alles freigeben, was ein fertiger Client noch belegt.
+    fn release(&mut self, c: &mut Client) {
+        if let Some((handle, port)) = c.socket.take() {
+            self.sockets.remove(handle);
+            self.tcp_ports.used.remove(&port);
+        }
+        if let Some(l) = c.lookup.take() {
+            self.sockets.get_mut::<dns::Socket>(self.dns).cancel_query(l.query);
+        }
+        if let Some(udp) = c.udp.take() {
+            self.sockets.remove(udp.handle);
+            self.udp_ports.used.remove(&udp.port);
+        }
+    }
+}
+
+/// Mehr UDP-Zuordnungen als erlaubt: Die am längsten stillen weichen.
+fn limit_associations(clients: &mut [Client]) {
+    let mut open: Vec<&mut Client> = clients.iter_mut().filter(|c| c.phase == Phase::Associated).collect();
+    if open.len() > associate::MAX {
+        open.sort_by_key(|c| c.udp.as_ref().map(|u| u.last));
+        let extra = open.len() - associate::MAX;
+        open.into_iter().take(extra).for_each(Client::broken);
+    }
+}
+
 /// Zufall ohne eigene Abhängigkeit: RandomState hat Schlüssel vom Betriebssystem.
 fn random_u64() -> u64 {
     use std::hash::{BuildHasher, Hasher};
@@ -363,6 +542,10 @@ impl Ports {
     const FIRST: u16 = 40_000;
     const COUNT: u16 = 20_000;
 
+    fn new() -> Self {
+        Ports { next: (random_u64() % Self::COUNT as u64) as u16, used: HashSet::new() }
+    }
+
     fn take(&mut self) -> u16 {
         loop {
             let p = Self::FIRST + self.next % Self::COUNT;
@@ -400,26 +583,8 @@ pub fn run(conf: &Conf, listen: SocketAddr, login: Option<(String, String)>, wat
         index,
         None,
     );
-    let mut dev = Queues { rx: VecDeque::new(), tx: VecDeque::new(), mtu: conf.mtu as usize };
-    let mut config = Config::new(HardwareAddress::Ip);
-    config.random_seed = random_u64();
-    let mut iface = Interface::new(config, &mut dev, SmolInstant::now());
-    iface.update_ip_addrs(|addrs| {
-        for (ip, prefix) in &conf.addresses {
-            let _ = addrs.push(IpCidr::new(IpAddress::from(*ip), *prefix));
-        }
-    });
-    // Alles geht durch den Tunnel. Als „Gateway“ dient die eigene Adresse: Auf einer reinen
-    // IP-Schnittstelle gibt es keine Nachbarn, die smoltcp auflösen müsste.
-    for (ip, _) in &conf.addresses {
-        let _ = match ip {
-            IpAddr::V4(a) => iface.routes_mut().add_default_ipv4_route(*a).map(|_| ()),
-            IpAddr::V6(a) => iface.routes_mut().add_default_ipv6_route(*a).map(|_| ()),
-        };
-    }
-    let mut sockets = SocketSet::new(vec![]);
+    let mut stack = Stack::new(conf);
     let mut clients: Vec<Client> = Vec::new();
-    let mut ports = Ports { next: (random_u64() % Ports::COUNT as u64) as u16, used: HashSet::new() };
     let mut buf = vec![0u8; 65_536 + 64];
     let mut dgram = vec![0u8; 65_536];
     let mut up = false;
@@ -445,7 +610,7 @@ pub fn run(conf: &Conf, listen: SocketAddr, login: Option<(String, String)>, wat
         }
         loop {
             match udp.socket.recv_from(&mut dgram) {
-                Ok((n, from)) => decapsulate(&mut tunn, &udp, from.ip(), &dgram[..n], &mut buf, &mut dev.rx),
+                Ok((n, from)) => decapsulate(&mut tunn, &udp, from.ip(), &dgram[..n], &mut buf, &mut stack.dev.rx),
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
                 // WouldBlock oder eine gemeldete ICMP-Fehlermeldung: später wieder.
                 Err(_) => break,
@@ -453,39 +618,30 @@ pub fn run(conf: &Conf, listen: SocketAddr, login: Option<(String, String)>, wat
         }
         for c in clients.iter_mut() {
             c.read();
-            if let Some(target) = c.handshake(login.as_ref(), now) {
-                let mut s = tcp::Socket::new(tcp::SocketBuffer::new(vec![0; TCP_BUF]), tcp::SocketBuffer::new(vec![0; TCP_BUF]));
-                // Tor schickt Zellen von 514 Bytes: nicht auf mehr warten.
-                s.set_nagle_enabled(false);
-                s.set_timeout(Some(TCP_TIMEOUT));
-                s.set_keep_alive(Some(TCP_KEEPALIVE));
-                let port = ports.take();
-                match s.connect(iface.context(), (IpAddress::from(target.ip()), target.port()), port) {
-                    Ok(()) => c.socket = Some((sockets.add(s), port)),
-                    Err(_) => {
-                        ports.used.remove(&port);
-                        c.fail(socks::REP_NET_UNREACHABLE);
-                    }
-                }
+            if let Some(request) = c.handshake(login.as_ref(), now) {
+                stack.serve(c, request, now);
+            }
+            if let Some(udp) = &mut c.udp {
+                let reaches = (stack.ipv4, stack.ipv6);
+                udp.read(&mut stack.sockets, reaches, now, &mut dgram);
             }
         }
-        iface.poll(SmolInstant::now(), &mut dev, &mut sockets);
+        limit_associations(&mut clients);
+        stack.poll();
         for c in clients.iter_mut() {
-            c.pump(&mut sockets, now);
+            stack.resolved(c, now);
+            c.pump(&mut stack.sockets, now);
             c.write();
         }
-        clients.retain(|c| {
-            if !c.finished(&mut sockets) {
-                return true;
+        clients.retain_mut(|c| {
+            let finished = c.finished(&mut stack.sockets);
+            if finished {
+                stack.release(c);
             }
-            if let Some((handle, port)) = c.socket {
-                sockets.remove(handle);
-                ports.used.remove(&port);
-            }
-            false
+            !finished
         });
-        iface.poll(SmolInstant::now(), &mut dev, &mut sockets);
-        while let Some(packet) = dev.tx.pop_front() {
+        stack.poll();
+        while let Some(packet) = stack.dev.tx.pop_front() {
             if let TunnResult::WriteToNetwork(p) = tunn.encapsulate(&packet, &mut buf) {
                 udp.send(p);
             }
@@ -504,7 +660,7 @@ pub fn run(conf: &Conf, listen: SocketAddr, login: Option<(String, String)>, wat
 
         // Warten, bis ein Socket etwas hat oder ein Timer abläuft.
         let mut wait = next_tick.saturating_duration_since(Instant::now());
-        if let Some(d) = iface.poll_delay(SmolInstant::now(), &sockets) {
+        if let Some(d) = stack.iface.poll_delay(SmolInstant::now(), &stack.sockets) {
             wait = wait.min(Duration::from_micros(d.total_micros()));
         }
         let mut fds = vec![pollfd(udp.socket.as_raw_fd(), libc::POLLIN), pollfd(listener.as_raw_fd(), libc::POLLIN)];
@@ -522,6 +678,7 @@ pub fn run(conf: &Conf, listen: SocketAddr, login: Option<(String, String)>, wat
             // Negative fds überspringt poll(2): Ein aufgelegter Socket meldet sonst ständig POLLHUP.
             fds.push(pollfd(if c.hup { -1 } else { c.stream.as_raw_fd() }, events));
         }
+        fds.extend(clients.iter().filter_map(|c| c.udp.as_ref()).map(|u| pollfd(u.local.as_raw_fd(), libc::POLLIN)));
         // Aufrunden: Unter 1 ms würde sonst zu 0 und poll kehrte sofort zurück (Leerlauf).
         let ms = wait.as_micros().div_ceil(1000).min(1000) as i32;
         // SAFETY: fds ist ein gültiges, zusammenhängendes Feld von pollfd mit passender Länge.

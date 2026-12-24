@@ -62,13 +62,4 @@ class SelectionTest {
         assertEquals(Selection(), Selection.decode(null))
         assertEquals(Selection(exit = listOf("gb")), Selection.decode("exit=UK,xx,gb;kaputt"))
     }
-
-    @Test
-    fun available() {
-        val st = RelayStats(mapOf("de" to Counts(100, 40, 10), "nl" to Counts(50, 20, 3)), 150, 0)
-        val s = Selection(entry = listOf("de", "nl"), exit = listOf("nl"))
-        assertEquals(60, s.available(Role.Entry, st))
-        assertEquals(3, s.available(Role.Exit, st))
-        assertNull(s.available(Role.Middle, st))
-    }
 }

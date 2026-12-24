@@ -1,13 +1,14 @@
 package io.github.ynb_apt.kaskade
 
 import android.Manifest
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
-import android.net.Uri
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.widget.Toast
@@ -24,35 +25,38 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.core.graphics.drawable.toBitmap
+import io.github.ynb_apt.kaskade.ui.AppExitScreen
+import io.github.ynb_apt.kaskade.ui.AppExitsScreen
 import io.github.ynb_apt.kaskade.ui.AppInfo
 import io.github.ynb_apt.kaskade.ui.AppsScreen
 import io.github.ynb_apt.kaskade.ui.BridgesScreen
 import io.github.ynb_apt.kaskade.ui.CountryScreen
+import io.github.ynb_apt.kaskade.ui.DiagnosisScreen
 import io.github.ynb_apt.kaskade.ui.ExtrasActions
 import io.github.ynb_apt.kaskade.ui.ExtrasState
+import io.github.ynb_apt.kaskade.ui.KaskadeTheme
 import io.github.ynb_apt.kaskade.ui.LicensesScreen
 import io.github.ynb_apt.kaskade.ui.LogScreen
-import io.github.ynb_apt.kaskade.ui.KaskadeTheme
 import io.github.ynb_apt.kaskade.ui.MainActions
 import io.github.ynb_apt.kaskade.ui.MainScreen
 import io.github.ynb_apt.kaskade.ui.ProfilesScreen
 import io.github.ynb_apt.kaskade.ui.Tab
 import io.github.ynb_apt.kaskade.ui.WgInfo
 import io.github.ynb_apt.kaskade.ui.WireguardScreen
+import io.github.ynb_apt.kaskade.ui.uiLocale
+import kotlin.concurrent.thread
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
-import kotlin.concurrent.thread
 import org.torproject.jni.TorService
 
 class MainActivity : ComponentActivity() {
@@ -61,6 +65,7 @@ class MainActivity : ComponentActivity() {
     private var bridgeMode by mutableStateOf(BridgeMode.Off)
     private var customBridges by mutableStateOf("")
     private var appRules by mutableStateOf(AppRules())
+    private var exitRules by mutableStateOf(ExitRules())
     private var profiles by mutableStateOf(emptyList<Profile>())
     private var wgOn by mutableStateOf(false)
     private var wgInfo by mutableStateOf<WgInfo?>(null)
@@ -71,7 +76,7 @@ class MainActivity : ComponentActivity() {
     /** Auswahl oder Bridges geändert, aber Tor kennt sie noch nicht. */
     private var dirty = false
 
-    /** App-Regeln geändert, aber die VPN-Schnittstelle kennt sie noch nicht. */
+    /** Regeln für Apps geändert, aber der Tunnel kennt sie noch nicht. */
     private var appsDirty = false
 
     private val vpnPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -99,6 +104,7 @@ class MainActivity : ComponentActivity() {
         bridgeMode = store.bridgeMode
         customBridges = store.customBridges
         appRules = store.appRules
+        exitRules = store.exitRules
         profiles = store.profiles
         loadWireguard()
         if (VpnState.relays.value.isEmpty) store.loadRelays()?.let { VpnState.relays.value = it }
@@ -112,14 +118,21 @@ class MainActivity : ComponentActivity() {
             KaskadeTheme {
                 val status by VpnState.status.collectAsState()
                 val relays by VpnState.relays.collectAsState()
-                val german = LocalConfiguration.current.locales[0].language == "de"
+                val locale = uiLocale()
                 var tab by rememberSaveable { mutableStateOf<Tab?>(null) }
                 var showLog by rememberSaveable { mutableStateOf(false) }
+                var showReport by rememberSaveable { mutableStateOf(false) }
                 var extra by rememberSaveable { mutableStateOf<Screen?>(null) }
+                // Die App, deren Exit-Land gerade gewählt wird.
+                var exitApp by rememberSaveable { mutableStateOf<String?>(null) }
                 val current = tab
                 // Der zuletzt offene Reiter, damit die Länderansicht beim Hinausgleiten stehen bleibt.
                 var lastTab by rememberSaveable { mutableStateOf(Tab.Exit) }
-                SideEffect { if (current != null) lastTab = current }
+                var lastExitApp by rememberSaveable { mutableStateOf("") }
+                SideEffect {
+                    if (current != null) lastTab = current
+                    exitApp?.let { lastExitApp = it }
+                }
                 val back = {
                     tab = null
                     applyIfNeeded()
@@ -129,12 +142,16 @@ class MainActivity : ComponentActivity() {
                     applyIfNeeded()
                 }
                 when {
+                    showReport -> BackHandler { showReport = false }
                     showLog -> BackHandler { showLog = false }
+                    exitApp != null -> BackHandler { exitApp = null }
                     extra != null -> BackHandler(onBack = closeExtra)
                     current != null -> BackHandler(onBack = back)
                 }
                 val screen = when {
+                    showReport -> Screen.Report
                     showLog -> Screen.Log
+                    exitApp != null -> Screen.AppExit
                     extra != null -> extra!!
                     current == null -> Screen.Main
                     else -> Screen.Countries
@@ -143,7 +160,7 @@ class MainActivity : ComponentActivity() {
                     screen,
                     transitionSpec = {
                         // Vorwärts von rechts herein, zurück von links, dazu ein kurzes Überblenden.
-                        val dir = if (targetState == Screen.Main) -1 else 1
+                        val dir = if (targetState == Screen.Main || initialState == Screen.Report || initialState == Screen.AppExit) -1 else 1
                         (slideInHorizontally(tween(260)) { dir * it / 3 } + fadeIn(tween(260))) togetherWith
                             (slideOutHorizontally(tween(220)) { -dir * it / 3 } + fadeOut(tween(180)))
                     },
@@ -151,16 +168,21 @@ class MainActivity : ComponentActivity() {
                 ) { s ->
                     when (s) {
                         Screen.Log -> {
-                            val lines by EventLog.lines.collectAsState()
+                            val log by EventLog.entries.collectAsState()
                             LogScreen(
-                                lines,
-                                onShare = { shareLog() },
+                                remember(log) { log.map { it.text } },
+                                onReport = { showReport = true },
                                 onClear = EventLog::clear,
                                 onBack = { showLog = false },
                             )
                         }
+                        Screen.Report -> {
+                            var report by remember { mutableStateOf<Diagnosis?>(null) }
+                            LaunchedEffect(Unit) { report = withContext(Dispatchers.IO) { Diagnosis.run(this@MainActivity) } }
+                            DiagnosisScreen(report, onShare = ::shareReport, onCopy = ::copyReport, onBack = { showReport = false })
+                        }
                         Screen.Main -> MainScreen(
-                            status, selection, relays, version, german,
+                            status, selection, relays, version, locale,
                             MainActions(
                                 connect = { connect(askedNotifications = false) },
                                 disconnect = { send(KaskadeVpnService.ACTION_DISCONNECT) },
@@ -169,13 +191,14 @@ class MainActivity : ComponentActivity() {
                                 openVpnSettings = { startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) },
                                 openLog = { showLog = true },
                             ),
-                            ExtrasState(profiles.size, bridgeMode, appRules, wgInfo?.name?.takeIf { wgOn }),
+                            ExtrasState(profiles.size, bridgeMode, appRules, wgInfo?.name?.takeIf { wgOn }, exitRules.byPackage.size),
                             ExtrasActions(
                                 openProfiles = { extra = Screen.Profiles },
                                 openBridges = { extra = Screen.Bridges },
                                 openApps = { extra = Screen.Apps },
                                 openLicenses = { extra = Screen.Licenses },
                                 openWireguard = { extra = Screen.Wireguard },
+                                openAppExits = { extra = Screen.AppExits },
                             ),
                         )
                         Screen.Profiles -> ProfilesScreen(
@@ -195,7 +218,6 @@ class MainActivity : ComponentActivity() {
                             onMode = {
                                 bridgeMode = it
                                 store.bridgeMode = it
-                                if (it != BridgeMode.Off) wireguardOffForBridges()
                                 dirty = true
                             },
                             onCustom = {
@@ -232,8 +254,29 @@ class MainActivity : ComponentActivity() {
                                 onBack = closeExtra,
                             )
                         }
+                        Screen.AppExits -> {
+                            LaunchedEffect(Unit) { if (apps == null) apps = withContext(Dispatchers.Default) { launcherApps() } }
+                            AppExitsScreen(exitRules, apps, appRules, selection, onPick = { exitApp = it }, onBack = closeExtra)
+                        }
+                        Screen.AppExit -> {
+                            val pkg = exitApp ?: lastExitApp
+                            AppExitScreen(
+                                apps?.firstOrNull { it.pkg == pkg } ?: AppInfo(pkg, pkg),
+                                exitRules.byPackage[pkg], selection, relays, locale,
+                                onChange = {
+                                    val new = exitRules.with(pkg, it)
+                                    if (new != exitRules) {
+                                        exitRules = new
+                                        store.exitRules = new
+                                        appsDirty = true
+                                    }
+                                    exitApp = null
+                                },
+                                onBack = { exitApp = null },
+                            )
+                        }
                         Screen.Countries -> CountryScreen(
-                            current ?: lastTab, selection, relays, german,
+                            current ?: lastTab, selection, relays, bridgeMode != BridgeMode.Off, locale,
                             onTab = { tab = it },
                             onChange = {
                                 selection = it
@@ -248,7 +291,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private enum class Screen { Main, Countries, Log, Profiles, Bridges, Wireguard, Apps, Licenses }
+    private enum class Screen { Main, Countries, Log, Report, Profiles, Bridges, Wireguard, Apps, AppExits, AppExit, Licenses }
 
     override fun onStop() {
         super.onStop()
@@ -312,7 +355,6 @@ class MainActivity : ComponentActivity() {
         p.bridges?.let {
             bridgeMode = it
             store.bridgeMode = it
-            if (it != BridgeMode.Off) wireguardOffForBridges()
         }
         Toast.makeText(this, getString(R.string.profile_loaded, p.name), Toast.LENGTH_SHORT).show()
         when (VpnState.status.value.phase) {
@@ -337,20 +379,7 @@ class MainActivity : ComponentActivity() {
         if (on == wgOn) return
         wgOn = on
         store.wireguardOn = on
-        if (on && bridgeMode != BridgeMode.Off) {
-            bridgeMode = BridgeMode.Off
-            store.bridgeMode = BridgeMode.Off
-            Toast.makeText(this, R.string.wg_bridges_off, Toast.LENGTH_LONG).show()
-        }
         dirty = true
-    }
-
-    /** Bridges gewählt: WireGuard aus, beides zusammen geht nicht. */
-    private fun wireguardOffForBridges() {
-        if (!wgOn) return
-        wgOn = false
-        store.wireguardOn = false
-        Toast.makeText(this, R.string.wg_turned_off, Toast.LENGTH_LONG).show()
     }
 
     /**
@@ -415,12 +444,18 @@ class MainActivity : ComponentActivity() {
         Toast.makeText(this, resources.getQuantityString(R.plurals.profiles_imported, found.size, found.size), Toast.LENGTH_SHORT).show()
     }
 
-    private fun shareLog() {
+    private fun shareReport(text: String) {
         val send = Intent(Intent.ACTION_SEND)
             .setType("text/plain")
-            .putExtra(Intent.EXTRA_SUBJECT, "kaskade " + getString(R.string.log))
-            .putExtra(Intent.EXTRA_TEXT, EventLog.text())
+            .putExtra(Intent.EXTRA_SUBJECT, "kaskade " + getString(R.string.diag_title))
+            .putExtra(Intent.EXTRA_TEXT, text)
         startActivity(Intent.createChooser(send, getString(R.string.share)))
+    }
+
+    private fun copyReport(text: String) {
+        getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("kaskade", text))
+        // Ab Android 13 zeigt das System selbst an, dass etwas kopiert wurde.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) Toast.makeText(this, R.string.diag_copied, Toast.LENGTH_SHORT).show()
     }
 
     private fun send(action: String) {

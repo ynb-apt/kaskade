@@ -31,7 +31,7 @@ _kaskade() {
             return
             ;;
         --lang)
-            mapfile -t COMPREPLY < <(compgen -W "de en" -- "$cur")
+            mapfile -t COMPREPLY < <(compgen -W "de en es fr" -- "$cur")
             return
             ;;
         --profile)
@@ -45,7 +45,7 @@ _kaskade() {
     esac
     local opts="-c --connect --profile --entry --middle --exit --exclude --headless --user
         --configs --socks-port --control-port --http-port --tor-browser --marker --lang
-        --allow-tor-without-vpn --setup-mullvad --countries --per-country -V --version -h --help"
+        --allow-tor-without-vpn --setup-mullvad --countries --per-country --doctor -V --version -h --help"
     mapfile -t COMPREPLY < <(compgen -W "$opts" -- "$cur")
 }
 

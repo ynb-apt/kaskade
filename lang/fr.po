@@ -1,0 +1,3854 @@
+# kaskade: fr. Schlüssel ist der englische Text aus dem Code.
+msgid ""
+msgstr ""
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#. Deutsch: "Fenster zu klein – mindestens {MIN_W}×{MIN_H}"
+#: src/ui.rs
+msgid "Window too small – at least {MIN_W}×{MIN_H}"
+msgstr "Fenêtre trop petite – au moins {MIN_W}×{MIN_H}"
+
+#. Deutsch: " ● Verbunden "
+#: src/ui.rs
+msgid " ● Connected "
+msgstr " ● Connecté "
+
+#. Deutsch: " ◐ Verbinde {p} % "
+#: src/ui.rs
+msgid " ◐ Connecting {p}% "
+msgstr " ◐ Connexion {p} % "
+
+#. Deutsch: " ⧗ Moment … "
+#: src/ui.rs
+msgid " ⧗ Wait … "
+msgstr " ⧗ Un instant … "
+
+#. Deutsch: " ⟳ Neu in {secs} s "
+#: src/ui.rs
+msgid " ⟳ Retry in {secs} s "
+msgstr " ⟳ Nouvel essai dans {secs} s "
+
+#. Deutsch: " ○ Getrennt "
+#: src/ui.rs
+msgid " ○ Disconnected "
+msgstr " ○ Déconnecté "
+
+#. Deutsch: "⚠ ohne VPN"
+#: src/ui.rs
+msgid "⚠ no VPN"
+msgstr "⚠ sans VPN"
+
+#. Deutsch: "kein VPN"
+#. Deutsch: "ohne VPN"
+#: src/ui.rs src/app.rs src/store.rs
+msgid "no VPN"
+msgstr "sans VPN"
+
+#. Deutsch: "VPN braucht sudo"
+#: src/ui.rs
+msgid "VPN needs sudo"
+msgstr "Le VPN exige sudo"
+
+#. Deutsch: "Bridge {}"
+#: src/ui.rs
+msgid "Bridge {}"
+msgstr "Pont {}"
+
+#. Deutsch: " ↔ ziehen: Breite ändern · Doppelklick: Standard "
+#: src/ui.rs
+msgid " ↔ drag: change width · double-click: default "
+msgstr " ↔ glisser : largeur · double-clic : défaut "
+
+#. Deutsch: " ↕ ziehen: Höhe ändern · Doppelklick: Standard "
+#: src/ui.rs
+msgid " ↕ drag: change height · double-click: default "
+msgstr " ↕ glisser : hauteur · double-clic : défaut "
+
+#. Deutsch: " ? Hilfe "
+#: src/ui.rs
+msgid " ? Help "
+msgstr " ? Aide "
+
+#. Deutsch: "• Relays "
+#: src/ui.rs
+msgid "• Relays "
+msgstr "• Relais "
+
+#. Deutsch: "◆ Route "
+#: src/ui.rs
+msgid "◆ Route "
+msgstr "◆ Route "
+
+#. Deutsch: " {} (m) · w Welt · 0 Europa "
+#: src/ui.rs
+msgid " {} (m) · w world · 0 Europe "
+msgstr " {} (m) · w monde · 0 Europe "
+
+#. Deutsch: "Karte"
+#: src/ui.rs
+msgid "Map"
+msgstr "Carte"
+
+#. Deutsch: "automatisch"
+#: src/ui.rs
+msgid "automatic"
+msgstr "automatique"
+
+#. Deutsch: "Profile"
+#: src/ui.rs
+msgid "Profiles"
+msgstr "Profils"
+
+#. Deutsch: "… {} weitere  (p)"
+#: src/ui.rs
+msgid "… {} more  (p)"
+msgstr "… {} de plus  (p)"
+
+#. Deutsch: "+ Auswahl als Profil speichern"
+#: src/ui.rs
+msgid "+ Save selection as profile"
+msgstr "+ Enregistrer comme profil"
+
+#. Deutsch: "+ Auswahl speichern"
+#: src/ui.rs
+msgid "+ Save selection"
+msgstr "+ Enregistrer"
+
+#. Deutsch: "Tor-Rollen"
+#: src/ui.rs
+msgid "Tor roles"
+msgstr "Rôles Tor"
+
+#. Deutsch: "Nie"
+#: src/ui.rs
+msgid "Never"
+msgstr "Jamais"
+
+#. Deutsch: "Auswahl"
+#: src/ui.rs
+msgid "Choice"
+msgstr "Choix"
+
+#. Deutsch: "nicht unterstützt"
+#: src/ui.rs
+msgid "not supported"
+msgstr "non pris en charge"
+
+#. Deutsch: "Bridge"
+#: src/ui.rs
+msgid "Bridge"
+msgstr "Pont"
+
+#. Deutsch: " (Bridge)"
+#: src/ui.rs
+msgid " (Bridge)"
+msgstr " (pont)"
+
+#. Deutsch: "Tor läuft ohne VPN direkt über deinen ISP."
+#: src/ui.rs
+msgid "Tor runs without a VPN, directly via your ISP."
+msgstr "Tor fonctionne sans VPN, directement via votre FAI."
+
+#. Deutsch: "Land anklicken oder / suchen"
+#: src/ui.rs
+msgid "Click a country or / to search"
+msgstr "Cliquez un pays ou tapez /"
+
+#. Deutsch: "Land"
+#: src/ui.rs
+msgid "Country"
+msgstr "Pays"
+
+#. Deutsch: "Land anklicken oder Tab"
+#: src/ui.rs
+msgid "Click a country or Tab"
+msgstr "Cliquez un pays ou Tab"
+
+#. Deutsch: "{} Relays in {} Ländern"
+#: src/ui.rs
+msgid "{} relays in {} countries"
+msgstr "{} relais dans {} pays"
+
+#. Deutsch: "  (Cache)"
+#: src/ui.rs
+msgid "  (cache)"
+msgstr "  (cache)"
+
+#. Deutsch: "Relays "
+#: src/ui.rs
+msgid "Relays "
+msgstr "Relais "
+
+#. Deutsch: "  Guards "
+#: src/ui.rs
+msgid "  Guards "
+msgstr "  Gardes "
+
+#. Deutsch: "Exits  "
+#: src/ui.rs
+msgid "Exits  "
+msgstr "Sorties "
+
+#. Deutsch: "  {} der Exit-Kapazität"
+#: src/ui.rs
+msgid "  {} of exit capacity"
+msgstr "  {} de capacité"
+
+#. Deutsch: "Schnellste Exit-Länder"
+#: src/ui.rs
+msgid "Fastest exit countries"
+msgstr "Sorties les plus rapides"
+
+#. Deutsch: "Meiste Exits"
+#: src/ui.rs
+msgid "Most exits"
+msgstr "Le plus de sorties"
+
+#. Deutsch: "nicht eingerichtet (README)"
+#: src/ui.rs
+msgid "not set up (README)"
+msgstr "non configuré (README)"
+
+#. Deutsch: " VPN: braucht sudo ({} Configs)"
+#: src/ui.rs
+msgid " VPN: needs sudo ({} configs)"
+msgstr " VPN : sudo requis ({} configs)"
+
+#. Deutsch: "VPN · nur für Tor"
+#: src/ui.rs
+msgid "VPN · Tor only"
+msgstr "VPN · Tor seulement"
+
+#. Deutsch: "○ aus · {sel_name}"
+#: src/ui.rs
+msgid "○ off · {sel_name}"
+msgstr "○ coupé · {sel_name}"
+
+#. Deutsch: "{mark} Kein VPN"
+#: src/ui.rs
+msgid "{mark} No VPN"
+msgstr "{mark} Sans VPN"
+
+#. Deutsch: "Route · Tempo misst …"
+#: src/ui.rs
+msgid "Route · measuring speed …"
+msgstr "Route · mesure du débit …"
+
+#. Deutsch: "Route · {}"
+#: src/ui.rs
+msgid "Route · {}"
+msgstr "Route · {}"
+
+#. Deutsch: "Route"
+#: src/ui.rs
+msgid "Route"
+msgstr "Route"
+
+#. Deutsch: " h: Details · n: neue Route · t: Tempo · i: prüfen "
+#: src/ui.rs
+msgid " h: details · n: new route · t: speed · i: check "
+msgstr " h : détails · n : route · t : débit · i : vérifier "
+
+#. Deutsch: "Du"
+#: src/ui.rs
+msgid "You"
+msgstr "Vous"
+
+#. Deutsch: "ISP (kein VPN)"
+#: src/ui.rs
+msgid "ISP (no VPN)"
+msgstr "FAI (sans VPN)"
+
+#. Deutsch: "Tor aus · verbinde gleich neu (d bricht ab)"
+#: src/ui.rs
+msgid "Tor off · reconnecting soon (d cancels)"
+msgstr "Tor arrêté · reconnexion imminente (d annule)"
+
+#. Deutsch: "Tor aus · {}"
+#: src/ui.rs
+msgid "Tor off · {}"
+msgstr "Tor arrêté · {}"
+
+#. Deutsch: "Tor baut Route …"
+#: src/ui.rs
+msgid "Tor is building a route …"
+msgstr "Tor construit une route …"
+
+#. Deutsch: "Guard"
+#: src/ui.rs
+msgid "Guard"
+msgstr "Garde"
+
+#. Deutsch: "Prüfung "
+#: src/ui.rs
+msgid "Check "
+msgstr "Contrôle "
+
+#. Deutsch: "– läuft nach dem Verbinden automatisch"
+#: src/ui.rs
+msgid "– runs automatically after connecting"
+msgstr "– automatique après la connexion"
+
+#. Deutsch: "wartet auf Tor …"
+#: src/ui.rs
+msgid "waiting for Tor …"
+msgstr "en attente de Tor …"
+
+#. Deutsch: "   ohne Tor (direkt) "
+#: src/ui.rs
+msgid "   without Tor (direct) "
+msgstr "   sans Tor (direct) "
+
+#. Deutsch: "   ohne Tor "
+#: src/ui.rs
+msgid "   without Tor "
+msgstr "   sans Tor "
+
+#. Deutsch: "✕ Trennen d"
+#: src/ui.rs
+msgid "✕ Disconnect d"
+msgstr "✕ Déconnecter d"
+
+#. Deutsch: "⇄ VPN wechseln c"
+#: src/ui.rs
+msgid "⇄ Switch VPN c"
+msgstr "⇄ Changer VPN c"
+
+#. Deutsch: "⏻ Verbinden c"
+#: src/ui.rs
+msgid "⏻ Connect c"
+msgstr "⏻ Connecter c"
+
+#. Deutsch: "↻ Neue Route n"
+#: src/ui.rs
+msgid "↻ New route n"
+msgstr "↻ Autre route n"
+
+#. Deutsch: "Prüfen i"
+#: src/ui.rs
+msgid "Check i"
+msgstr "Vérifier i"
+
+#. Deutsch: "★ Profile p"
+#: src/ui.rs
+msgid "★ Profiles p"
+msgstr "★ Profils p"
+
+#. Deutsch: "Suchen /"
+#: src/ui.rs
+msgid "Search /"
+msgstr "Chercher /"
+
+#. Deutsch: "Beenden q"
+#: src/ui.rs
+msgid "Quit q"
+msgstr "Quitter q"
+
+#. Deutsch: "Hilfe ?"
+#: src/ui.rs
+msgid "Help ?"
+msgstr "Aide ?"
+
+#. Deutsch: "Log · l: einklappen"
+#: src/ui.rs
+msgid "Log · l: collapse"
+msgstr "Journal · l : réduire"
+
+#. Deutsch: "Log · l: mehr"
+#: src/ui.rs
+msgid "Log · l: more"
+msgstr "Journal · l : plus"
+
+#. Deutsch: "{} Relays · {} Guards · {} Exits"
+#: src/ui.rs
+msgid "{} relays · {} guards · {} exits"
+msgstr "{} relais, {} gardes, {} sorties"
+
+#. Deutsch: "Relay-Daten fehlen noch"
+#: src/ui.rs
+msgid "No relay data yet"
+msgstr "Pas encore de données de relais"
+
+#. Deutsch: "  läuft: {}"
+#: src/ui.rs
+msgid "  running: {}"
+msgstr "  en cours : {}"
+
+#. Deutsch: "↑↓ wählen · Enter/Klick: starten bzw. ändern · ←→ Wert · Esc"
+#: src/ui.rs
+msgid "↑↓ select · Enter/click: start or change · ←→ value · Esc"
+msgstr "↑↓ choisir · Entrée/clic : lancer ou changer · ←→ valeur · Échap"
+
+#. Deutsch: "Programm über Tor starten"
+#: src/ui.rs
+msgid "Run a program over Tor"
+msgstr "Lancer un programme via Tor"
+
+#. Deutsch: "Befehl  "
+#: src/ui.rs
+msgid "Command  "
+msgstr "Commande  "
+
+#. Deutsch: "Eigenes Netz: TCP und DNS laufen über Tor, alles andere (UDP, IPv6) ist gesperrt."
+#: src/ui.rs
+msgid "Own network: TCP and DNS go over Tor, everything else (UDP, IPv6) is blocked."
+msgstr "Réseau à part : TCP et DNS passent par Tor, le reste (UDP, IPv6) est bloqué."
+
+#. Deutsch: "Startet als dein User, nicht als root. Ausgaben: /run/kaskade/apps.log"
+#: src/ui.rs
+msgid "Runs as your user, not as root. Output: /run/kaskade/apps.log"
+msgstr "Lancé sous votre compte, pas en root. Sortie : /run/kaskade/apps.log"
+
+#. Deutsch: "Läuft das Programm schon, öffnet es sich evtl. dort – ohne Tor."
+#: src/ui.rs
+msgid "If the program is already running, it may open there – without Tor."
+msgstr "Si le programme tourne déjà, il peut s'ouvrir là-bas, sans Tor."
+
+#. Deutsch: "  Firefox mit eigenem Profil: firefox -P tor --no-remote"
+#: src/ui.rs
+msgid "  Firefox with its own profile: firefox -P tor --no-remote"
+msgstr "  Firefox avec son propre profil : firefox -P tor --no-remote"
+
+#. Deutsch: "Starten  Enter"
+#: src/ui.rs
+msgid "Start  Enter"
+msgstr "Lancer  Entrée"
+
+#. Deutsch: "Aktuell: "
+#: src/ui.rs
+msgid "Current: "
+msgstr "Actuel : "
+
+#. Deutsch: "+  Aktuelle Auswahl als Profil speichern …"
+#: src/ui.rs
+msgid "+  Save current selection as profile …"
+msgstr "+  Enregistrer la sélection comme profil …"
+
+#. Deutsch: " löschen? Entf/✕ "
+#: src/ui.rs
+msgid " delete? Del/✕ "
+msgstr " supprimer ? Suppr/✕ "
+
+#. Deutsch: "„{n}“ löschen? Noch einmal Entf oder ✕, sonst andere Taste."
+#: src/ui.rs
+msgid "Delete “{n}”? Del or ✕ once more, or any other key."
+msgstr "Supprimer « {n} » ? Encore Suppr ou ✕, sinon autre touche."
+
+#. Deutsch: "Enter/Klick: laden + verbinden · s: speichern · Entf: löschen · Esc"
+#: src/ui.rs
+msgid "Enter/click: load + connect · s: save · Del: delete · Esc"
+msgstr "Entrée/clic : charger + connecter · s : enregistrer · Suppr · Échap"
+
+#. Deutsch: "Profil speichern"
+#: src/ui.rs
+msgid "Save profile"
+msgstr "Enregistrer le profil"
+
+#. Deutsch: "Name"
+#: src/ui.rs
+msgid "Name"
+msgstr "Nom"
+
+#. Deutsch: "Länder"
+#. Deutsch: "Länderwahl"
+#: src/ui.rs src/doctor.rs
+msgid "Countries"
+msgstr "Pays"
+
+#. Deutsch: "wird nicht festgelegt"
+#: src/ui.rs
+msgid "not set"
+msgstr "non défini"
+
+#. Deutsch: "Bridges aus, kein Routen-Timer"
+#: src/ui.rs
+msgid "bridges off, no route timer"
+msgstr "ni ponts, ni minuterie de route"
+
+#. Deutsch: "⚠ ersetzt das Profil „{e}“"
+#: src/ui.rs
+msgid "⚠ replaces the profile “{e}”"
+msgstr "⚠ remplace le profil « {e} »"
+
+#. Deutsch: "Speichern  Enter"
+#: src/ui.rs
+msgid "Save  Enter"
+msgstr "Enregistrer  Entrée"
+
+#. Deutsch: "Land suchen"
+#: src/ui.rs
+msgid "Find a country"
+msgstr "Chercher un pays"
+
+#. Deutsch: "Land  "
+#: src/ui.rs
+msgid "Country  "
+msgstr "Pays  "
+
+#. Deutsch: "Kein Land passt zu „{query}“ – Name (deutsch oder englisch) oder ISO-Code, z. B. ch."
+#: src/ui.rs
+msgid "No country matches “{query}” – name (English or German) or ISO code, e.g. ch."
+msgstr "Aucun pays ne correspond à « {query} » – nom ou code ISO, p. ex. ch."
+
+#. Deutsch: "{} Relays"
+#: src/ui.rs
+msgid "{} relays"
+msgstr "{} relais"
+
+#. Deutsch: "{} Exits"
+#: src/ui.rs
+msgid "{} exits"
+msgstr "{} sorties"
+
+#. Deutsch: "↑↓ wählen · Enter: Rolle wählen (Exit vorausgewählt) · Esc"
+#: src/ui.rs
+msgid "↑↓ select · Enter: choose a role (exit preselected) · Esc"
+msgstr "↑↓ choisir · Entrée : choisir un rôle (Exit proposé) · Échap"
+
+#. Deutsch: "SOCKS5 127.0.0.1:{port}, „DNS über SOCKS“ an"
+#: src/ui.rs
+msgid "SOCKS5 127.0.0.1:{port}, “Proxy DNS via SOCKS” on"
+msgstr "SOCKS5 127.0.0.1:{port}, DNS via SOCKS activé"
+
+#. Deutsch: "HTTP-Proxy"
+#: src/ui.rs
+msgid "HTTP proxy"
+msgstr "Proxy HTTP"
+
+#. Deutsch: "http_proxy=http://127.0.0.1:{h} (z. B. apt, git)"
+#: src/ui.rs
+msgid "http_proxy=http://127.0.0.1:{h} (e.g. apt, git)"
+msgstr "http_proxy=http://127.0.0.1:{h} (p. ex. apt, git)"
+
+#. Deutsch: "Verbinden"
+#: src/ui.rs
+msgid "Connect"
+msgstr "Connexion"
+
+#. Deutsch: "c  d"
+#: src/ui.rs
+msgid "c  d"
+msgstr "c  d"
+
+#. Deutsch: "verbinden (oder VPN-Wechsel übernehmen) / trennen"
+#: src/ui.rs
+msgid "connect (or apply a VPN switch) / disconnect"
+msgstr "connecter (ou changer de VPN) / déconnecter"
+
+#. Deutsch: "1–9  p"
+#: src/ui.rs
+msgid "1–9  p"
+msgstr "1–9  p"
+
+#. Deutsch: "Profil laden / Profile verwalten, speichern"
+#: src/ui.rs
+msgid "load a profile / manage, save profiles"
+msgstr "charger un profil / gérer, enregistrer des profils"
+
+#. Deutsch: "/"
+#: src/ui.rs
+msgid "/"
+msgstr "/"
+
+#. Deutsch: "Land suchen: Name oder Code (z. B. schweiz, ch)"
+#: src/ui.rs
+msgid "find a country: name or code (e.g. switzerland, ch)"
+msgstr "chercher un pays : nom ou code (p. ex. suisse, ch)"
+
+#. Deutsch: "n  i  h"
+#: src/ui.rs
+msgid "n  i  h"
+msgstr "n  i  h"
+
+#. Deutsch: "neue Route / Exit + IP prüfen / Circuits, Relays"
+#: src/ui.rs
+msgid "new route / check exit + IP / circuits, relays"
+msgstr "autre route / vérifier sortie et IP / circuits"
+
+#. Deutsch: "s  v"
+#: src/ui.rs
+msgid "s  v"
+msgstr "s  v"
+
+#. Deutsch: "VPN-Server wechseln (auch „ohne VPN“) / Liste"
+#: src/ui.rs
+msgid "switch VPN server (also “no VPN”) / list"
+msgstr "changer de serveur VPN (aussi « sans ») / liste"
+
+#. Deutsch: "o  b r t"
+#: src/ui.rs
+msgid "o  b r t"
+msgstr "o  b r t"
+
+#. Deutsch: "Extras / Tor Browser, Programm über Tor, Tempo"
+#: src/ui.rs
+msgid "extras / Tor Browser, program over Tor, speed"
+msgstr "extras / Tor Browser, programme via Tor, débit"
+
+#. Deutsch: "Klick auf Land"
+#: src/ui.rs
+msgid "Click a country"
+msgstr "Clic sur un pays"
+
+#. Deutsch: "Menü: Entry e, Middle m, Exit x, Nie n, Weg r"
+#: src/ui.rs
+msgid "menu: entry e, middle m, exit x, never n, remove r"
+msgstr "menu : Entry e, Middle m, Exit x, jamais n, ôter r"
+
+#. Deutsch: "Klick auf Chip"
+#: src/ui.rs
+msgid "Click a chip"
+msgstr "Clic sur une puce"
+
+#. Deutsch: "Land aus der Rolle entfernen"
+#: src/ui.rs
+msgid "remove the country from that role"
+msgstr "retirer le pays de ce rôle"
+
+#. Deutsch: "Ziehen / Scrollrad"
+#: src/ui.rs
+msgid "Drag / scroll wheel"
+msgstr "Glisser / molette"
+
+#. Deutsch: "Karte verschieben / zoomen"
+#: src/ui.rs
+msgid "move / zoom the map"
+msgstr "déplacer / zoomer la carte"
+
+#. Deutsch: "Tab  Enter"
+#: src/ui.rs
+msgid "Tab  Enter"
+msgstr "Tab  Entrée"
+
+#. Deutsch: "nächstes Relay-Land / sein Rollen-Menü"
+#: src/ui.rs
+msgid "next relay country / its role menu"
+msgstr "pays suivant avec relais / son menu de rôles"
+
+#. Deutsch: "Entf  a"
+#: src/ui.rs
+msgid "Del  a"
+msgstr "Suppr  a"
+
+#. Deutsch: "Land aus allen Rollen / alles automatisch"
+#: src/ui.rs
+msgid "country out of all roles / all automatic"
+msgstr "retirer le pays de tous les rôles / tout auto"
+
+#. Deutsch: "Pfeile + - 0 w"
+#: src/ui.rs
+msgid "Arrows + - 0 w"
+msgstr "Flèches + - 0 w"
+
+#. Deutsch: "verschieben, zoomen, Europa, Welt"
+#: src/ui.rs
+msgid "move, zoom, Europe, world"
+msgstr "déplacer, zoomer, Europe, monde"
+
+#. Deutsch: "Ränder ziehen"
+#: src/ui.rs
+msgid "Drag borders"
+msgstr "Glisser les bords"
+
+#. Deutsch: "Bereiche größer/kleiner, Doppelklick: Standard"
+#: src/ui.rs
+msgid "panes bigger/smaller, double-click: default"
+msgstr "taille des panneaux, double-clic : défaut"
+
+#. Deutsch: "Auswahl ●●○○○"
+#: src/ui.rs
+msgid "Choice ●●○○○"
+msgstr "Choix ●●○○○"
+
+#. Deutsch: "wie viele von Tors Wegen noch passen: ● = eng"
+#: src/ui.rs
+msgid "how many of Tor's routes still fit: ● = narrow"
+msgstr "part des routes de Tor possibles : ● = très étroit"
+
+#. Deutsch: "m  l  q"
+#: src/ui.rs
+msgid "m  l  q"
+msgstr "m  l  q"
+
+#. Deutsch: "Kartenstil, Log, Beenden"
+#: src/ui.rs
+msgid "map style, log, quit"
+msgstr "style de carte, journal, quitter"
+
+#. Deutsch: "Proxy nutzen"
+#: src/ui.rs
+msgid "Using the proxy"
+msgstr "Utiliser le proxy"
+
+#. Deutsch: "Beliebige Taste oder Klick schließt."
+#: src/ui.rs
+msgid "Any key or click closes."
+msgstr "Une touche ou un clic ferme."
+
+#. Deutsch: "Hilfe"
+#: src/ui.rs
+msgid "Help"
+msgstr "Aide"
+
+#. Deutsch: "{} Min."
+#: src/ui.rs
+msgid "{} min"
+msgstr "{} min"
+
+#. Deutsch: "{} Std. {} Min."
+#: src/ui.rs
+msgid "{} h {} min"
+msgstr "{} h {} min"
+
+#. Deutsch: "Verbindungen"
+#: src/ui.rs
+msgid "Connections"
+msgstr "Connexions"
+
+#. Deutsch: "Jetzt"
+#: src/ui.rs
+msgid "Now"
+msgstr "Maintenant"
+
+#. Deutsch: "Verlauf"
+#: src/ui.rs
+msgid "History"
+msgstr "Historique"
+
+#. Deutsch: "{} Routen in dieser Sitzung"
+#: src/ui.rs
+msgid "{} routes this session"
+msgstr "{} routes dans cette session"
+
+#. Deutsch: "{} Circuits · {n} Verbindungen"
+#: src/ui.rs
+msgid "{} circuits · {n} connections"
+msgstr "{} circuits · {n} connexions"
+
+#. Deutsch: " · {} warten"
+#: src/ui.rs
+msgid " · {} waiting"
+msgstr " · {} en attente"
+
+#. Deutsch: "↑↓ blättern · Tab: jetzt · Esc"
+#: src/ui.rs
+msgid "↑↓ scroll · Tab: now · Esc"
+msgstr "↑↓ défiler · Tab : maintenant · Échap"
+
+#. Deutsch: "↑↓ Circuit wählen · Tab: Verlauf · n: neue Route · Esc"
+#: src/ui.rs
+msgid "↑↓ pick a circuit · Tab: history · n: new route · Esc"
+msgstr "↑↓ choisir un circuit · Tab : historique · n : autre route · Échap"
+
+#. Deutsch: "Tor läuft nicht – erst verbinden (c)."
+#: src/ui.rs
+msgid "Tor is not running – connect first (c)."
+msgstr "Tor ne tourne pas – connectez-vous d'abord (c)."
+
+#. Deutsch: "Frage Tor …"
+#: src/ui.rs
+msgid "Asking Tor …"
+msgstr "Interrogation de Tor …"
+
+#. Deutsch: "Noch kein fertiger Circuit – Tor baut gerade welche."
+#: src/ui.rs
+msgid "No circuit ready yet – Tor is building some."
+msgstr "Aucun circuit prêt – Tor en construit."
+
+#. Deutsch: "{n} Verb."
+#: src/ui.rs
+msgid "{n} conn."
+msgstr "{n} conn."
+
+#. Deutsch: "── Relays in #{} "
+#: src/ui.rs
+msgid "── Relays in #{} "
+msgstr "── Relais de #{} "
+
+#. Deutsch: "{share} des Netzes"
+#: src/ui.rs
+msgid "{share} of the network"
+msgstr "{share} du réseau"
+
+#. Deutsch: " · Familie: {n} Relays "
+#: src/ui.rs
+msgid " · family: {n} relays "
+msgstr " · famille : {n} relais "
+
+#. Deutsch: "Bridge – steht nicht im öffentlichen Konsens"
+#: src/ui.rs
+msgid "bridge – not in the public consensus"
+msgstr "pont – absent du consensus public"
+
+#. Deutsch: "keine Konsens-Daten"
+#: src/ui.rs
+msgid "no consensus data"
+msgstr "pas de données du consensus"
+
+#. Deutsch: "  ·  Ports: {p}"
+#: src/ui.rs
+msgid "  ·  ports: {p}"
+msgstr "  ·  ports : {p}"
+
+#. Deutsch: "Nur im Speicher: Der Verlauf verschwindet, wenn kaskade beendet wird."
+#: src/ui.rs
+msgid "Kept in memory only: the history is gone when kaskade exits."
+msgstr "En mémoire seulement : l'historique disparaît à la fermeture."
+
+#. Deutsch: "Noch keine Route in dieser Sitzung."
+#: src/ui.rs
+msgid "No route yet in this session."
+msgstr "Pas encore de route dans cette session."
+
+#. Deutsch: "aktuell"
+#: src/ui.rs
+msgid "current"
+msgstr "actuelle"
+
+#. Deutsch: "vor {ago}"
+#: src/ui.rs
+msgid "{ago} ago"
+msgstr "il y a {ago}"
+
+#. Deutsch: "Relay-Daten nach dem Tor-Start"
+#: src/ui.rs
+msgid "Relay data once Tor has started"
+msgstr "Relais : au démarrage de Tor"
+
+#. Deutsch: "Abbrechen  Esc"
+#: src/ui.rs
+msgid "Cancel  Esc"
+msgstr "Annuler  Échap"
+
+#. Deutsch: "„Programm über Tor“ braucht einen eigenen Netz-Namespace: kaskade mit sudo starten."
+#: src/app.rs
+msgid "“Run a program over Tor” needs its own network namespace: start kaskade with sudo."
+msgstr "« Lancer un programme via Tor » a besoin d'un espace réseau à part : lancez kaskade avec sudo."
+
+#. Deutsch: "Größe zurückgesetzt."
+#: src/app.rs
+msgid "Size reset."
+msgstr "Taille réinitialisée."
+
+#. Deutsch: "Automatisch"
+#: src/app.rs
+msgid "Automatic"
+msgstr "Automatique"
+
+#. Deutsch: "Kein Profil {n} – mit p anlegen."
+#: src/app.rs
+msgid "No profile {n} – create one with p."
+msgstr "Pas de profil {n} – créez-en un avec p."
+
+#. Deutsch: "Profil „{n}“: {v} nicht gefunden – VPN bleibt, wie es ist."
+#: src/app.rs
+msgid "Profile “{n}”: {v} not found – VPN stays as it is."
+msgstr "Profil « {n} » : {v} introuvable – le VPN reste tel quel."
+
+#. Deutsch: "Profil „{n}“: {s}{extra}"
+#: src/app.rs
+msgid "Profile “{n}”: {s}{extra}"
+msgstr "Profil « {n} » : {s}{extra}"
+
+#. Deutsch: "Ein Profil braucht einen Namen."
+#: src/app.rs
+msgid "A profile needs a name."
+msgstr "Un profil a besoin d'un nom."
+
+#. Deutsch: " – Taste {n}"
+#: src/app.rs
+msgid " – key {n}"
+msgstr " – touche {n}"
+
+#. Deutsch: "Profil „{name}“ gespeichert{key}."
+#: src/app.rs
+msgid "Profile “{name}” saved{key}."
+msgstr "Profil « {name} » enregistré{key}."
+
+#. Deutsch: "Profil „{n}“ gelöscht."
+#: src/app.rs
+msgid "Profile “{n}” deleted."
+msgstr "Profil « {n} » supprimé."
+
+#. Deutsch: "an"
+#: src/app.rs src/doctor.rs
+msgid "on"
+msgstr "oui"
+
+#. Deutsch: "aus"
+#: src/app.rs src/bridges.rs src/doctor.rs
+msgid "off"
+msgstr "non"
+
+#. Deutsch: "Tor Browser starten"
+#: src/app.rs
+msgid "Start Tor Browser"
+msgstr "Lancer Tor Browser"
+
+#. Deutsch: "Nutzt kaskades Tor (Länder, VPN). Den Tor Browser selbst installieren: torbrowser-launcher."
+#: src/app.rs
+msgid "Uses kaskade's Tor (countries, VPN). Install Tor Browser itself with torbrowser-launcher."
+msgstr "Utilise le Tor de kaskade (pays, VPN). Tor Browser s'installe avec torbrowser-launcher."
+
+#. Deutsch: "Programm über Tor starten …"
+#: src/app.rs
+msgid "Run a program over Tor …"
+msgstr "Lancer un programme via Tor …"
+
+#. Deutsch: "Eigener Netz-Namespace: nur TCP und DNS über Tor, alles andere gesperrt."
+#: src/app.rs
+msgid "Own network namespace: only TCP and DNS over Tor, everything else blocked."
+msgstr "Espace réseau à part : seulement TCP et DNS via Tor, le reste est bloqué."
+
+#. Deutsch: "Braucht sudo (eigener Netz-Namespace)."
+#: src/app.rs
+msgid "Needs sudo (own network namespace)."
+msgstr "Exige sudo (espace réseau à part)."
+
+#. Deutsch: "läuft …"
+#: src/app.rs
+msgid "running …"
+msgstr "en cours …"
+
+#. Deutsch: "Lädt 10 s über die aktuelle Route (Cloudflare bzw. Hetzner)."
+#: src/app.rs
+msgid "Downloads for 10 s over the current route (Cloudflare or Hetzner)."
+msgstr "Télécharge pendant 10 s par la route actuelle (Cloudflare ou Hetzner)."
+
+#. Deutsch: "Geschwindigkeit testen"
+#: src/app.rs
+msgid "Test speed"
+msgstr "Mesurer le débit"
+
+#. Deutsch: "eigene ({n})"
+#: src/app.rs
+msgid "custom ({n})"
+msgstr "personnalisé ({n})"
+
+#. Deutsch: "ExcludeNodes: Tor nutzt dort keine Relays. Einzelne Länder: anklicken → Nie verwenden."
+#: src/app.rs
+msgid "ExcludeNodes: Tor uses no relays there. Single countries: click → Never use."
+msgstr "ExcludeNodes : Tor n'y prend aucun relais. Un seul pays : clic → Ne pas utiliser."
+
+#. Deutsch: "Länder sperren"
+#: src/app.rs
+msgid "Block countries"
+msgstr "Bloquer des pays"
+
+#. Deutsch: "Bridges"
+#: src/app.rs src/doctor.rs
+msgid "Bridges"
+msgstr "Ponts"
+
+#. Deutsch: "Gegen Tor-Sperren und damit dein Netz Tor nicht erkennt."
+#: src/app.rs
+msgid "Against Tor blocking, and so your network does not see Tor."
+msgstr "Contre le blocage de Tor, et pour que votre réseau ne voie pas Tor."
+
+#. Deutsch: "Braucht lyrebird (im Tor Expert Bundle und im Tor Browser)."
+#: src/app.rs
+msgid "Needs lyrebird (in the Tor Expert Bundle and in Tor Browser)."
+msgstr "Exige lyrebird (dans le Tor Expert Bundle et dans Tor Browser)."
+
+#. Deutsch: "Braucht snowflake-client (im Tor Expert Bundle und im Tor Browser)."
+#: src/app.rs
+msgid "Needs snowflake-client (in the Tor Expert Bundle and in Tor Browser)."
+msgstr "Exige snowflake-client (dans le Tor Expert Bundle et dans Tor Browser)."
+
+#. Deutsch: "Braucht obfs4proxy (sudo apt install obfs4proxy)."
+#: src/app.rs
+msgid "Needs obfs4proxy (sudo apt install obfs4proxy)."
+msgstr "Exige obfs4proxy (sudo apt install obfs4proxy)."
+
+#. Deutsch: "Braucht snowflake-client (sudo apt install snowflake-client)."
+#: src/app.rs
+msgid "Needs snowflake-client (sudo apt install snowflake-client)."
+msgstr "Exige snowflake-client (sudo apt install snowflake-client)."
+
+#. Deutsch: "Letzter Ausweg, wenn obfs4 und Snowflake gesperrt sind: über ein CDN, langsam. Braucht obfs4proxy."
+#: src/app.rs
+msgid "Last resort when obfs4 and Snowflake are blocked: via a CDN, slow. Needs obfs4proxy."
+msgstr "Dernier recours si obfs4 et Snowflake sont bloqués : via un CDN, lent. Exige obfs4proxy."
+
+#. Deutsch: "Eine Bridge pro Zeile in ~/.config/kaskade/bridges.txt, auch WebTunnel (bridges.torproject.org)."
+#: src/app.rs
+msgid "One bridge per line in ~/.config/kaskade/bridges.txt, WebTunnel too (bridges.torproject.org)."
+msgstr "Un pont par ligne dans ~/.config/kaskade/bridges.txt, WebTunnel aussi (bridges.torproject.org)."
+
+#. Deutsch: "Auto-Neuverbinden"
+#: src/app.rs
+msgid "Auto-reconnect"
+msgstr "Reconnexion automatique"
+
+#. Deutsch: "Bricht Tor oder das VPN ab, verbindet kaskade selbst neu."
+#: src/app.rs
+msgid "If Tor or the VPN drops, kaskade reconnects by itself."
+msgstr "Si Tor ou le VPN tombe, kaskade se reconnecte tout seul."
+
+#. Deutsch: "Benachrichtigungen"
+#: src/app.rs
+msgid "Notifications"
+msgstr "Notifications"
+
+#. Deutsch: "Desktop-Meldung bei Abbruch, VPN-Ausfall, falschem Exit und wenn die Verbindung wieder steht."
+#: src/app.rs
+msgid "Desktop message on drops, VPN failure, a wrong exit and when the connection is back."
+msgstr "Message sur le bureau en cas de coupure, de panne du VPN, de mauvaise sortie et au retour de la connexion."
+
+#. Deutsch: "Neue Route alle"
+#: src/app.rs
+msgid "New route every"
+msgstr "Nouvelle route toutes les"
+
+#. Deutsch: "{m} Min."
+#: src/app.rs
+msgid "{m} min"
+msgstr "{m} min"
+
+#. Deutsch: "Fordert regelmäßig eine neue Route an (wie n). Laufende Verbindungen bleiben."
+#: src/app.rs
+msgid "Requests a new route regularly (like n). Open connections stay."
+msgstr "Demande régulièrement une nouvelle route (comme n). Les connexions ouvertes restent."
+
+#. Deutsch: "HTTP-Proxy 127.0.0.1:{}"
+#: src/app.rs
+msgid "HTTP proxy 127.0.0.1:{}"
+msgstr "Proxy HTTP 127.0.0.1:{}"
+
+#. Deutsch: "Für Programme ohne SOCKS: http_proxy=http://127.0.0.1:… (gilt ab dem nächsten Tor-Start)."
+#: src/app.rs
+msgid "For programs without SOCKS: http_proxy=http://127.0.0.1:… (applies from the next Tor start)."
+msgstr "Pour les programmes sans SOCKS : http_proxy=http://127.0.0.1:… (dès le prochain démarrage de Tor)."
+
+#. Deutsch: "Farben"
+#: src/app.rs
+msgid "Colors"
+msgstr "Couleurs"
+
+#. Deutsch: "dunkel, hell (für Terminals mit hellem Hintergrund) oder ohne Farben. Ohne Wahl gilt NO_COLOR."
+#: src/app.rs
+msgid "dark, light (for terminals with a light background) or no colors. Without a choice NO_COLOR applies."
+msgstr "sombre, clair (pour les terminaux à fond clair) ou sans couleurs. Sans choix, NO_COLOR s'applique."
+
+#. Deutsch: "Sprache · Language"
+#: src/app.rs
+msgid "Language · Sprache"
+msgstr "Langue · Language"
+
+#. Deutsch: "Oberfläche und Meldungen. Ohne Wahl gilt die Systemsprache (LANG), --lang für eine Sitzung."
+#: src/app.rs
+msgid "Interface and messages. Without a choice the system language (LANG) applies, --lang for one session."
+msgstr "Interface et messages. Sans choix, la langue du système (LANG) ; --lang pour une session."
+
+#. Deutsch: "Gesperrt: {name} ({list})."
+#: src/app.rs
+msgid "Blocked: {name} ({list})."
+msgstr "Bloqué : {name} ({list})."
+
+#. Deutsch: "Aus der Auswahl genommen: {l}."
+#: src/app.rs
+msgid "Removed from the selection: {l}."
+msgstr "Retiré de la sélection : {l}."
+
+#. Deutsch: "Keine Länder mehr gesperrt."
+#: src/app.rs
+msgid "No countries blocked anymore."
+msgstr "Plus aucun pays bloqué."
+
+#. Deutsch: "Bridges: {b} (gilt beim Verbinden)."
+#: src/app.rs
+msgid "Bridges: {b} (applies when connecting)."
+msgstr "Ponts : {b} (pris en compte à la connexion)."
+
+#. Deutsch: "Benachrichtigungen aus."
+#: src/app.rs
+msgid "Notifications off."
+msgstr "Notifications désactivées."
+
+#. Deutsch: "Benachrichtigungen an, aber: {}"
+#: src/app.rs
+msgid "Notifications on, but: {}"
+msgstr "Notifications activées, mais : {}"
+
+#. Deutsch: "Benachrichtigungen sind an."
+#: src/app.rs
+msgid "Notifications are on."
+msgstr "Les notifications sont activées."
+
+#. Deutsch: "Benachrichtigungen an (Probemeldung gesendet)."
+#: src/app.rs
+msgid "Notifications on (test message sent)."
+msgstr "Notifications activées (message de test envoyé)."
+
+#. Deutsch: "Farben: {}."
+#: src/app.rs
+msgid "Colors: {}."
+msgstr "Couleurs : {}."
+
+#. Deutsch: "Sprache: {}."
+#: src/app.rs
+msgid "Language: {}."
+msgstr "Langue : {}."
+
+#. Deutsch: "VPN-Auswahl: {name} – [c] zum Anwenden."
+#: src/app.rs
+msgid "VPN choice: {name} – [c] to apply."
+msgstr "VPN choisi : {name} – [c] pour appliquer."
+
+#. Deutsch: "Als Entry (Guard)"
+#: src/app.rs
+msgid "As entry (guard)"
+msgstr "Comme Entry"
+
+#. Deutsch: "Guards"
+#: src/app.rs src/selection.rs
+msgid "guards"
+msgstr "gardes"
+
+#. Deutsch: "Als Middle"
+#: src/app.rs
+msgid "As middle"
+msgstr "Comme Middle"
+
+#. Deutsch: "Relays"
+#: src/app.rs src/selection.rs
+msgid "relays"
+msgstr "relais"
+
+#. Deutsch: "Als Exit"
+#: src/app.rs
+msgid "As exit"
+msgstr "Comme Exit"
+
+#. Deutsch: "Exits"
+#: src/app.rs src/selection.rs
+msgid "exits"
+msgstr "sorties"
+
+#. Deutsch: "Tor zu alt"
+#: src/app.rs
+msgid "Tor too old"
+msgstr "Tor trop ancien"
+
+#. Deutsch: "Bridges aktiv"
+#: src/app.rs
+msgid "bridges on"
+msgstr "ponts activés"
+
+#. Deutsch: "keine {what}"
+#: src/app.rs
+msgid "no {what}"
+msgstr "sans {what}"
+
+#. Deutsch: "Daten fehlen"
+#: src/app.rs
+msgid "no data"
+msgstr "sans données"
+
+#. Deutsch: "Nie verwenden"
+#: src/app.rs
+msgid "Never use"
+msgstr "Ne pas utiliser"
+
+#. Deutsch: "gesperrt"
+#: src/app.rs
+msgid "blocked"
+msgstr "bloqué"
+
+#. Deutsch: "{} Exit-Kap."
+#: src/app.rs
+msgid "{} exit cap."
+msgstr "{} cap. sortie"
+
+#. Deutsch: "Entfernen"
+#: src/app.rs
+msgid "Remove"
+msgstr "Retirer"
+
+#. Deutsch: "nicht gewählt"
+#: src/app.rs
+msgid "not chosen"
+msgstr "pas choisi"
+
+#. Deutsch: "Abbrechen"
+#: src/app.rs
+msgid "Cancel"
+msgstr "Annuler"
+
+#. Deutsch: "{n} wird nie verwendet (Entfernen hebt das auf)."
+#: src/app.rs
+msgid "{n} is never used (Remove undoes this)."
+msgstr "{n} n'est jamais utilisé (Retirer annule cela)."
+
+#. Deutsch: "Feste Entry-Länder ersetzen deine Guards: schlechter für die Anonymität, leichter zu fingerprinten."
+#: src/app.rs
+msgid "Fixed entry countries replace your guards: worse for anonymity, easier to fingerprint."
+msgstr "Des pays d'entrée fixes remplacent vos gardes : moins d'anonymat, plus facile à reconnaître."
+
+#. Deutsch: "Auswahl: {s} (gilt beim Verbinden)"
+#: src/app.rs
+msgid "Selection: {s} (applies when connecting)"
+msgstr "Sélection : {s} (prise en compte à la connexion)"
+
+#. Deutsch: "Guard und Exit in derselben /16 ({n}.x.x)"
+#: src/app.rs
+msgid "Guard and exit in the same /16 ({n}.x.x)"
+msgstr "Garde et sortie dans le même /16 ({n}.x.x)"
+
+#. Deutsch: "Guard und Exit der Route im selben Land"
+#: src/app.rs
+msgid "Guard and exit of the route in the same country"
+msgstr "Garde et sortie de la route dans le même pays"
+
+#. Deutsch: "prüfe Exit über check.torproject.org …"
+#: src/app.rs
+msgid "checking exit via check.torproject.org …"
+msgstr "vérification via check.torproject.org …"
+
+#. Deutsch: "Exit-Prüfung fehlgeschlagen: {e}"
+#: src/app.rs
+msgid "Exit check failed: {e}"
+msgstr "Échec de la vérification de la sortie : {e}"
+
+#. Deutsch: "✗ Verkehr läuft NICHT über Tor!"
+#: src/app.rs
+msgid "✗ Traffic does NOT go over Tor!"
+msgstr "✗ Le trafic ne passe PAS par Tor !"
+
+#. Deutsch: "Land unbekannt"
+#: src/app.rs
+msgid "country unknown"
+msgstr "pays inconnu"
+
+#. Deutsch: "✗ Exit {ip} ({land}) passt nicht zur Exit-Auswahl {want}"
+#: src/app.rs
+msgid "✗ Exit {ip} ({land}) does not match the exit choice {want}"
+msgstr "✗ Sortie {ip} ({land}) hors du choix {want}"
+
+#. Deutsch: "✓ über Tor, Exit {ip} ({land}) passt zur Auswahl"
+#: src/app.rs
+msgid "✓ over Tor, exit {ip} ({land}) matches the selection"
+msgstr "✓ via Tor, sortie {ip} ({land}), comme choisi"
+
+#. Deutsch: "✓ über Tor, Exit {ip} ({land})"
+#: src/app.rs
+msgid "✓ over Tor, exit {ip} ({land})"
+msgstr "✓ via Tor, sortie {ip} ({land})"
+
+#. Deutsch: "⧗ Route noch über gesperrte Länder ({b}), Tor baut neu"
+#: src/app.rs
+msgid "⧗ Route still via blocked countries ({b}), Tor is rebuilding"
+msgstr "⧗ La route passe encore par des pays bloqués ({b}), Tor la refait"
+
+#. Deutsch: "✓ Route passt zur Auswahl"
+#: src/app.rs
+msgid "✓ Route matches the selection"
+msgstr "✓ La route correspond à la sélection"
+
+#. Deutsch: "⧗ Route noch alt: {o} (Tor baut neu)"
+#: src/app.rs
+msgid "⧗ Route still old: {o} (Tor is rebuilding)"
+msgstr "⧗ Encore l'ancienne route : {o} (Tor la refait)"
+
+#. Deutsch: "IP ohne Tor: {text}"
+#: src/app.rs
+msgid "IP without Tor: {text}"
+msgstr "IP sans Tor : {text}"
+
+#. Deutsch: "Geschwindigkeit: {m}, erstes Byte nach {ms} ms ({b} geladen)"
+#: src/app.rs
+msgid "Speed: {m}, first byte after {ms} ms ({b} loaded)"
+msgstr "Débit : {m}, premier octet après {ms} ms ({b} chargés)"
+
+#. Deutsch: "Geschwindigkeitstest: {e}"
+#: src/app.rs
+msgid "Speed test: {e}"
+msgstr "Mesure du débit : {e}"
+
+#. Deutsch: "Prüfung: {text}"
+#: src/app.rs
+msgid "Check: {text}"
+msgstr "Vérification : {text}"
+
+#. Deutsch: "„Programm über Tor“ braucht Netz-Namespaces und geht nur unter Linux."
+#: src/app.rs
+msgid "“Run a program over Tor” needs network namespaces and is Linux only."
+msgstr "« Lancer un programme via Tor » a besoin d'espaces réseau et n'existe que sous Linux."
+
+#. Deutsch: "Geschwindigkeitstest: erst verbinden (c)."
+#: src/app.rs
+msgid "Speed test: connect first (c)."
+msgstr "Mesure du débit : connectez-vous d'abord (c)."
+
+#. Deutsch: "Fehler"
+#: src/appnet.rs
+msgid "error"
+msgstr "erreur"
+
+#. Deutsch: "{e} (nftables installiert?)"
+#: src/appnet.rs
+msgid "{e} (nftables installed?)"
+msgstr "{e} (nftables est-il installé ?)"
+
+#. Deutsch: "Kein Programm angegeben."
+#: src/appnet.rs
+msgid "No program given."
+msgstr "Aucun programme indiqué."
+
+#. Deutsch: "Programme nie als root starten: kaskade mit sudo (nicht als root-Shell) starten."
+#: src/appnet.rs
+msgid "Never start programs as root: start kaskade with sudo (not from a root shell)."
+msgstr "Jamais de programmes en root : lancez kaskade avec sudo (pas depuis un shell root)."
+
+#. Deutsch: "eigene"
+#: src/bridges.rs
+msgid "custom"
+msgstr "personnalisés"
+
+#. Deutsch: "obfs4 (eingebaut)"
+#: src/bridges.rs
+msgid "obfs4 (built in)"
+msgstr "obfs4 (intégré)"
+
+#. Deutsch: "meek (eingebaut, langsam)"
+#: src/bridges.rs
+msgid "meek (built in, slow)"
+msgstr "meek (intégré, lent)"
+
+#. Deutsch: "eigene (bridges.txt)"
+#: src/bridges.rs
+msgid "custom (bridges.txt)"
+msgstr "personnalisés (bridges.txt)"
+
+#. Deutsch: "unbekannter Transport „{name}“"
+#: src/bridges.rs
+msgid "unknown transport “{name}”"
+msgstr "transport inconnu « {name} »"
+
+#. Deutsch: "Adresse und Port fehlen oder sind kaputt"
+#: src/bridges.rs
+msgid "address and port are missing or broken"
+msgstr "adresse et port absents ou incorrects"
+
+#. Deutsch: "der Fingerprint hat nicht 40 Hex-Zeichen"
+#: src/bridges.rs
+msgid "the fingerprint does not have 40 hex digits"
+msgstr "l'empreinte n'a pas 40 chiffres hexadécimaux"
+
+#. Deutsch: "„cert=…“ fehlt"
+#: src/bridges.rs
+msgid "“cert=…” is missing"
+msgstr "il manque « cert=… »"
+
+#. Deutsch: "„url=…“ fehlt"
+#: src/bridges.rs
+msgid "“url=…” is missing"
+msgstr "il manque « url=… »"
+
+#. Deutsch: "Eigene Bridges: ~/.config/kaskade/bridges.txt fehlt oder ist leer (Bridges gibt es auf https://bridges.torproject.org)."
+#: src/bridges.rs
+msgid "Custom bridges: ~/.config/kaskade/bridges.txt is missing or empty (get bridges at https://bridges.torproject.org)."
+msgstr "Ponts personnalisés : ~/.config/kaskade/bridges.txt est absent ou vide (ponts sur https://bridges.torproject.org)."
+
+#. Deutsch: "Unbekannter Bridge-Transport „{t}“ (geht: obfs4, snowflake, webtunnel, meek_lite)."
+#: src/bridges.rs
+msgid "Unknown bridge transport “{t}” (supported: obfs4, snowflake, webtunnel, meek_lite)."
+msgstr "Transport de pont inconnu « {t} » (pris en charge : obfs4, snowflake, webtunnel, meek_lite)."
+
+#. Deutsch: " oder "
+#: src/bridges.rs
+msgid " or "
+msgstr " ou "
+
+#. Deutsch: "{t}-Bridges brauchen {alt}: liegt im Tor Expert Bundle (Ordner pluggable_transports neben tor) und im Tor Browser."
+#: src/bridges.rs
+msgid "{t} bridges need {alt}: it comes with the Tor Expert Bundle (folder pluggable_transports next to tor) and with Tor Browser."
+msgstr "Les ponts {t} ont besoin de {alt} : fourni avec le Tor Expert Bundle (dossier pluggable_transports à côté de tor) et avec Tor Browser."
+
+#. Deutsch: "{t}-Bridges brauchen {alt}: sudo apt install {pkg} – oder den Tor Browser installieren, kaskade nimmt dann dessen lyrebird."
+#: src/bridges.rs
+msgid "{t} bridges need {alt}: sudo apt install {pkg} – or install Tor Browser, kaskade then uses its lyrebird."
+msgstr "Les ponts {t} ont besoin de {alt} : sudo apt install {pkg} – ou installez Tor Browser, kaskade utilise alors son lyrebird."
+
+#. Deutsch: "Tor Browser nicht als root: kaskade mit sudo (nicht als root-Shell) starten."
+#: src/browser.rs
+msgid "Not running Tor Browser as root: start kaskade with sudo (not from a root shell)."
+msgstr "Tor Browser n'est pas lancé en root : lancez kaskade avec sudo (pas depuis un shell root)."
+
+#. Deutsch: "kaskade {v} · Diagnosebericht"
+#: src/doctor.rs
+msgid "kaskade {v} · diagnostic report"
+msgstr "kaskade {v} · rapport de diagnostic"
+
+#. Deutsch: "Ergebnis: alles in Ordnung"
+#: src/doctor.rs
+msgid "Result: everything is fine"
+msgstr "Résultat : tout va bien"
+
+#. Deutsch: "Ergebnis: keine Probleme, Hinweise: {warn}"
+#: src/doctor.rs
+msgid "Result: no problems, notes: {warn}"
+msgstr "Résultat : aucun problème, remarques : {warn}"
+
+#. Deutsch: "Ergebnis: Probleme: {bad}, Hinweise: {warn}"
+#: src/doctor.rs
+msgid "Result: problems: {bad}, notes: {warn}"
+msgstr "Résultat : problèmes : {bad}, remarques : {warn}"
+
+#. Deutsch: "Der Bericht enthält keine IP-Adressen, Schlüssel, Server- oder Benutzernamen; Länder stehen nur als Zahl drin.\nFehler melden: https://github.com/ynb-apt/kaskade/issues"
+#: src/doctor.rs
+msgid "The report contains no IP addresses, keys, server or user names; countries appear only as a number.\nReport a bug: https://github.com/ynb-apt/kaskade/issues"
+msgstr "Le rapport ne contient ni adresses IP, ni clés, ni noms de serveurs ou d'utilisateurs ; les pays n'y figurent que comme nombre.\nSignaler un bug : https://github.com/ynb-apt/kaskade/issues (de préférence en anglais : kaskade --lang en --doctor)"
+
+#. Deutsch: "System"
+#: src/doctor.rs
+msgid "System"
+msgstr "Système"
+
+#. Deutsch: "direkt als root gestartet: Tor liefe dann auch als root – besser mit sudo"
+#: src/doctor.rs
+msgid "started directly as root: Tor would then run as root too – better use sudo"
+msgstr "lancé directement en root : Tor tournerait aussi en root – préférez sudo"
+
+#. Deutsch: "mit sudo gestartet"
+#: src/doctor.rs
+msgid "started with sudo"
+msgstr "lancé avec sudo"
+
+#. Deutsch: "ohne sudo gestartet"
+#: src/doctor.rs
+msgid "started without sudo"
+msgstr "lancé sans sudo"
+
+#. Deutsch: "die Locale ist nicht UTF-8: Karte und Rahmen sehen dann kaputt aus"
+#: src/doctor.rs
+msgid "the locale is not UTF-8: map and frames will look broken"
+msgstr "les paramètres régionaux ne sont pas en UTF-8 : carte et cadres s'afficheront mal"
+
+#. Deutsch: "zu alt für die Middle-Rolle (ab Tor 0.4.3)"
+#: src/doctor.rs
+msgid "too old for the middle role (needs Tor 0.4.3 or newer)"
+msgstr "trop ancien pour le rôle Middle (Tor 0.4.3 ou plus récent requis)"
+
+#. Deutsch: "startet und antwortet am Control-Port (Probelauf ohne Netz)"
+#: src/doctor.rs
+msgid "starts and answers on the control port (dry run, no network)"
+msgstr "démarre et répond sur le port de contrôle (essai sans réseau)"
+
+#. Deutsch: "GeoIP-Daten geladen: Die Länderwahl geht"
+#: src/doctor.rs
+msgid "GeoIP data loaded: choosing countries works"
+msgstr "données GeoIP chargées : le choix des pays fonctionne"
+
+#. Deutsch: "GeoIP-Daten nur für IPv4"
+#: src/doctor.rs
+msgid "GeoIP data for IPv4 only"
+msgstr "données GeoIP pour IPv4 seulement"
+
+#. Deutsch: "keine GeoIP-Daten: Tor kennt keine Länder, die Länderwahl geht nicht (Debian/Ubuntu: sudo apt install tor-geoipdb)"
+#: src/doctor.rs
+msgid "no GeoIP data: Tor knows no countries, choosing them does not work (Debian/Ubuntu: sudo apt install tor-geoipdb)"
+msgstr "pas de données GeoIP : Tor ne connaît aucun pays, impossible d'en choisir (Debian/Ubuntu : sudo apt install tor-geoipdb)"
+
+#. Deutsch: "keine GeoIP-Daten: Tor kennt keine Länder, die Länderwahl geht nicht"
+#: src/doctor.rs
+msgid "no GeoIP data: Tor knows no countries, choosing them does not work"
+msgstr "pas de données GeoIP : Tor ne connaît aucun pays, impossible d'en choisir"
+
+#. Deutsch: "startet nicht: {e}"
+#: src/doctor.rs
+msgid "does not start: {e}"
+msgstr "ne démarre pas : {e}"
+
+#. Deutsch: "Ports {a}, {b} und {c} sind frei"
+#: src/doctor.rs
+msgid "ports {a}, {b} and {c} are free"
+msgstr "les ports {a}, {b} et {c} sont libres"
+
+#. Deutsch: "Ports belegt, weil kaskade gerade läuft: {list}"
+#: src/doctor.rs
+msgid "ports in use because kaskade is running: {list}"
+msgstr "ports occupés car kaskade tourne : {list}"
+
+#. Deutsch: "Ports belegt: {list} – läuft kaskade schon (dann mit sudo prüfen) oder ein anderes Programm? Andere Ports: --socks-port, --control-port, --http-port"
+#: src/doctor.rs
+msgid "ports in use: {list} – is kaskade already running (then check with sudo) or another program? Other ports: --socks-port, --control-port, --http-port"
+msgstr "ports occupés : {list} – kaskade tourne-t-il déjà (vérifiez alors avec sudo) ou un autre programme ? Autres ports : --socks-port, --control-port, --http-port"
+
+#. Deutsch: "Relay-Daten: {total} Relays in {ccs} Ländern, {hours} h alt"
+#: src/doctor.rs
+msgid "relay data: {total} relays in {ccs} countries, {hours} h old"
+msgstr "données des relais : {total} relais dans {ccs} pays, datant de {hours} h"
+
+#. Deutsch: "noch keine Relay-Daten (kommen mit der ersten Verbindung)"
+#: src/doctor.rs
+msgid "no relay data yet (comes with the first connection)"
+msgstr "pas encore de données de relais (dès la première connexion)"
+
+#. Deutsch: "alles automatisch"
+#: src/doctor.rs src/worker.rs
+msgid "all automatic"
+msgstr "tout automatique"
+
+#. Deutsch: "{role}: Länder: {n}, weniger als {MIN_RELAYS} passende Relays"
+#: src/doctor.rs
+msgid "{role}: countries: {n}, fewer than {MIN_RELAYS} matching relays"
+msgstr "{role} : pays : {n}, moins de {MIN_RELAYS} relais possibles"
+
+#. Deutsch: "{role}: Länder: {n}, genug passende Relays"
+#: src/doctor.rs
+msgid "{role}: countries: {n}, enough matching relays"
+msgstr "{role} : pays : {n}, assez de relais possibles"
+
+#. Deutsch: "{role}: Länder: {n} (gilt mit Bridges nicht)"
+#: src/doctor.rs
+msgid "{role}: countries: {n} (does not apply with bridges)"
+msgstr "{role} : pays : {n} (sans effet avec des ponts)"
+
+#. Deutsch: "{role}: Länder: {n}"
+#: src/doctor.rs
+msgid "{role}: countries: {n}"
+msgstr "{role} : pays : {n}"
+
+#. Deutsch: "gesperrte Länder: {n}"
+#: src/doctor.rs
+msgid "blocked countries: {n}"
+msgstr "pays bloqués : {n}"
+
+#. Deutsch: "Spielraum der Auswahl: {label}"
+#: src/doctor.rs
+msgid "room left by the choice: {label}"
+msgstr "choix laissé à Tor : {label}"
+
+#. Deutsch: "an: {label}"
+#: src/doctor.rs
+msgid "on: {label}"
+msgstr "activés : {label}"
+
+#. Deutsch: "an: {label}, aber nicht jede Zeile ist brauchbar"
+#: src/doctor.rs
+msgid "on: {label}, but not every line is usable"
+msgstr "activés : {label}, mais toutes les lignes ne sont pas utilisables"
+
+#. Deutsch: "an: {label}, aber: {e}"
+#: src/doctor.rs
+msgid "on: {label}, but: {e}"
+msgstr "activés : {label}, mais : {e}"
+
+#. Deutsch: "Programme gefunden: {list}"
+#: src/doctor.rs
+msgid "programs found: {list}"
+msgstr "programmes trouvés : {list}"
+
+#. Deutsch: "Programme fehlen: {list}"
+#: src/doctor.rs
+msgid "programs missing: {list}"
+msgstr "programmes absents : {list}"
+
+#. Deutsch: "unbekannter Transport"
+#: src/doctor.rs
+msgid "unknown transport"
+msgstr "transport inconnu"
+
+#. Deutsch: "bridges.txt, Bridge {n}: {p}"
+#: src/doctor.rs
+msgid "bridges.txt, bridge {n}: {p}"
+msgstr "bridges.txt, pont {n} : {p}"
+
+#. Deutsch: "eigene Bridges: {list}"
+#: src/doctor.rs
+msgid "custom bridges: {list}"
+msgstr "ponts personnalisés : {list}"
+
+#. Deutsch: "Ordner {}"
+#: src/doctor.rs
+msgid "folder {}"
+msgstr "dossier {}"
+
+#. Deutsch: "VPN vor Tor gibt es nur unter Linux"
+#: src/doctor.rs
+msgid "a VPN in front of Tor is Linux only"
+msgstr "un VPN devant Tor n'existe que sous Linux"
+
+#. Deutsch: "keine VPN-Configs: Tor verbindet direkt"
+#: src/doctor.rs
+msgid "no VPN configs: Tor connects directly"
+msgstr "pas de config VPN : Tor se connecte directement"
+
+#. Deutsch: "der zuletzt gewählte Server ist nicht mehr da"
+#: src/doctor.rs
+msgid "the server chosen last is no longer there"
+msgstr "le dernier serveur choisi n'existe plus"
+
+#. Deutsch: "{tool} fehlt (Paket {package})"
+#: src/doctor.rs
+msgid "{tool} is missing (package {package})"
+msgstr "il manque {tool} (paquet {package})"
+
+#. Deutsch: "der Kernel kann {label}"
+#: src/doctor.rs
+msgid "the kernel supports {label}"
+msgstr "le noyau prend en charge {label}"
+
+#. Deutsch: "{label} geht nicht: {e}"
+#: src/doctor.rs
+msgid "{label} does not work: {e}"
+msgstr "{label} ne fonctionne pas : {e}"
+
+#. Deutsch: "Das VPN braucht root: sudo kaskade (für die ganze Prüfung: sudo kaskade --doctor)"
+#: src/doctor.rs
+msgid "The VPN needs root: sudo kaskade (for the full check: sudo kaskade --doctor)"
+msgstr "Le VPN exige root : sudo kaskade (vérification complète : sudo kaskade --doctor)"
+
+#. Deutsch: "Reste eines früheren Laufs (Namespace kaskade) – der nächste Start mit sudo räumt sie weg"
+#: src/doctor.rs
+msgid "leftovers of an earlier run (namespace kaskade) – the next start with sudo removes them"
+msgstr "restes d'une exécution précédente (espace réseau kaskade) – le prochain lancement avec sudo les supprime"
+
+#. Deutsch: "Dateien und Rechte"
+#: src/doctor.rs
+msgid "Files and permissions"
+msgstr "Fichiers et droits"
+
+#. Deutsch: "~/{dir} gibt es noch nicht"
+#: src/doctor.rs
+msgid "~/{dir} does not exist yet"
+msgstr "~/{dir} n'existe pas encore"
+
+#. Deutsch: "~/{dir}: Einträge, die dir nicht gehören: {foreign} (sudo chown -R \"$USER:\" ~/{dir})"
+#: src/doctor.rs
+msgid "~/{dir}: entries not owned by you: {foreign} (sudo chown -R \"$USER:\" ~/{dir})"
+msgstr "~/{dir} : éléments qui ne sont pas à vous : {foreign} (sudo chown -R \"$USER:\" ~/{dir})"
+
+#. Deutsch: "~/{dir} gehört dir"
+#: src/doctor.rs
+msgid "~/{dir} is yours"
+msgstr "~/{dir} est à vous"
+
+#. Deutsch: "der Ordner für Tors Daten ist nicht beschreibbar ({e})"
+#: src/doctor.rs
+msgid "the folder for Tor's data is not writable ({e})"
+msgstr "impossible d'écrire dans le dossier des données de Tor ({e})"
+
+#. Deutsch: "ja"
+#: src/doctor.rs
+msgid "yes"
+msgstr "oui"
+
+#. Deutsch: "nein"
+#: src/doctor.rs
+msgid "no"
+msgstr "non"
+
+#. Deutsch: "Tor Browser gefunden: {tb}"
+#: src/doctor.rs
+msgid "Tor Browser found: {tb}"
+msgstr "Tor Browser trouvé : {tb}"
+
+#. Deutsch: "Benachrichtigungen: notify-send"
+#: src/doctor.rs
+msgid "notifications: notify-send"
+msgstr "notifications : notify-send"
+
+#. Deutsch: "Benachrichtigungen: gdbus"
+#: src/doctor.rs
+msgid "notifications: gdbus"
+msgstr "notifications : gdbus"
+
+#. Deutsch: "nft für „Programm über Tor“: {nft}"
+#: src/doctor.rs
+msgid "nft for “run a program over Tor”: {nft}"
+msgstr "nft pour « lancer un programme via Tor » : {nft}"
+
+#. Deutsch: "Auto-Neuverbinden {re} · HTTP-Proxy {http} · Routen-Timer {min} min"
+#: src/doctor.rs
+msgid "auto-reconnect {re} · HTTP proxy {http} · route timer {min} min"
+msgstr "reconnexion automatique {re} · proxy HTTP {http} · minuterie de route {min} min"
+
+#. Deutsch: "Läuft gerade"
+#: src/doctor.rs
+msgid "Running now"
+msgstr "En cours"
+
+#. Deutsch: "Letzter Lauf"
+#: src/doctor.rs
+msgid "Last run"
+msgstr "Dernière exécution"
+
+#. Deutsch: "Tor bei {p} % ({sum}), Circuits: {n}"
+#: src/doctor.rs
+msgid "Tor at {p}% ({sum}), circuits: {n}"
+msgstr "Tor à {p} % ({sum}), circuits : {n}"
+
+#. Deutsch: "Tor kam bis {p} %"
+#: src/doctor.rs
+msgid "Tor got to {p}%"
+msgstr "Tor est arrivé à {p} %"
+
+#. Deutsch: "Tor meldet: {p}"
+#: src/doctor.rs
+msgid "Tor says: {p}"
+msgstr "Tor indique : {p}"
+
+#. Deutsch: "keine HTTP-Anfrage"
+#: src/fwd.rs
+msgid "not an HTTP request"
+msgstr "ce n'est pas une requête HTTP"
+
+#. Deutsch: "Kopfzeilen unvollständig oder zu groß"
+#: src/fwd.rs
+msgid "headers incomplete or too large"
+msgstr "en-têtes incomplets ou trop longs"
+
+#. Deutsch: "Tor nicht erreichbar: {e}"
+#: src/fwd.rs
+msgid "Tor not reachable: {e}"
+msgstr "Tor injoignable : {e}"
+
+#. Deutsch: "Hostname zu lang"
+#: src/fwd.rs
+msgid "host name too long"
+msgstr "nom d'hôte trop long"
+
+#. Deutsch: "SOCKS-Server verlangt eine Anmeldung"
+#: src/fwd.rs
+msgid "SOCKS server asks for authentication"
+msgstr "le serveur SOCKS demande une authentification"
+
+#. Deutsch: "Tor: allgemeiner Fehler (Exit erreicht das Ziel nicht)"
+#: src/fwd.rs
+msgid "Tor: general failure (exit cannot reach the target)"
+msgstr "Tor : échec général (la sortie n'atteint pas la cible)"
+
+#. Deutsch: "Tor: vom Exit nicht erlaubt"
+#: src/fwd.rs
+msgid "Tor: not allowed by the exit"
+msgstr "Tor : refusé par la sortie"
+
+#. Deutsch: "Tor: Ziel nicht erreichbar"
+#: src/fwd.rs
+msgid "Tor: target unreachable"
+msgstr "Tor : cible injoignable"
+
+#. Deutsch: "Tor: Verbindung abgelehnt"
+#: src/fwd.rs
+msgid "Tor: connection refused"
+msgstr "Tor : connexion refusée"
+
+#. Deutsch: "Tor: Zeitüberschreitung"
+#: src/fwd.rs
+msgid "Tor: timed out"
+msgstr "Tor : délai dépassé"
+
+#. Deutsch: "Tor: SOCKS-Fehler {n}"
+#: src/fwd.rs
+msgid "Tor: SOCKS error {n}"
+msgstr "Tor : erreur SOCKS {n}"
+
+#. Deutsch: "SOCKS: unbekannte Antwort"
+#: src/fwd.rs
+msgid "SOCKS: unknown reply"
+msgstr "SOCKS : réponse inconnue"
+
+#. Deutsch: "Ziel fehlt"
+#: src/fwd.rs
+msgid "target missing"
+msgstr "cible absente"
+
+#. Deutsch: "nur http:// oder CONNECT (HTTPS)"
+#: src/fwd.rs
+msgid "only http:// or CONNECT (HTTPS)"
+msgstr "seulement http:// ou CONNECT (HTTPS)"
+
+#. Deutsch: "VPN-Configs gefunden, aber das VPN braucht root: mit sudo starten (als Dienst: kaskade@.service) oder --allow-tor-without-vpn."
+#: src/headless.rs
+msgid "VPN configs found, but the VPN needs root: start with sudo (as a service: kaskade@.service) or use --allow-tor-without-vpn."
+msgstr "Configs VPN trouvées, mais le VPN exige root : lancez avec sudo (en service : kaskade@.service) ou utilisez --allow-tor-without-vpn."
+
+#. Deutsch: "Kein VPN-Server gewählt: einmal in der TUI wählen (s oder v, wird gemerkt), ein Profil mit VPN nehmen (--profile) oder --allow-tor-without-vpn."
+#: src/headless.rs
+msgid "No VPN server chosen: pick one once in the TUI (s or v, it is remembered), use a profile with a VPN (--profile) or --allow-tor-without-vpn."
+msgstr "Aucun serveur VPN choisi : choisissez-en un une fois dans l'interface (s ou v, il est retenu), utilisez un profil avec VPN (--profile) ou --allow-tor-without-vpn."
+
+#. Deutsch: "{name} braucht einen Wert"
+#: src/main.rs
+msgid "{name} needs a value"
+msgstr "{name} attend une valeur"
+
+#. Deutsch: "unbekannter Stil {v} (braille, halfblock, dot)"
+#: src/main.rs
+msgid "unknown style {v} (braille, halfblock, dot)"
+msgstr "style inconnu {v} (braille, halfblock, dot)"
+
+#. Deutsch: "unbekannte Sprache {v} ({known})"
+#: src/main.rs
+msgid "unknown language {v} ({known})"
+msgstr "langue inconnue {v} ({known})"
+
+#. Deutsch: "--per-country: keine Zahl: {v}"
+#: src/main.rs
+msgid "--per-country: not a number: {v}"
+msgstr "--per-country : ce n'est pas un nombre : {v}"
+
+#. Deutsch: "Unbekannte Option: {other} (--help)"
+#: src/main.rs
+msgid "Unknown option: {other} (--help)"
+msgstr "Option inconnue : {other} (--help)"
+
+#. Deutsch: "--countries und --per-country gehören zu --setup-mullvad."
+#: src/main.rs
+msgid "--countries and --per-country belong to --setup-mullvad."
+msgstr "--countries et --per-country vont avec --setup-mullvad."
+
+#. Deutsch: "--profile und --entry/--middle/--exit/--exclude schließen sich aus."
+#: src/main.rs
+msgid "--profile and --entry/--middle/--exit/--exclude exclude each other."
+msgstr "--profile et --entry/--middle/--exit/--exclude s'excluent mutuellement."
+
+#. Deutsch: "{cc} steht in --exclude und zugleich in einer Rolle."
+#: src/main.rs
+msgid "{cc} is in --exclude and in a role at the same time."
+msgstr "{cc} est à la fois dans --exclude et dans un rôle."
+
+#. Deutsch: "VPN vor Tor gibt es nur unter Linux – --setup-mullvad auch."
+#: src/main.rs
+msgid "A VPN in front of Tor is Linux only – so is --setup-mullvad."
+msgstr "Un VPN devant Tor n'existe que sous Linux – --setup-mullvad aussi."
+
+#. Deutsch: "--headless und --setup-mullvad passen nicht zusammen."
+#: src/main.rs
+msgid "--headless and --setup-mullvad don't go together."
+msgstr "--headless et --setup-mullvad ne vont pas ensemble."
+
+#. Deutsch: "--doctor geht nicht mit --headless oder --setup-mullvad."
+#: src/main.rs
+msgid "--doctor doesn't go together with --headless or --setup-mullvad."
+msgstr "--doctor ne va ni avec --headless ni avec --setup-mullvad."
+
+#. Deutsch: "SOCKS-, Control- und HTTP-Port müssen verschieden sein ({}, {}, {})."
+#: src/main.rs
+msgid "SOCKS, control and HTTP port must differ ({}, {}, {})."
+msgstr "Les ports SOCKS, de contrôle et HTTP doivent être différents ({}, {}, {})."
+
+#. Deutsch: "unbekanntes Land: {t} (ISO-Code wie de, ch, se)"
+#: src/main.rs
+msgid "unknown country: {t} (ISO code like de, ch, se)"
+msgstr "pays inconnu : {t} (code ISO comme de, ch, se)"
+
+#. Deutsch: "ungültiger Port"
+#: src/main.rs
+msgid "invalid port"
+msgstr "port invalide"
+
+#. Deutsch: "--user geht nur als root (z. B. im systemd-Dienst kaskade@.service)."
+#: src/main.rs
+msgid "--user only works as root (e.g. in the systemd service kaskade@.service)."
+msgstr "--user ne fonctionne qu'en root (p. ex. dans le service systemd kaskade@.service)."
+
+#. Deutsch: "--user: unbekannter User {name}"
+#: src/main.rs
+msgid "--user: unknown user {name}"
+msgstr "--user : utilisateur inconnu {name}"
+
+#. Deutsch: "Profil „{want}“ gibt es nicht – noch keine Profile gespeichert (in kaskade: p)."
+#: src/main.rs
+msgid "There is no profile “{want}” – no profiles saved yet (in kaskade: p)."
+msgstr "Pas de profil « {want} » – aucun profil enregistré (dans kaskade : p)."
+
+#. Deutsch: "Profil „{want}“ gibt es nicht. Vorhanden:\n{list}"
+#: src/main.rs
+msgid "There is no profile “{want}”. Available:\n{list}"
+msgstr "Pas de profil « {want} ». Disponibles :\n{list}"
+
+#. Deutsch: "VPN vor Tor gibt es nur unter Linux – die Configs in {dir} bleiben unbenutzt."
+#: src/main.rs
+msgid "A VPN in front of Tor is Linux only – the configs in {dir} stay unused."
+msgstr "Un VPN devant Tor n'existe que sous Linux – les configs de {dir} restent inutilisées."
+
+#. Deutsch: "Auswahl: {s}"
+#: src/main.rs
+msgid "Selection: {s}"
+msgstr "Sélection : {s}"
+
+#. Deutsch: "Letzte Auswahl: {s} (a: alles automatisch)."
+#: src/main.rs
+msgid "Last selection: {s} (a: all automatic)."
+msgstr "Dernière sélection : {s} (a : tout automatique)."
+
+#. Deutsch: "Diese Tor-Version kennt MiddleNodes nicht – Middle-Rolle deaktiviert (ab Tor 0.4.3 verfügbar)."
+#: src/main.rs
+msgid "This Tor version does not know MiddleNodes – middle role disabled (available from Tor 0.4.3)."
+msgstr "Cette version de Tor ne connaît pas MiddleNodes – rôle Middle désactivé (disponible dès Tor 0.4.3)."
+
+#. Deutsch: "sudo ist hier unnötig: Ohne Linux gibt es kein VPN, und Tor sollte nicht als root laufen."
+#: src/main.rs
+msgid "sudo is not needed here: without Linux there is no VPN, and Tor should not run as root."
+msgstr "sudo est inutile ici : sans Linux pas de VPN, et Tor ne devrait pas tourner en root."
+
+#. Deutsch: "VPN-Configs aus {dir}: {n}"
+#: src/main.rs
+msgid "VPN configs from {dir}: {n}"
+msgstr "Configs VPN de {dir} : {n}"
+
+#. Deutsch: "--allow-tor-without-vpn: VPN bleibt aus, bis du einen Server wählst (v, s)."
+#: src/main.rs
+msgid "--allow-tor-without-vpn: the VPN stays off until you pick a server (v, s)."
+msgstr "--allow-tor-without-vpn : le VPN reste coupé jusqu'au choix d'un serveur (v, s)."
+
+#. Deutsch: "Kein VPN eingerichtet: Tor verbindet direkt über deinen ISP."
+#: src/main.rs
+msgid "No VPN set up: Tor connects directly through your ISP."
+msgstr "Pas de VPN configuré : Tor se connecte directement via votre FAI."
+
+#. Deutsch: "Kein VPN eingerichtet: Tor verbindet direkt über deinen ISP. [c] startet Tor."
+#: src/main.rs
+msgid "No VPN set up: Tor connects directly through your ISP. [c] starts Tor."
+msgstr "Pas de VPN configuré : Tor se connecte directement via votre FAI. [c] lance Tor."
+
+#. Deutsch: "Direkt als root gestartet – Tor läuft dann ebenfalls als root. Besser: sudo kaskade."
+#: src/main.rs
+msgid "Started directly as root – Tor then runs as root too. Better: sudo kaskade."
+msgstr "Lancé directement en root – Tor tourne alors aussi en root. Mieux : sudo kaskade."
+
+#. Deutsch: "Relay-Länder aus dem Cache; frische Daten nach dem Tor-Start."
+#: src/main.rs
+msgid "Relay countries from the cache; fresh data once Tor has started."
+msgstr "Pays des relais depuis le cache ; données fraîches au démarrage de Tor."
+
+#. Deutsch: "Land anklicken oder / zum Suchen · c verbindet · ? zeigt alle Tasten."
+#: src/main.rs
+msgid "Click a country or / to search · c connects · ? shows all keys."
+msgstr "Cliquez un pays ou / pour chercher · c connecte · ? montre toutes les touches."
+
+#. Deutsch: "Profile mit 1–9 laden · Land anklicken oder / zum Suchen · ? zeigt alle Tasten."
+#: src/main.rs
+msgid "Load profiles with 1–9 · click a country or / to search · ? shows all keys."
+msgstr "Profils avec 1–9 · cliquez un pays ou / pour chercher · ? montre toutes les touches."
+
+#. Deutsch: "kaskade: trenne Tor und VPN …"
+#: src/main.rs
+msgid "kaskade: disconnecting Tor and VPN …"
+msgstr "kaskade : déconnexion de Tor et du VPN …"
+
+#. Deutsch: "kaskade: fertig."
+#: src/main.rs
+msgid "kaskade: done."
+msgstr "kaskade : terminé."
+
+#. Deutsch: "kaskade {v} ohne Fenster: {ports} · Ende mit SIGTERM oder Strg+C, neue Route mit SIGUSR1"
+#: src/main.rs
+msgid "kaskade {v} without a window: {ports} · stop with SIGTERM or Ctrl+C, new route with SIGUSR1"
+msgstr "kaskade {v} sans fenêtre : {ports} · arrêt avec SIGTERM ou Ctrl+C, nouvelle route avec SIGUSR1"
+
+#. Deutsch: "Trenne Tor und VPN …"
+#: src/main.rs
+msgid "Disconnecting Tor and VPN …"
+msgstr "Déconnexion de Tor et du VPN …"
+
+#. Deutsch: "Getrennt."
+#: src/main.rs
+msgid "Disconnected."
+msgstr "Déconnecté."
+
+#. Deutsch: "keine Server in der Liste"
+#: src/mullvad.rs
+msgid "no servers in the list"
+msgstr "aucun serveur dans la liste"
+
+#. Deutsch: "leere Antwort"
+#: src/mullvad.rs
+msgid "empty answer"
+msgstr "réponse vide"
+
+#. Deutsch: "wg: {e} (Paket wireguard-tools installiert?)"
+#: src/mullvad.rs
+msgid "wg: {e} (is wireguard-tools installed?)"
+msgstr "wg : {e} (wireguard-tools est-il installé ?)"
+
+#. Deutsch: "api.mullvad.net nicht erreichbar: {e}"
+#: src/mullvad.rs
+msgid "cannot reach api.mullvad.net: {e}"
+msgstr "api.mullvad.net injoignable : {e}"
+
+#. Deutsch: "Mullvad lehnt ab: {m}"
+#: src/mullvad.rs
+msgid "Mullvad refused: {m}"
+msgstr "Refus de Mullvad : {m}"
+
+#. Deutsch: "Serverliste nicht ladbar: {e}"
+#: src/mullvad.rs
+msgid "cannot load the server list: {e}"
+msgstr "impossible de charger la liste des serveurs : {e}"
+
+#. Deutsch: "Serverliste unlesbar: {e}"
+#: src/mullvad.rs
+msgid "server list unreadable: {e}"
+msgstr "liste des serveurs illisible : {e}"
+
+#. Deutsch: "Mullvad-Kontonummer (16 Ziffern, wird nicht angezeigt): "
+#: src/mullvad.rs
+msgid "Mullvad account number (16 digits, not shown): "
+msgstr "Numéro de compte Mullvad (16 chiffres, non affiché) : "
+
+#. Deutsch: "abgebrochen ({e})"
+#: src/mullvad.rs
+msgid "cancelled ({e})"
+msgstr "annulé ({e})"
+
+#. Deutsch: "Das ist keine Mullvad-Kontonummer (16 Ziffern)."
+#: src/mullvad.rs
+msgid "That is not a Mullvad account number (16 digits)."
+msgstr "Ce n'est pas un numéro de compte Mullvad (16 chiffres)."
+
+#. Deutsch: "Schlüssel aus mullvad/ wiederverwendet (kein neues Gerät)."
+#: src/mullvad.rs
+msgid "Reused the key from mullvad/ (no new device)."
+msgstr "Clé de mullvad/ réutilisée (pas de nouvel appareil)."
+
+#. Deutsch: "Neuer Schlüssel angemeldet; Mullvad zeigt ihn als neues Gerät."
+#: src/mullvad.rs
+msgid "New key registered; Mullvad lists it as a new device."
+msgstr "Nouvelle clé enregistrée ; Mullvad l'affiche comme nouvel appareil."
+
+#. Deutsch: "Mullvad hat keine Server in: {list}"
+#: src/mullvad.rs
+msgid "Mullvad has no servers in: {list}"
+msgstr "Mullvad n'a pas de serveurs en : {list}"
+
+#. Deutsch: "{n} Mullvad-Server aus {lands} Ländern in {path}"
+#: src/mullvad.rs
+msgid "{n} Mullvad servers from {lands} countries in {path}"
+msgstr "{n} serveurs Mullvad de {lands} pays dans {path}"
+
+#. Deutsch: " ({removed} alte entfernt)"
+#: src/mullvad.rs
+msgid " ({removed} old ones removed)"
+msgstr " ({removed} anciens supprimés)"
+
+#. Deutsch: ".\nStarten mit: sudo kaskade (v klappt die VPN-Liste auf, s wählt einen Server)."
+#: src/mullvad.rs
+msgid ".\nStart with: sudo kaskade (v expands the VPN list, s picks a server)."
+msgstr ".\nLancez : sudo kaskade (v déplie la liste des VPN, s choisit un serveur)."
+
+#. Deutsch: "Weder notify-send noch gdbus gefunden: sudo apt install libnotify-bin"
+#: src/notify.rs
+msgid "Neither notify-send nor gdbus found: sudo apt install libnotify-bin"
+msgstr "Ni notify-send ni gdbus trouvés : sudo apt install libnotify-bin"
+
+#. Deutsch: "Desktop-Benachrichtigungen gibt es nur unter Linux."
+#: src/notify.rs
+msgid "Desktop notifications are Linux only."
+msgstr "Les notifications de bureau n'existent que sous Linux."
+
+#. Deutsch: "Bridges aktiv: Entry-Länder gelten nicht"
+#: src/selection.rs
+msgid "Bridges on: entry countries do not apply"
+msgstr "Avec des ponts, les pays d'entrée ne comptent pas"
+
+#. Deutsch: "Entry fest: ersetzt deine Guards, leichter zu fingerprinten"
+#: src/selection.rs
+msgid "Fixed entry: replaces your guards, easier to fingerprint"
+msgstr "Entry fixe : remplace vos gardes, plus facile à reconnaître"
+
+#. Deutsch: "Entry und Exit im selben Land ({})"
+#: src/selection.rs
+msgid "Entry and exit in the same country ({})"
+msgstr "Entry et Exit dans le même pays ({})"
+
+#. Deutsch: "Gesperrt: nur noch {p} der {role}-Kapazität übrig"
+#: src/selection.rs
+msgid "Blocked: only {p} of {role} capacity left"
+msgstr "Blocage : il ne reste que {p} de la capacité {role}"
+
+#. Deutsch: "{role} hat nur {p} von Tors Kapazität: mehr Länder fallen weniger auf"
+#: src/selection.rs
+msgid "{role} has only {p} of Tor's capacity: more countries stand out less"
+msgstr "{role} n'a que {p} de la capacité de Tor : avec plus de pays, vous vous distinguez moins"
+
+#. Deutsch: "Nur {n} {what} für {role} – evtl. kein Circuit"
+#: src/selection.rs
+msgid "Only {n} {what} for {role} – maybe no circuit"
+msgstr "Seulement {n} {what} pour {role} – peut-être pas de circuit"
+
+#. Deutsch: "breit"
+#: src/spread.rs
+msgid "wide"
+msgstr "large"
+
+#. Deutsch: "recht breit"
+#: src/spread.rs
+msgid "fairly wide"
+msgstr "assez large"
+
+#. Deutsch: "mittel"
+#: src/spread.rs
+msgid "medium"
+msgstr "moyen"
+
+#. Deutsch: "eng"
+#: src/spread.rs
+msgid "narrow"
+msgstr "étroit"
+
+#. Deutsch: "sehr eng"
+#: src/spread.rs
+msgid "very narrow"
+msgstr "très étroit"
+
+#. Deutsch: "kein Weg passt"
+#: src/spread.rs
+msgid "no route fits"
+msgstr "aucune route possible"
+
+#. Deutsch: "{} der Wege"
+#: src/spread.rs
+msgid "{} of routes"
+msgstr "{} des routes"
+
+#. Deutsch: "1 von über 1 Mio. Wegen"
+#: src/spread.rs
+msgid "1 in over 1 million routes"
+msgstr "1 route sur plus d'un million"
+
+#. Deutsch: "1 von {} Wegen"
+#: src/spread.rs
+msgid "1 in {} routes"
+msgstr "1 route sur {}"
+
+#. Deutsch: "ohne Bridges"
+#: src/store.rs
+msgid "no bridges"
+msgstr "sans ponts"
+
+#. Deutsch: "Bridges {}"
+#: src/store.rs
+msgid "Bridges {}"
+msgstr "Ponts {}"
+
+#. Deutsch: "neue Route alle {m} Min."
+#: src/store.rs
+msgid "new route every {m} min"
+msgstr "nouvelle route toutes les {m} min"
+
+#. Deutsch: "dunkel"
+#: src/theme.rs
+msgid "dark"
+msgstr "sombre"
+
+#. Deutsch: "hell"
+#: src/theme.rs
+msgid "light"
+msgstr "clair"
+
+#. Deutsch: "ohne Farben"
+#: src/theme.rs
+msgid "no colors"
+msgstr "sans couleurs"
+
+#. Deutsch: "tor nicht gefunden – brew install tor"
+#: src/tor.rs
+msgid "tor not found – brew install tor"
+msgstr "tor introuvable – brew install tor"
+
+#. Deutsch: "tor.exe nicht gefunden – das Tor Expert Bundle entpacken und kaskade.exe in dessen Ordner tor legen (oder den Ordner in PATH aufnehmen)."
+#: src/tor.rs
+msgid "tor.exe not found – unpack the Tor Expert Bundle and put kaskade.exe into its tor folder (or add that folder to PATH)."
+msgstr "tor.exe introuvable – décompressez le Tor Expert Bundle et placez kaskade.exe dans son dossier tor (ou ajoutez ce dossier à PATH)."
+
+#. Deutsch: "tor nicht gefunden – sudo apt install tor"
+#: src/tor.rs
+msgid "tor not found – sudo apt install tor"
+msgstr "tor introuvable – sudo apt install tor"
+
+#. Deutsch: "der Control-Port antwortet nicht"
+#: src/tor.rs
+msgid "the control port does not answer"
+msgstr "le port de contrôle ne répond pas"
+
+#. Deutsch: "ungültige IP: {ip}"
+#: src/tor.rs
+msgid "invalid IP: {ip}"
+msgstr "IP invalide : {ip}"
+
+#. Deutsch: "127.0.0.1:{port}: {e} (Port belegt?)"
+#: src/tor.rs
+msgid "127.0.0.1:{port}: {e} (port in use?)"
+msgstr "127.0.0.1:{port} : {e} (port occupé ?)"
+
+#. Deutsch: "tor starten: {e} (ist tor installiert?)"
+#: src/tor.rs
+msgid "starting tor: {e} (is tor installed?)"
+msgstr "lancement de tor : {e} (tor est-il installé ?)"
+
+#. Deutsch: "Port belegt?"
+#: src/tor.rs
+msgid "port in use?"
+msgstr "port occupé ?"
+
+#. Deutsch: "tor beendet sich sofort ({status}): {why} – `tor -f {p}` manuell testen."
+#: src/tor.rs
+msgid "tor exits right away ({status}): {why} – try `tor -f {p}` by hand."
+msgstr "tor s'arrête aussitôt ({status}) : {why} – essayez `tor -f {p}` à la main."
+
+#. Deutsch: "Timeout beim Verbinden mit dem Tor-Control-Port"
+#: src/tor.rs
+msgid "Timeout connecting to Tor's control port"
+msgstr "Délai dépassé en joignant le port de contrôle de Tor"
+
+#. Deutsch: "HTTP-Proxy 127.0.0.1:{port}: {e} (Port belegt?)"
+#: src/tor.rs
+msgid "HTTP proxy 127.0.0.1:{port}: {e} (port in use?)"
+msgstr "Proxy HTTP 127.0.0.1:{port} : {e} (port occupé ?)"
+
+#. Deutsch: "Konsens leer (Tor noch nicht fertig?)"
+#: src/tor.rs
+msgid "Consensus empty (Tor not ready yet?)"
+msgstr "Consensus vide (Tor pas encore prêt ?)"
+
+#. Deutsch: "Cookie lesen: {e}"
+#: src/tor.rs
+msgid "Reading cookie: {e}"
+msgstr "Lecture du cookie : {e}"
+
+#. Deutsch: "Control-Port: {e}"
+#: src/tor.rs
+msgid "Control port: {e}"
+msgstr "Port de contrôle : {e}"
+
+#. Deutsch: "Tor {v} ist veraltet und wird nicht mehr unterstützt – bitte aktualisieren (z. B. aus deb.torproject.org)."
+#: src/tor.rs
+msgid "Tor {v} is obsolete and no longer supported – please update (e.g. from deb.torproject.org)."
+msgstr "Tor {v} est obsolète et n'est plus maintenu – mettez-le à jour (p. ex. depuis deb.torproject.org)."
+
+#. Deutsch: "Tor {v} wird vom Tor-Netz nicht mehr empfohlen – ein Update bringt Sicherheitskorrekturen (z. B. aus deb.torproject.org)."
+#: src/tor.rs
+msgid "Tor {v} is no longer recommended by the Tor network – an update brings security fixes (e.g. from deb.torproject.org)."
+msgstr "Le réseau Tor ne recommande plus Tor {v} – une mise à jour apporte des correctifs de sécurité (p. ex. depuis deb.torproject.org)."
+
+#. Deutsch: "Control-Port geschlossen"
+#: src/tor.rs
+msgid "Control port closed"
+msgstr "Port de contrôle fermé"
+
+#. Deutsch: "{}: braucht Benutzername und Passwort – in {p} schreiben (zwei Zeilen, chmod 600)."
+#: src/vpn.rs
+msgid "{}: needs a user name and password – put them in {p} (two lines, chmod 600)."
+msgstr "{} : exige un nom d'utilisateur et un mot de passe – à mettre dans {p} (deux lignes, chmod 600)."
+
+#. Deutsch: "nicht lesbar ({e})"
+#: src/vpn.rs
+msgid "not readable ({e})"
+msgstr "illisible ({e})"
+
+#. Deutsch: "keine OpenVPN-Client-Config (client oder remote fehlt) – übersprungen"
+#: src/vpn.rs
+msgid "not an OpenVPN client config (client or remote missing) – skipped"
+msgstr "ce n'est pas une config client OpenVPN (il manque client ou remote) – ignorée"
+
+#. Deutsch: "„dev tap“ geht nicht, nur tun – übersprungen"
+#: src/vpn.rs
+msgid "“dev tap” is not supported, only tun – skipped"
+msgstr "« dev tap » n'est pas pris en charge, seulement tun – ignorée"
+
+#. Deutsch: "Land nicht erkannt – Ländercode in den Dateinamen schreiben (z. B. DE-%N.ovpn)"
+#: src/vpn.rs
+msgid "country not recognised – put the country code in the file name (e.g. DE-%N.ovpn)"
+msgstr "pays non reconnu – mettez le code du pays dans le nom du fichier (p. ex. DE-%N.ovpn)"
+
+#. Deutsch: "keine vollständige WireGuard-Config (PrivateKey, Address oder Endpoint fehlt) – übersprungen"
+#: src/vpn.rs
+msgid "not a complete WireGuard config (PrivateKey, Address or Endpoint missing) – skipped"
+msgstr "config WireGuard incomplète (il manque PrivateKey, Address ou Endpoint) – ignorée"
+
+#. Deutsch: "AllowedIPs ohne 0.0.0.0/0 – Tor käme nicht zu allen Relays, Config übersprungen"
+#: src/vpn.rs
+msgid "AllowedIPs without 0.0.0.0/0 – Tor could not reach all relays, config skipped"
+msgstr "AllowedIPs sans 0.0.0.0/0 – Tor n'atteindrait pas tous les relais, config ignorée"
+
+#. Deutsch: "für andere lesbar (enthält den Private Key) → chmod 600 %A/%N.conf"
+#: src/vpn.rs
+msgid "readable by others (contains the private key) → chmod 600 %A/%N.conf"
+msgstr "lisible par d'autres (contient la clé privée) → chmod 600 %A/%N.conf"
+
+#. Deutsch: "PreUp/PostUp-Befehle werden ignoriert (kaskade nutzt wg-quick nicht)"
+#: src/vpn.rs
+msgid "PreUp/PostUp commands are ignored (kaskade does not use wg-quick)"
+msgstr "les commandes PreUp/PostUp sont ignorées (kaskade n'utilise pas wg-quick)"
+
+#. Deutsch: "Land nicht erkannt – Ländercode in den Dateinamen schreiben (z. B. DE-%N.conf)"
+#: src/vpn.rs
+msgid "country not recognised – put the country code in the file name (e.g. DE-%N.conf)"
+msgstr "pays non reconnu – mettez le code du pays dans le nom du fichier (p. ex. DE-%N.conf)"
+
+#. Deutsch: "OpenVPN braucht Benutzername und Passwort – in %A/{AUTH_FILE} schreiben (zwei Zeilen, chmod 600)"
+#: src/vpn.rs
+msgid "OpenVPN needs a user name and password – put them in %A/{AUTH_FILE} (two lines, chmod 600)"
+msgstr "OpenVPN exige un nom d'utilisateur et un mot de passe – à mettre dans %A/{AUTH_FILE} (deux lignes, chmod 600)"
+
+#. Deutsch: "Zugangsdaten bzw. Schlüssel sind für andere lesbar → chmod 600 %A/*"
+#: src/vpn.rs
+msgid "credentials or keys are readable by others → chmod 600 %A/*"
+msgstr "identifiants ou clés lisibles par d'autres → chmod 600 %A/*"
+
+#. Deutsch: "up/down-Befehle in den OpenVPN-Configs werden ignoriert (kaskade richtet das Netz selbst ein)"
+#: src/vpn.rs
+msgid "up/down commands in the OpenVPN configs are ignored (kaskade sets up the network itself)"
+msgstr "les commandes up/down des configs OpenVPN sont ignorées (kaskade configure lui-même le réseau)"
+
+#. Deutsch: "die Module des laufenden Kernels fehlen – nach einem Kernel-Update neu starten"
+#: src/vpn.rs
+msgid "the modules of the running kernel are missing – restart after a kernel update"
+msgstr "les modules du noyau actif manquent – redémarrez après une mise à jour du noyau"
+
+#. Deutsch: "dem Kernel fehlt das Modul {module}"
+#: src/vpn.rs
+msgid "the kernel lacks the {module} module"
+msgstr "il manque au noyau le module {module}"
+
+#. Deutsch: "{n}: AllowedIPs ohne 0.0.0.0/0 – Tor käme nicht zu allen Relays."
+#: src/vpn.rs
+msgid "{n}: AllowedIPs without 0.0.0.0/0 – Tor could not reach all relays."
+msgstr "{n} : AllowedIPs sans 0.0.0.0/0 – Tor n'atteindrait pas tous les relais."
+
+#. Deutsch: "{n}: keine Address in der Config."
+#: src/vpn.rs
+msgid "{n}: no Address in the config."
+msgstr "{n} : pas d'Address dans la config."
+
+#. Deutsch: "DNS im VPN-Namespace nicht gesetzt ({e}) – Snowflake-Bridges gehen dann nicht."
+#: src/vpn.rs
+msgid "DNS in the VPN namespace not set ({e}) – Snowflake bridges will not work."
+msgstr "DNS non configuré dans l'espace réseau du VPN ({e}) – les ponts Snowflake ne marcheront pas."
+
+#. Deutsch: "Handshake mit dem VPN-Server nach {s} s"
+#: src/vpn.rs
+msgid "Handshake with the VPN server after {s} s"
+msgstr "Handshake avec le serveur VPN après {s} s"
+
+#. Deutsch: "Keine Antwort vom VPN-Server {} (kein Handshake nach {} s). Server überlastet, Config gelöscht oder UDP blockiert? Anderen Server wählen."
+#: src/vpn.rs
+msgid "No answer from VPN server {} (no handshake after {} s). Server overloaded, config deleted or UDP blocked? Pick another server."
+msgstr "Pas de réponse du serveur VPN {} (pas de handshake après {} s). Serveur surchargé, config supprimée ou UDP bloqué ? Choisissez un autre serveur."
+
+#. Deutsch: "{e}\nAmneziaWG braucht das Kernel-Modul amneziawg (Paket amneziawg bzw. amneziawg-dkms) und amneziawg-tools."
+#: src/vpn.rs
+msgid "{e}\nAmneziaWG needs the amneziawg kernel module (package amneziawg or amneziawg-dkms) and amneziawg-tools."
+msgstr "{e}\nAmneziaWG exige le module noyau amneziawg (paquet amneziawg ou amneziawg-dkms) et amneziawg-tools."
+
+#. Deutsch: "{n}: keine passende OpenVPN-Client-Config (remote, client, dev tun)."
+#: src/vpn.rs
+msgid "{n}: not a usable OpenVPN client config (remote, client, dev tun)."
+msgstr "{n} : config client OpenVPN inutilisable (remote, client, dev tun)."
+
+#. Deutsch: "openvpn: {e} (Paket openvpn installiert?)"
+#: src/vpn.rs
+msgid "openvpn: {e} (is the openvpn package installed?)"
+msgstr "openvpn : {e} (le paquet openvpn est-il installé ?)"
+
+#. Deutsch: "OpenVPN hat aufgegeben: {}"
+#: src/vpn.rs
+msgid "OpenVPN gave up: {}"
+msgstr "OpenVPN a abandonné : {}"
+
+#. Deutsch: "Keine Verbindung zum OpenVPN-Server nach {} s ({}). Anderen Server wählen."
+#: src/vpn.rs
+msgid "No connection to the OpenVPN server after {} s ({}). Pick another server."
+msgstr "Pas de connexion au serveur OpenVPN après {} s ({}). Choisissez un autre serveur."
+
+#. Deutsch: "OpenVPN verbunden nach {secs} s"
+#: src/vpn.rs
+msgid "OpenVPN connected after {secs} s"
+msgstr "OpenVPN connecté après {secs} s"
+
+#. Deutsch: "up/down-Befehle aus der Config ignoriert."
+#: src/vpn.rs
+msgid "Ignored up/down commands from the config."
+msgstr "Commandes up/down de la config ignorées."
+
+#. Deutsch: "kein Protokoll"
+#: src/vpn.rs
+msgid "no log"
+msgstr "pas de journal"
+
+#. Deutsch: "Anmeldung abgelehnt (AUTH_FAILED) – Benutzername und Passwort in auth.txt prüfen"
+#: src/vpn.rs
+msgid "login refused (AUTH_FAILED) – check user name and password in auth.txt"
+msgstr "connexion refusée (AUTH_FAILED) – vérifiez nom d'utilisateur et mot de passe dans auth.txt"
+
+#. Deutsch: "{cmd}: {e} (Paket {pkg} installiert?)"
+#: src/vpn.rs
+msgid "{cmd}: {e} (is the {pkg} package installed?)"
+msgstr "{cmd} : {e} (le paquet {pkg} est-il installé ?)"
+
+#. Deutsch: "unbekannter Fehler"
+#: src/vpn.rs
+msgid "unknown error"
+msgstr "erreur inconnue"
+
+#. Deutsch: "Für das VPN kaskade mit sudo starten – ohne VPN: kaskade --allow-tor-without-vpn"
+#: src/worker.rs
+msgid "For the VPN, start kaskade with sudo – without VPN: kaskade --allow-tor-without-vpn"
+msgstr "Pour le VPN, lancez kaskade avec sudo – sans VPN : kaskade --allow-tor-without-vpn"
+
+#. Deutsch: "Reste eines früheren VPN-Laufs aufgeräumt."
+#: src/worker.rs
+msgid "Cleaned up leftovers of an earlier VPN run."
+msgstr "Restes d'une exécution précédente du VPN supprimés."
+
+#. Deutsch: "Reste eines früheren Programm-Netzes aufgeräumt."
+#: src/worker.rs
+msgid "Cleaned up leftovers of an earlier program network."
+msgstr "Restes d'un ancien réseau de programmes supprimés."
+
+#. Deutsch: "Programm-Netz entfernt – noch laufende Programme haben kein Netz mehr."
+#: src/worker.rs
+msgid "Program network removed – programs still running have no network anymore."
+msgstr "Réseau des programmes supprimé – les programmes encore ouverts n'ont plus de réseau."
+
+#. Deutsch: "VPN-Interface verschwunden – Tor war sofort vom Netz getrennt und wird gestoppt."
+#: src/worker.rs
+msgid "VPN interface gone – Tor was cut off at once and is being stopped."
+msgstr "Interface VPN disparue – Tor a été coupé aussitôt et s'arrête."
+
+#. Deutsch: "VPN weg – Tor wurde sofort getrennt (Kill Switch)."
+#: src/worker.rs
+msgid "VPN gone – Tor was cut off at once (kill switch)."
+msgstr "VPN perdu – Tor a été coupé aussitôt (kill switch)."
+
+#. Deutsch: "VPN-Server antwortet nicht mehr – Tor ist blockiert, bis er wieder antwortet. Anderen Server: v, s, dann c."
+#: src/worker.rs
+msgid "VPN server stopped answering – Tor is blocked until it answers again. Other server: v, s, then c."
+msgstr "Le serveur VPN ne répond plus – Tor est bloqué jusqu'à ce qu'il réponde. Autre serveur : v, s, puis c."
+
+#. Deutsch: "VPN-Server antwortet nicht mehr – Tor ist blockiert."
+#: src/worker.rs
+msgid "VPN server stopped answering – Tor is blocked."
+msgstr "Le serveur VPN ne répond plus – Tor est bloqué."
+
+#. Deutsch: "VPN-Server antwortet wieder."
+#: src/worker.rs
+msgid "VPN server answers again."
+msgstr "Le serveur VPN répond de nouveau."
+
+#. Deutsch: "Baue VPN und Tor neu auf …"
+#: src/worker.rs
+msgid "Rebuilding VPN and Tor …"
+msgstr "Rétablissement du VPN et de Tor …"
+
+#. Deutsch: "Automatisch neu verbinden (Versuch {n}) …"
+#: src/worker.rs
+msgid "Reconnecting automatically (attempt {n}) …"
+msgstr "Reconnexion automatique (essai {n}) …"
+
+#. Deutsch: "Wieder verbunden."
+#: src/worker.rs
+msgid "Connected again."
+msgstr "De nouveau connecté."
+
+#. Deutsch: "Neue Route (Timer, alle {m} Min.)"
+#: src/worker.rs
+msgid "New route (timer, every {m} min)"
+msgstr "Nouvelle route (minuterie, toutes les {m} min)"
+
+#. Deutsch: "Tor reagiert nicht mehr: {e}"
+#: src/worker.rs
+msgid "Tor stopped responding: {e}"
+msgstr "Tor ne répond plus : {e}"
+
+#. Deutsch: "Tor-Verbindung abgebrochen."
+#: src/worker.rs
+msgid "Tor connection lost."
+msgstr "Connexion Tor perdue."
+
+#. Deutsch: "Relay-Daten: {} Relays in {} Ländern ({} ms)"
+#: src/worker.rs
+msgid "Relay data: {} relays in {} countries ({} ms)"
+msgstr "Données des relais : {} relais dans {} pays ({} ms)"
+
+#. Deutsch: "Relay-Cache: {e}"
+#: src/worker.rs
+msgid "Relay cache: {e}"
+msgstr "Cache des relais : {e}"
+
+#. Deutsch: "Relay-Daten nicht lesbar: {e}"
+#: src/worker.rs
+msgid "Cannot read relay data: {e}"
+msgstr "Données des relais illisibles : {e}"
+
+#. Deutsch: "Tor wird für den VPN-Wechsel gestoppt …"
+#: src/worker.rs
+msgid "Stopping Tor to switch the VPN …"
+msgstr "Arrêt de Tor pour changer de VPN …"
+
+#. Deutsch: "VPN: verbinde {p} / {n} …"
+#: src/worker.rs
+msgid "VPN: connecting {p} / {n} …"
+msgstr "VPN : connexion {p} / {n} …"
+
+#. Deutsch: "VPN steht ({i}, nur für Tor)."
+#: src/worker.rs
+msgid "VPN is up ({i}, for Tor only)."
+msgstr "VPN actif ({i}, seulement pour Tor)."
+
+#. Deutsch: "Kein VPN gewählt – mit s einen Server oder „ohne VPN“ wählen."
+#: src/worker.rs
+msgid "No VPN chosen – use s to pick a server or “no VPN”."
+msgstr "Aucun VPN choisi – avec s, choisissez un serveur ou « sans VPN »."
+
+#. Deutsch: "Ohne VPN: Tor verbindet direkt. Dein ISP sieht, dass du Tor nutzt."
+#: src/worker.rs
+msgid "No VPN: Tor connects directly. Your ISP sees that you use Tor."
+msgstr "Sans VPN : Tor se connecte directement. Votre FAI voit que vous utilisez Tor."
+
+#. Deutsch: "Routen-Timer aus."
+#: src/worker.rs
+msgid "Route timer off."
+msgstr "Minuterie de route désactivée."
+
+#. Deutsch: "Neue Route alle {n} Min."
+#: src/worker.rs
+msgid "New route every {n} min."
+msgstr "Nouvelle route toutes les {n} min."
+
+#. Deutsch: "Auto-Neuverbinden an."
+#: src/worker.rs
+msgid "Auto-reconnect on."
+msgstr "Reconnexion automatique activée."
+
+#. Deutsch: "Auto-Neuverbinden aus."
+#: src/worker.rs
+msgid "Auto-reconnect off."
+msgstr "Reconnexion automatique désactivée."
+
+#. Deutsch: "Tor startet mit den neuen Einstellungen neu …"
+#: src/worker.rs
+msgid "Restarting Tor with the new settings …"
+msgstr "Redémarrage de Tor avec les nouveaux réglages …"
+
+#. Deutsch: "Geschwindigkeitstest über die aktuelle Route (ca. 10 s) …"
+#: src/worker.rs
+msgid "Speed test over the current route (about 10 s) …"
+msgstr "Mesure du débit par la route actuelle (environ 10 s) …"
+
+#. Deutsch: "Tor ist noch nicht verbunden."
+#: src/worker.rs
+msgid "Tor is not connected yet."
+msgstr "Tor n'est pas encore connecté."
+
+#. Deutsch: "Automatisches Neuverbinden abgebrochen."
+#: src/worker.rs
+msgid "Automatic reconnect cancelled."
+msgstr "Reconnexion automatique annulée."
+
+#. Deutsch: "Neue Tor-Route angefordert."
+#: src/worker.rs
+msgid "New Tor route requested."
+msgstr "Nouvelle route Tor demandée."
+
+#. Deutsch: "Tor läuft nicht."
+#: src/worker.rs
+msgid "Tor is not running."
+msgstr "Tor ne tourne pas."
+
+#. Deutsch: ", Bridges: {}"
+#: src/worker.rs
+msgid ", bridges: {}"
+msgstr ", ponts : {}"
+
+#. Deutsch: "Tor startet ({s}{via}) …"
+#: src/worker.rs
+msgid "Starting Tor ({s}{via}) …"
+msgstr "Démarrage de Tor ({s}{via}) …"
+
+#. Deutsch: "Mit Bridges ist die Bridge der Einstieg – die Entry-Länder gelten nicht."
+#: src/worker.rs
+msgid "With bridges, the bridge is the entry – the entry countries do not apply."
+msgstr "Avec des ponts, le pont est l'entrée – les pays d'entrée ne comptent pas."
+
+#. Deutsch: " im VPN-Namespace"
+#: src/worker.rs
+msgid " in the VPN namespace"
+msgstr " dans l'espace réseau du VPN"
+
+#. Deutsch: ", HTTP-Proxy auf 127.0.0.1:{p}"
+#: src/worker.rs
+msgid ", HTTP proxy on 127.0.0.1:{p}"
+msgstr ", proxy HTTP sur 127.0.0.1:{p}"
+
+#. Deutsch: "Tor läuft{wo}, SOCKS5 auf 127.0.0.1:{port}{http}"
+#: src/worker.rs
+msgid "Tor is running{wo}, SOCKS5 on 127.0.0.1:{port}{http}"
+msgstr "Tor tourne{wo}, SOCKS5 sur 127.0.0.1:{port}{http}"
+
+#. Deutsch: "Programm-Netz: {e}"
+#: src/worker.rs
+msgid "Program network: {e}"
+msgstr "Réseau des programmes : {e}"
+
+#. Deutsch: "Verbinde in {wait} s neu (Auto-Neuverbinden; d bricht ab)."
+#: src/worker.rs
+msgid "Reconnecting in {wait} s (auto-reconnect; d cancels)."
+msgstr "Reconnexion dans {wait} s (automatique ; d annule)."
+
+#. Deutsch: "Erst verbinden (c), dann das Programm starten."
+#: src/worker.rs
+msgid "Connect first (c), then start the program."
+msgstr "Connectez-vous d'abord (c), puis lancez le programme."
+
+#. Deutsch: "Programm-Netz steht: TCP und DNS nur über Tor, alles andere gesperrt."
+#: src/worker.rs
+msgid "Program network is up: TCP and DNS only over Tor, everything else blocked."
+msgstr "Réseau des programmes prêt : TCP et DNS seulement via Tor, le reste est bloqué."
+
+#. Deutsch: "„{name}“ läuft über Tor (PID {pid}). Ausgaben: {path}"
+#: src/worker.rs
+msgid "“{name}” runs over Tor (PID {pid}). Output: {path}"
+msgstr "« {name} » tourne via Tor (PID {pid}). Sortie : {path}"
+
+#. Deutsch: "Läuft das Programm schon außerhalb, kann es sich dort öffnen – ohne Tor. Vorher schließen oder ein eigenes Profil nehmen (firefox -P tor)."
+#: src/worker.rs
+msgid "If the program is already running outside, it may open there – without Tor. Close it first or use a separate profile (firefox -P tor)."
+msgstr "Si le programme tourne déjà à l'extérieur, il peut s'ouvrir là-bas, sans Tor. Fermez-le d'abord ou utilisez un profil à part (firefox -P tor)."
+
+#. Deutsch: " (Code {c})"
+#: src/worker.rs
+msgid " (code {c})"
+msgstr " (code {c})"
+
+#. Deutsch: " (Signal)"
+#: src/worker.rs
+msgid " (signal)"
+msgstr " (signal)"
+
+#. Deutsch: "„{name}“ beendet{how}."
+#: src/worker.rs
+msgid "“{name}” exited{how}."
+msgstr "« {name} » s'est terminé{how}."
+
+#. Deutsch: "Erst verbinden (c), dann den Tor Browser starten."
+#: src/worker.rs
+msgid "Connect first (c), then start Tor Browser."
+msgstr "Connectez-vous d'abord (c), puis lancez Tor Browser."
+
+#. Deutsch: "Tor Browser nicht gefunden. Einrichten: sudo apt install torbrowser-launcher, einmal torbrowser-launcher starten – oder den Ordner mit --tor-browser angeben."
+#: src/worker.rs
+msgid "Tor Browser not found. Set it up: sudo apt install torbrowser-launcher, run torbrowser-launcher once – or give the folder with --tor-browser."
+msgstr "Tor Browser introuvable. Pour l'installer : sudo apt install torbrowser-launcher, puis lancez torbrowser-launcher une fois – ou indiquez le dossier avec --tor-browser."
+
+#. Deutsch: "Tor Browser nicht gefunden – den Ordner (oder Tor Browser.app) mit --tor-browser angeben."
+#: src/worker.rs
+msgid "Tor Browser not found – give its folder (or Tor Browser.app) with --tor-browser."
+msgstr "Tor Browser introuvable – indiquez son dossier (ou Tor Browser.app) avec --tor-browser."
+
+#. Deutsch: "Tor Browser startet über kaskades Tor ({p})."
+#: src/worker.rs
+msgid "Tor Browser is starting over kaskade's Tor ({p})."
+msgstr "Tor Browser démarre via le Tor de kaskade ({p})."
+
+#. Deutsch: "Tor-Rollen → {} ({closed} alte Circuits geschlossen)"
+#: src/worker.rs
+msgid "Tor roles → {} ({closed} old circuits closed)"
+msgstr "Rôles Tor → {} ({closed} anciens circuits fermés)"
+
+#. Deutsch: "Fehler: {e}"
+#: src/worker.rs
+msgid "Error: {e}"
+msgstr "Erreur : {e}"
+
+#. Deutsch: "Tor gestoppt."
+#: src/worker.rs
+msgid "Tor stopped."
+msgstr "Tor arrêté."
+
+#. Deutsch: "VPN getrennt."
+#: src/worker.rs
+msgid "VPN disconnected."
+msgstr "VPN déconnecté."
+
+#. Deutsch: "zu wenig Daten erhalten"
+#: src/worker.rs
+msgid "received too little data"
+msgstr "trop peu de données reçues"
+
+#. Deutsch: "ohne {name}"
+#: src/worker.rs
+msgid "no {name}"
+msgstr "sans {name}"
+
+#. Deutsch: "nie {list}"
+#: src/worker.rs
+msgid "never {list}"
+msgstr "jamais {list}"
+
+#. Deutsch: "Andorra"
+#: src/countries.rs
+msgid "Andorra"
+msgstr "Andorre"
+
+#. Deutsch: "VAE"
+#: src/countries.rs
+msgid "UAE"
+msgstr "Émirats arabes unis"
+
+#. Deutsch: "Afghanistan"
+#: src/countries.rs
+msgid "Afghanistan"
+msgstr "Afghanistan"
+
+#. Deutsch: "Antigua und Barbuda"
+#: src/countries.rs
+msgid "Antigua and Barbuda"
+msgstr "Antigua-et-Barbuda"
+
+#. Deutsch: "Anguilla"
+#: src/countries.rs
+msgid "Anguilla"
+msgstr "Anguilla"
+
+#. Deutsch: "Albanien"
+#: src/countries.rs
+msgid "Albania"
+msgstr "Albanie"
+
+#. Deutsch: "Armenien"
+#: src/countries.rs
+msgid "Armenia"
+msgstr "Arménie"
+
+#. Deutsch: "Angola"
+#: src/countries.rs
+msgid "Angola"
+msgstr "Angola"
+
+#. Deutsch: "Argentinien"
+#: src/countries.rs
+msgid "Argentina"
+msgstr "Argentine"
+
+#. Deutsch: "Amerikanisch-Samoa"
+#: src/countries.rs
+msgid "American Samoa"
+msgstr "Samoa américaines"
+
+#. Deutsch: "Österreich"
+#: src/countries.rs
+msgid "Austria"
+msgstr "Autriche"
+
+#. Deutsch: "Australien"
+#: src/countries.rs
+msgid "Australia"
+msgstr "Australie"
+
+#. Deutsch: "Aruba"
+#: src/countries.rs
+msgid "Aruba"
+msgstr "Aruba"
+
+#. Deutsch: "Åland"
+#: src/countries.rs
+msgid "Åland"
+msgstr "Åland"
+
+#. Deutsch: "Aserbaidschan"
+#: src/countries.rs
+msgid "Azerbaijan"
+msgstr "Azerbaïdjan"
+
+#. Deutsch: "Bosnien und Herzegowina"
+#: src/countries.rs
+msgid "Bosnia and Herzegovina"
+msgstr "Bosnie-Herzégovine"
+
+#. Deutsch: "Barbados"
+#: src/countries.rs
+msgid "Barbados"
+msgstr "Barbade"
+
+#. Deutsch: "Bangladesch"
+#: src/countries.rs
+msgid "Bangladesh"
+msgstr "Bangladesh"
+
+#. Deutsch: "Belgien"
+#: src/countries.rs
+msgid "Belgium"
+msgstr "Belgique"
+
+#. Deutsch: "Burkina Faso"
+#: src/countries.rs
+msgid "Burkina Faso"
+msgstr "Burkina Faso"
+
+#. Deutsch: "Bulgarien"
+#: src/countries.rs
+msgid "Bulgaria"
+msgstr "Bulgarie"
+
+#. Deutsch: "Bahrain"
+#: src/countries.rs
+msgid "Bahrain"
+msgstr "Bahreïn"
+
+#. Deutsch: "Burundi"
+#: src/countries.rs
+msgid "Burundi"
+msgstr "Burundi"
+
+#. Deutsch: "Benin"
+#: src/countries.rs
+msgid "Benin"
+msgstr "Bénin"
+
+#. Deutsch: "Saint-Barthélemy"
+#: src/countries.rs
+msgid "Saint Barthélemy"
+msgstr "Saint-Barthélemy"
+
+#. Deutsch: "Bermuda"
+#: src/countries.rs
+msgid "Bermuda"
+msgstr "Bermudes"
+
+#. Deutsch: "Brunei"
+#: src/countries.rs
+msgid "Brunei"
+msgstr "Brunei"
+
+#. Deutsch: "Bolivien"
+#: src/countries.rs
+msgid "Bolivia"
+msgstr "Bolivie"
+
+#. Deutsch: "Bonaire"
+#: src/countries.rs
+msgid "Bonaire"
+msgstr "Bonaire"
+
+#. Deutsch: "Brasilien"
+#: src/countries.rs
+msgid "Brazil"
+msgstr "Brésil"
+
+#. Deutsch: "Bahamas"
+#: src/countries.rs
+msgid "Bahamas"
+msgstr "Bahamas"
+
+#. Deutsch: "Bhutan"
+#: src/countries.rs
+msgid "Bhutan"
+msgstr "Bhoutan"
+
+#. Deutsch: "Botsuana"
+#: src/countries.rs
+msgid "Botswana"
+msgstr "Botswana"
+
+#. Deutsch: "Belarus"
+#: src/countries.rs
+msgid "Belarus"
+msgstr "Biélorussie"
+
+#. Deutsch: "Belize"
+#: src/countries.rs
+msgid "Belize"
+msgstr "Belize"
+
+#. Deutsch: "Kanada"
+#: src/countries.rs
+msgid "Canada"
+msgstr "Canada"
+
+#. Deutsch: "Kongo (Dem. Rep.)"
+#: src/countries.rs
+msgid "Congo (DR)"
+msgstr "Congo (RD)"
+
+#. Deutsch: "Zentralafrik. Republik"
+#: src/countries.rs
+msgid "Central African Rep."
+msgstr "Centrafrique"
+
+#. Deutsch: "Kongo"
+#: src/countries.rs
+msgid "Congo"
+msgstr "Congo"
+
+#. Deutsch: "Schweiz"
+#: src/countries.rs
+msgid "Switzerland"
+msgstr "Suisse"
+
+#. Deutsch: "Elfenbeinküste"
+#: src/countries.rs
+msgid "Ivory Coast"
+msgstr "Côte d'Ivoire"
+
+#. Deutsch: "Cookinseln"
+#: src/countries.rs
+msgid "Cook Islands"
+msgstr "Îles Cook"
+
+#. Deutsch: "Chile"
+#: src/countries.rs
+msgid "Chile"
+msgstr "Chili"
+
+#. Deutsch: "Kamerun"
+#: src/countries.rs
+msgid "Cameroon"
+msgstr "Cameroun"
+
+#. Deutsch: "China"
+#: src/countries.rs
+msgid "China"
+msgstr "Chine"
+
+#. Deutsch: "Kolumbien"
+#: src/countries.rs
+msgid "Colombia"
+msgstr "Colombie"
+
+#. Deutsch: "Costa Rica"
+#: src/countries.rs
+msgid "Costa Rica"
+msgstr "Costa Rica"
+
+#. Deutsch: "Kuba"
+#: src/countries.rs
+msgid "Cuba"
+msgstr "Cuba"
+
+#. Deutsch: "Kap Verde"
+#: src/countries.rs
+msgid "Cape Verde"
+msgstr "Cap-Vert"
+
+#. Deutsch: "Curaçao"
+#: src/countries.rs
+msgid "Curaçao"
+msgstr "Curaçao"
+
+#. Deutsch: "Zypern"
+#: src/countries.rs
+msgid "Cyprus"
+msgstr "Chypre"
+
+#. Deutsch: "Tschechien"
+#: src/countries.rs
+msgid "Czechia"
+msgstr "Tchéquie"
+
+#. Deutsch: "Deutschland"
+#: src/countries.rs
+msgid "Germany"
+msgstr "Allemagne"
+
+#. Deutsch: "Dschibuti"
+#: src/countries.rs
+msgid "Djibouti"
+msgstr "Djibouti"
+
+#. Deutsch: "Dänemark"
+#: src/countries.rs
+msgid "Denmark"
+msgstr "Danemark"
+
+#. Deutsch: "Dominica"
+#: src/countries.rs
+msgid "Dominica"
+msgstr "Dominique"
+
+#. Deutsch: "Dominikanische Rep."
+#: src/countries.rs
+msgid "Dominican Republic"
+msgstr "République dominicaine"
+
+#. Deutsch: "Algerien"
+#: src/countries.rs
+msgid "Algeria"
+msgstr "Algérie"
+
+#. Deutsch: "Ecuador"
+#: src/countries.rs
+msgid "Ecuador"
+msgstr "Équateur"
+
+#. Deutsch: "Estland"
+#: src/countries.rs
+msgid "Estonia"
+msgstr "Estonie"
+
+#. Deutsch: "Ägypten"
+#: src/countries.rs
+msgid "Egypt"
+msgstr "Égypte"
+
+#. Deutsch: "Westsahara"
+#: src/countries.rs
+msgid "Western Sahara"
+msgstr "Sahara occidental"
+
+#. Deutsch: "Eritrea"
+#: src/countries.rs
+msgid "Eritrea"
+msgstr "Érythrée"
+
+#. Deutsch: "Spanien"
+#: src/countries.rs
+msgid "Spain"
+msgstr "Espagne"
+
+#. Deutsch: "Äthiopien"
+#: src/countries.rs
+msgid "Ethiopia"
+msgstr "Éthiopie"
+
+#. Deutsch: "Finnland"
+#: src/countries.rs
+msgid "Finland"
+msgstr "Finlande"
+
+#. Deutsch: "Fidschi"
+#: src/countries.rs
+msgid "Fiji"
+msgstr "Fidji"
+
+#. Deutsch: "Falklandinseln"
+#: src/countries.rs
+msgid "Falkland Islands"
+msgstr "Îles Malouines"
+
+#. Deutsch: "Mikronesien"
+#: src/countries.rs
+msgid "Micronesia"
+msgstr "Micronésie"
+
+#. Deutsch: "Färöer"
+#: src/countries.rs
+msgid "Faroe Islands"
+msgstr "Îles Féroé"
+
+#. Deutsch: "Frankreich"
+#: src/countries.rs
+msgid "France"
+msgstr "France"
+
+#. Deutsch: "Gabun"
+#: src/countries.rs
+msgid "Gabon"
+msgstr "Gabon"
+
+#. Deutsch: "Großbritannien"
+#: src/countries.rs
+msgid "United Kingdom"
+msgstr "Royaume-Uni"
+
+#. Deutsch: "Grenada"
+#: src/countries.rs
+msgid "Grenada"
+msgstr "Grenade"
+
+#. Deutsch: "Georgien"
+#: src/countries.rs
+msgid "Georgia"
+msgstr "Géorgie"
+
+#. Deutsch: "Französisch-Guayana"
+#: src/countries.rs
+msgid "French Guiana"
+msgstr "Guyane française"
+
+#. Deutsch: "Guernsey"
+#: src/countries.rs
+msgid "Guernsey"
+msgstr "Guernesey"
+
+#. Deutsch: "Ghana"
+#: src/countries.rs
+msgid "Ghana"
+msgstr "Ghana"
+
+#. Deutsch: "Gibraltar"
+#: src/countries.rs
+msgid "Gibraltar"
+msgstr "Gibraltar"
+
+#. Deutsch: "Grönland"
+#: src/countries.rs
+msgid "Greenland"
+msgstr "Groenland"
+
+#. Deutsch: "Gambia"
+#: src/countries.rs
+msgid "Gambia"
+msgstr "Gambie"
+
+#. Deutsch: "Guinea"
+#: src/countries.rs
+msgid "Guinea"
+msgstr "Guinée"
+
+#. Deutsch: "Guadeloupe"
+#: src/countries.rs
+msgid "Guadeloupe"
+msgstr "Guadeloupe"
+
+#. Deutsch: "Äquatorialguinea"
+#: src/countries.rs
+msgid "Equatorial Guinea"
+msgstr "Guinée équatoriale"
+
+#. Deutsch: "Griechenland"
+#: src/countries.rs
+msgid "Greece"
+msgstr "Grèce"
+
+#. Deutsch: "Guatemala"
+#: src/countries.rs
+msgid "Guatemala"
+msgstr "Guatemala"
+
+#. Deutsch: "Guam"
+#: src/countries.rs
+msgid "Guam"
+msgstr "Guam"
+
+#. Deutsch: "Guinea-Bissau"
+#: src/countries.rs
+msgid "Guinea-Bissau"
+msgstr "Guinée-Bissau"
+
+#. Deutsch: "Guyana"
+#: src/countries.rs
+msgid "Guyana"
+msgstr "Guyana"
+
+#. Deutsch: "Hongkong"
+#: src/countries.rs
+msgid "Hong Kong"
+msgstr "Hong Kong"
+
+#. Deutsch: "Honduras"
+#: src/countries.rs
+msgid "Honduras"
+msgstr "Honduras"
+
+#. Deutsch: "Kroatien"
+#: src/countries.rs
+msgid "Croatia"
+msgstr "Croatie"
+
+#. Deutsch: "Haiti"
+#: src/countries.rs
+msgid "Haiti"
+msgstr "Haïti"
+
+#. Deutsch: "Ungarn"
+#: src/countries.rs
+msgid "Hungary"
+msgstr "Hongrie"
+
+#. Deutsch: "Indonesien"
+#: src/countries.rs
+msgid "Indonesia"
+msgstr "Indonésie"
+
+#. Deutsch: "Irland"
+#: src/countries.rs
+msgid "Ireland"
+msgstr "Irlande"
+
+#. Deutsch: "Israel"
+#: src/countries.rs
+msgid "Israel"
+msgstr "Israël"
+
+#. Deutsch: "Isle of Man"
+#: src/countries.rs
+msgid "Isle of Man"
+msgstr "Île de Man"
+
+#. Deutsch: "Indien"
+#: src/countries.rs
+msgid "India"
+msgstr "Inde"
+
+#. Deutsch: "Irak"
+#: src/countries.rs
+msgid "Iraq"
+msgstr "Irak"
+
+#. Deutsch: "Iran"
+#: src/countries.rs
+msgid "Iran"
+msgstr "Iran"
+
+#. Deutsch: "Island"
+#: src/countries.rs
+msgid "Iceland"
+msgstr "Islande"
+
+#. Deutsch: "Italien"
+#: src/countries.rs
+msgid "Italy"
+msgstr "Italie"
+
+#. Deutsch: "Jersey"
+#: src/countries.rs
+msgid "Jersey"
+msgstr "Jersey"
+
+#. Deutsch: "Jamaika"
+#: src/countries.rs
+msgid "Jamaica"
+msgstr "Jamaïque"
+
+#. Deutsch: "Jordanien"
+#: src/countries.rs
+msgid "Jordan"
+msgstr "Jordanie"
+
+#. Deutsch: "Japan"
+#: src/countries.rs
+msgid "Japan"
+msgstr "Japon"
+
+#. Deutsch: "Kenia"
+#: src/countries.rs
+msgid "Kenya"
+msgstr "Kenya"
+
+#. Deutsch: "Kirgisistan"
+#: src/countries.rs
+msgid "Kyrgyzstan"
+msgstr "Kirghizstan"
+
+#. Deutsch: "Kambodscha"
+#: src/countries.rs
+msgid "Cambodia"
+msgstr "Cambodge"
+
+#. Deutsch: "Kiribati"
+#: src/countries.rs
+msgid "Kiribati"
+msgstr "Kiribati"
+
+#. Deutsch: "Komoren"
+#: src/countries.rs
+msgid "Comoros"
+msgstr "Comores"
+
+#. Deutsch: "St. Kitts und Nevis"
+#: src/countries.rs
+msgid "St Kitts and Nevis"
+msgstr "Saint-Christophe-et-Niévès"
+
+#. Deutsch: "Nordkorea"
+#: src/countries.rs
+msgid "North Korea"
+msgstr "Corée du Nord"
+
+#. Deutsch: "Südkorea"
+#: src/countries.rs
+msgid "South Korea"
+msgstr "Corée du Sud"
+
+#. Deutsch: "Kuwait"
+#: src/countries.rs
+msgid "Kuwait"
+msgstr "Koweït"
+
+#. Deutsch: "Kaimaninseln"
+#: src/countries.rs
+msgid "Cayman Islands"
+msgstr "Îles Caïmans"
+
+#. Deutsch: "Kasachstan"
+#: src/countries.rs
+msgid "Kazakhstan"
+msgstr "Kazakhstan"
+
+#. Deutsch: "Laos"
+#: src/countries.rs
+msgid "Laos"
+msgstr "Laos"
+
+#. Deutsch: "Libanon"
+#: src/countries.rs
+msgid "Lebanon"
+msgstr "Liban"
+
+#. Deutsch: "St. Lucia"
+#: src/countries.rs
+msgid "St Lucia"
+msgstr "Sainte-Lucie"
+
+#. Deutsch: "Liechtenstein"
+#: src/countries.rs
+msgid "Liechtenstein"
+msgstr "Liechtenstein"
+
+#. Deutsch: "Sri Lanka"
+#: src/countries.rs
+msgid "Sri Lanka"
+msgstr "Sri Lanka"
+
+#. Deutsch: "Liberia"
+#: src/countries.rs
+msgid "Liberia"
+msgstr "Liberia"
+
+#. Deutsch: "Lesotho"
+#: src/countries.rs
+msgid "Lesotho"
+msgstr "Lesotho"
+
+#. Deutsch: "Litauen"
+#: src/countries.rs
+msgid "Lithuania"
+msgstr "Lituanie"
+
+#. Deutsch: "Luxemburg"
+#: src/countries.rs
+msgid "Luxembourg"
+msgstr "Luxembourg"
+
+#. Deutsch: "Lettland"
+#: src/countries.rs
+msgid "Latvia"
+msgstr "Lettonie"
+
+#. Deutsch: "Libyen"
+#: src/countries.rs
+msgid "Libya"
+msgstr "Libye"
+
+#. Deutsch: "Marokko"
+#: src/countries.rs
+msgid "Morocco"
+msgstr "Maroc"
+
+#. Deutsch: "Monaco"
+#: src/countries.rs
+msgid "Monaco"
+msgstr "Monaco"
+
+#. Deutsch: "Moldau"
+#: src/countries.rs
+msgid "Moldova"
+msgstr "Moldavie"
+
+#. Deutsch: "Montenegro"
+#: src/countries.rs
+msgid "Montenegro"
+msgstr "Monténégro"
+
+#. Deutsch: "Saint-Martin"
+#: src/countries.rs
+msgid "Saint Martin"
+msgstr "Saint-Martin"
+
+#. Deutsch: "Madagaskar"
+#: src/countries.rs
+msgid "Madagascar"
+msgstr "Madagascar"
+
+#. Deutsch: "Marshallinseln"
+#: src/countries.rs
+msgid "Marshall Islands"
+msgstr "Îles Marshall"
+
+#. Deutsch: "Nordmazedonien"
+#: src/countries.rs
+msgid "North Macedonia"
+msgstr "Macédoine du Nord"
+
+#. Deutsch: "Mali"
+#: src/countries.rs
+msgid "Mali"
+msgstr "Mali"
+
+#. Deutsch: "Myanmar"
+#: src/countries.rs
+msgid "Myanmar"
+msgstr "Birmanie"
+
+#. Deutsch: "Mongolei"
+#: src/countries.rs
+msgid "Mongolia"
+msgstr "Mongolie"
+
+#. Deutsch: "Macau"
+#: src/countries.rs
+msgid "Macao"
+msgstr "Macao"
+
+#. Deutsch: "Nördliche Marianen"
+#: src/countries.rs
+msgid "Northern Mariana Isl."
+msgstr "Îles Mariannes du Nord"
+
+#. Deutsch: "Martinique"
+#: src/countries.rs
+msgid "Martinique"
+msgstr "Martinique"
+
+#. Deutsch: "Mauretanien"
+#: src/countries.rs
+msgid "Mauritania"
+msgstr "Mauritanie"
+
+#. Deutsch: "Montserrat"
+#: src/countries.rs
+msgid "Montserrat"
+msgstr "Montserrat"
+
+#. Deutsch: "Malta"
+#: src/countries.rs
+msgid "Malta"
+msgstr "Malte"
+
+#. Deutsch: "Mauritius"
+#: src/countries.rs
+msgid "Mauritius"
+msgstr "Maurice"
+
+#. Deutsch: "Malediven"
+#: src/countries.rs
+msgid "Maldives"
+msgstr "Maldives"
+
+#. Deutsch: "Malawi"
+#: src/countries.rs
+msgid "Malawi"
+msgstr "Malawi"
+
+#. Deutsch: "Mexiko"
+#: src/countries.rs
+msgid "Mexico"
+msgstr "Mexique"
+
+#. Deutsch: "Malaysia"
+#: src/countries.rs
+msgid "Malaysia"
+msgstr "Malaisie"
+
+#. Deutsch: "Mosambik"
+#: src/countries.rs
+msgid "Mozambique"
+msgstr "Mozambique"
+
+#. Deutsch: "Namibia"
+#: src/countries.rs
+msgid "Namibia"
+msgstr "Namibie"
+
+#. Deutsch: "Neukaledonien"
+#: src/countries.rs
+msgid "New Caledonia"
+msgstr "Nouvelle-Calédonie"
+
+#. Deutsch: "Niger"
+#: src/countries.rs
+msgid "Niger"
+msgstr "Niger"
+
+#. Deutsch: "Nigeria"
+#: src/countries.rs
+msgid "Nigeria"
+msgstr "Nigeria"
+
+#. Deutsch: "Nicaragua"
+#: src/countries.rs
+msgid "Nicaragua"
+msgstr "Nicaragua"
+
+#. Deutsch: "Niederlande"
+#: src/countries.rs
+msgid "Netherlands"
+msgstr "Pays-Bas"
+
+#. Deutsch: "Norwegen"
+#: src/countries.rs
+msgid "Norway"
+msgstr "Norvège"
+
+#. Deutsch: "Nepal"
+#: src/countries.rs
+msgid "Nepal"
+msgstr "Népal"
+
+#. Deutsch: "Nauru"
+#: src/countries.rs
+msgid "Nauru"
+msgstr "Nauru"
+
+#. Deutsch: "Neuseeland"
+#: src/countries.rs
+msgid "New Zealand"
+msgstr "Nouvelle-Zélande"
+
+#. Deutsch: "Oman"
+#: src/countries.rs
+msgid "Oman"
+msgstr "Oman"
+
+#. Deutsch: "Panama"
+#: src/countries.rs
+msgid "Panama"
+msgstr "Panama"
+
+#. Deutsch: "Peru"
+#: src/countries.rs
+msgid "Peru"
+msgstr "Pérou"
+
+#. Deutsch: "Französisch-Polynesien"
+#: src/countries.rs
+msgid "French Polynesia"
+msgstr "Polynésie française"
+
+#. Deutsch: "Papua-Neuguinea"
+#: src/countries.rs
+msgid "Papua New Guinea"
+msgstr "Papouasie-Nouvelle-Guinée"
+
+#. Deutsch: "Philippinen"
+#: src/countries.rs
+msgid "Philippines"
+msgstr "Philippines"
+
+#. Deutsch: "Pakistan"
+#: src/countries.rs
+msgid "Pakistan"
+msgstr "Pakistan"
+
+#. Deutsch: "Polen"
+#: src/countries.rs
+msgid "Poland"
+msgstr "Pologne"
+
+#. Deutsch: "Saint-Pierre und Miquelon"
+#: src/countries.rs
+msgid "St Pierre and Miquelon"
+msgstr "Saint-Pierre-et-Miquelon"
+
+#. Deutsch: "Puerto Rico"
+#: src/countries.rs
+msgid "Puerto Rico"
+msgstr "Porto Rico"
+
+#. Deutsch: "Palästina"
+#: src/countries.rs
+msgid "Palestine"
+msgstr "Palestine"
+
+#. Deutsch: "Portugal"
+#: src/countries.rs
+msgid "Portugal"
+msgstr "Portugal"
+
+#. Deutsch: "Palau"
+#: src/countries.rs
+msgid "Palau"
+msgstr "Palaos"
+
+#. Deutsch: "Paraguay"
+#: src/countries.rs
+msgid "Paraguay"
+msgstr "Paraguay"
+
+#. Deutsch: "Katar"
+#: src/countries.rs
+msgid "Qatar"
+msgstr "Qatar"
+
+#. Deutsch: "Réunion"
+#: src/countries.rs
+msgid "Réunion"
+msgstr "La Réunion"
+
+#. Deutsch: "Rumänien"
+#: src/countries.rs
+msgid "Romania"
+msgstr "Roumanie"
+
+#. Deutsch: "Serbien"
+#: src/countries.rs
+msgid "Serbia"
+msgstr "Serbie"
+
+#. Deutsch: "Russland"
+#: src/countries.rs
+msgid "Russia"
+msgstr "Russie"
+
+#. Deutsch: "Ruanda"
+#: src/countries.rs
+msgid "Rwanda"
+msgstr "Rwanda"
+
+#. Deutsch: "Saudi-Arabien"
+#: src/countries.rs
+msgid "Saudi Arabia"
+msgstr "Arabie saoudite"
+
+#. Deutsch: "Salomonen"
+#: src/countries.rs
+msgid "Solomon Islands"
+msgstr "Îles Salomon"
+
+#. Deutsch: "Seychellen"
+#: src/countries.rs
+msgid "Seychelles"
+msgstr "Seychelles"
+
+#. Deutsch: "Sudan"
+#: src/countries.rs
+msgid "Sudan"
+msgstr "Soudan"
+
+#. Deutsch: "Schweden"
+#: src/countries.rs
+msgid "Sweden"
+msgstr "Suède"
+
+#. Deutsch: "Singapur"
+#: src/countries.rs
+msgid "Singapore"
+msgstr "Singapour"
+
+#. Deutsch: "Slowenien"
+#: src/countries.rs
+msgid "Slovenia"
+msgstr "Slovénie"
+
+#. Deutsch: "Slowakei"
+#: src/countries.rs
+msgid "Slovakia"
+msgstr "Slovaquie"
+
+#. Deutsch: "Sierra Leone"
+#: src/countries.rs
+msgid "Sierra Leone"
+msgstr "Sierra Leone"
+
+#. Deutsch: "San Marino"
+#: src/countries.rs
+msgid "San Marino"
+msgstr "Saint-Marin"
+
+#. Deutsch: "Senegal"
+#: src/countries.rs
+msgid "Senegal"
+msgstr "Sénégal"
+
+#. Deutsch: "Somalia"
+#: src/countries.rs
+msgid "Somalia"
+msgstr "Somalie"
+
+#. Deutsch: "Suriname"
+#: src/countries.rs
+msgid "Suriname"
+msgstr "Suriname"
+
+#. Deutsch: "Südsudan"
+#: src/countries.rs
+msgid "South Sudan"
+msgstr "Soudan du Sud"
+
+#. Deutsch: "São Tomé und Príncipe"
+#: src/countries.rs
+msgid "São Tomé and Príncipe"
+msgstr "Sao Tomé-et-Principe"
+
+#. Deutsch: "El Salvador"
+#: src/countries.rs
+msgid "El Salvador"
+msgstr "Salvador"
+
+#. Deutsch: "Sint Maarten"
+#: src/countries.rs
+msgid "Sint Maarten"
+msgstr "Sint Maarten"
+
+#. Deutsch: "Syrien"
+#: src/countries.rs
+msgid "Syria"
+msgstr "Syrie"
+
+#. Deutsch: "Eswatini"
+#: src/countries.rs
+msgid "Eswatini"
+msgstr "Eswatini"
+
+#. Deutsch: "Turks- und Caicosinseln"
+#: src/countries.rs
+msgid "Turks and Caicos"
+msgstr "Îles Turques-et-Caïques"
+
+#. Deutsch: "Tschad"
+#: src/countries.rs
+msgid "Chad"
+msgstr "Tchad"
+
+#. Deutsch: "Togo"
+#: src/countries.rs
+msgid "Togo"
+msgstr "Togo"
+
+#. Deutsch: "Thailand"
+#: src/countries.rs
+msgid "Thailand"
+msgstr "Thaïlande"
+
+#. Deutsch: "Tadschikistan"
+#: src/countries.rs
+msgid "Tajikistan"
+msgstr "Tadjikistan"
+
+#. Deutsch: "Osttimor"
+#: src/countries.rs
+msgid "Timor-Leste"
+msgstr "Timor oriental"
+
+#. Deutsch: "Turkmenistan"
+#: src/countries.rs
+msgid "Turkmenistan"
+msgstr "Turkménistan"
+
+#. Deutsch: "Tunesien"
+#: src/countries.rs
+msgid "Tunisia"
+msgstr "Tunisie"
+
+#. Deutsch: "Tonga"
+#: src/countries.rs
+msgid "Tonga"
+msgstr "Tonga"
+
+#. Deutsch: "Türkei"
+#: src/countries.rs
+msgid "Turkey"
+msgstr "Turquie"
+
+#. Deutsch: "Trinidad und Tobago"
+#: src/countries.rs
+msgid "Trinidad and Tobago"
+msgstr "Trinité-et-Tobago"
+
+#. Deutsch: "Tuvalu"
+#: src/countries.rs
+msgid "Tuvalu"
+msgstr "Tuvalu"
+
+#. Deutsch: "Taiwan"
+#: src/countries.rs
+msgid "Taiwan"
+msgstr "Taïwan"
+
+#. Deutsch: "Tansania"
+#: src/countries.rs
+msgid "Tanzania"
+msgstr "Tanzanie"
+
+#. Deutsch: "Ukraine"
+#: src/countries.rs
+msgid "Ukraine"
+msgstr "Ukraine"
+
+#. Deutsch: "Uganda"
+#: src/countries.rs
+msgid "Uganda"
+msgstr "Ouganda"
+
+#. Deutsch: "USA"
+#: src/countries.rs
+msgid "USA"
+msgstr "États-Unis"
+
+#. Deutsch: "Uruguay"
+#: src/countries.rs
+msgid "Uruguay"
+msgstr "Uruguay"
+
+#. Deutsch: "Usbekistan"
+#: src/countries.rs
+msgid "Uzbekistan"
+msgstr "Ouzbékistan"
+
+#. Deutsch: "Vatikanstadt"
+#: src/countries.rs
+msgid "Vatican City"
+msgstr "Vatican"
+
+#. Deutsch: "St. Vincent"
+#: src/countries.rs
+msgid "St Vincent"
+msgstr "Saint-Vincent"
+
+#. Deutsch: "Venezuela"
+#: src/countries.rs
+msgid "Venezuela"
+msgstr "Venezuela"
+
+#. Deutsch: "Brit. Jungferninseln"
+#: src/countries.rs
+msgid "British Virgin Isl."
+msgstr "Îles Vierges britanniques"
+
+#. Deutsch: "Amerik. Jungferninseln"
+#: src/countries.rs
+msgid "US Virgin Islands"
+msgstr "Îles Vierges américaines"
+
+#. Deutsch: "Vietnam"
+#: src/countries.rs
+msgid "Vietnam"
+msgstr "Viêt Nam"
+
+#. Deutsch: "Vanuatu"
+#: src/countries.rs
+msgid "Vanuatu"
+msgstr "Vanuatu"
+
+#. Deutsch: "Samoa"
+#: src/countries.rs
+msgid "Samoa"
+msgstr "Samoa"
+
+#. Deutsch: "Kosovo"
+#: src/countries.rs
+msgid "Kosovo"
+msgstr "Kosovo"
+
+#. Deutsch: "Jemen"
+#: src/countries.rs
+msgid "Yemen"
+msgstr "Yémen"
+
+#. Deutsch: "Mayotte"
+#: src/countries.rs
+msgid "Mayotte"
+msgstr "Mayotte"
+
+#. Deutsch: "Südafrika"
+#: src/countries.rs
+msgid "South Africa"
+msgstr "Afrique du Sud"
+
+#. Deutsch: "Sambia"
+#: src/countries.rs
+msgid "Zambia"
+msgstr "Zambie"
+
+#. Deutsch: "Simbabwe"
+#: src/countries.rs
+msgid "Zimbabwe"
+msgstr "Zimbabwe"

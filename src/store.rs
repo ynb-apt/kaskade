@@ -85,11 +85,11 @@ impl Profile {
         let mut parts: Vec<String> = Vec::new();
         match self.bridges {
             Some(BridgeMode::Off) => parts.push(t!("ohne Bridges", "no bridges").into()),
-            Some(b) => parts.push(format!("Bridges {}", b.short())),
+            Some(b) => parts.push(tf!("Bridges {}", "Bridges {}", b.short())),
             None => {}
         }
         if let Some(m) = self.rotate_min.filter(|m| *m > 0) {
-            parts.push(tf!("neue Route alle {m} Min.", "new route every {m} min"));
+            parts.push(tf!("neue Route alle {m} Min.", "new route every {m} min"; m));
         }
         parts.join(" · ")
     }

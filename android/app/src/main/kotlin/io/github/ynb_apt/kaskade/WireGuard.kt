@@ -17,12 +17,13 @@ data class WgConf(
     /** Adressen im Tunnel, z. B. `10.2.0.2/32`. */
     val addresses: List<String>,
 ) {
+    val host: String get() = endpoint.substringBeforeLast(':').removePrefix("[").removeSuffix("]")
     val ipv4: Boolean get() = addresses.any { ':' !in it }
     val ipv6: Boolean get() = addresses.any { ':' in it }
 }
 
 /** Warum eine Config nicht passt; [WgConfException.detail] nennt den Schlüssel oder die Zahl. */
-enum class WgProblem { Missing, BadKey, BadValue, Peers, Amnezia }
+enum class WgProblem { Missing, BadKey, BadValue, BadLine, Peers, Amnezia }
 
 class WgConfException(val problem: WgProblem, val detail: String = "") : Exception("$problem $detail") {
     /** Die Meldung in der Sprache der App. */
@@ -30,6 +31,7 @@ class WgConfException(val problem: WgProblem, val detail: String = "") : Excepti
         WgProblem.Missing -> context.getString(R.string.wg_err_missing, detail)
         WgProblem.BadKey -> context.getString(R.string.wg_err_key, detail)
         WgProblem.BadValue -> context.getString(R.string.wg_err_value, detail)
+        WgProblem.BadLine -> context.getString(R.string.wg_err_line, detail.toIntOrNull() ?: 0)
         WgProblem.Peers -> context.getString(R.string.wg_err_peers, detail.toIntOrNull() ?: 0)
         WgProblem.Amnezia -> context.getString(R.string.wg_err_amnezia)
     }
@@ -60,7 +62,7 @@ object WireGuard {
         val addresses = mutableListOf<String>()
         var endpoint: String? = null
         // Unter Windows gespeicherte Configs beginnen manchmal mit einer BOM.
-        for (raw in text.removePrefix("\uFEFF").lineSequence()) {
+        for ((i, raw) in text.removePrefix("\uFEFF").lineSequence().withIndex()) {
             val line = raw.substringBefore('#').trim()
             if (line.isEmpty()) continue
             if (line.startsWith("[") && line.endsWith("]")) {
@@ -73,7 +75,8 @@ object WireGuard {
             if (eq < 0) {
                 // Vor dem ersten Abschnitt: gar keine Config, sonst eine kaputte Zeile.
                 if (section.isEmpty()) throw WgConfException(WgProblem.Missing, "[Interface]")
-                throw WgConfException(WgProblem.BadValue, line.take(30))
+                // Nur die Nummer: In der Zeile kann ein Stück eines Schlüssels stehen, und der Fehler landet im Protokoll.
+                throw WgConfException(WgProblem.BadLine, "${i + 1}")
             }
             val key = line.substring(0, eq).trim().lowercase()
             val value = line.substring(eq + 1).trim()

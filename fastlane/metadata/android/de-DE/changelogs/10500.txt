@@ -1,0 +1,6 @@
+• Exit-Land pro App (experimentell): einzelne Apps verlassen Tor in einem eigenen Land
+• WireGuard und Bridges zusammen
+• „Auswahl“ zeigt, wie viel von Tor deine Länder übrig lassen, und warnt, wenn es eng wird
+• Diagnosebericht für Fehlermeldungen, ohne IP-Adressen, Schlüssel und Servernamen
+• Neu: Spanisch, Französisch, Persisch (maschinell übersetzt)
+• Behoben: obfs4, Snowflake und meek konnten nach dem Trennen weiterlaufen

@@ -22,6 +22,13 @@ data class AppRules(val mode: AppMode = AppMode.All, val packages: Set<String> =
      */
     val effective: AppMode get() = if (packages.isEmpty()) AppMode.All else mode
 
+    /** Geht diese App durch Tor? */
+    fun covers(pkg: String): Boolean = when (effective) {
+        AppMode.All -> true
+        AppMode.Exclude -> pkg !in packages
+        AppMode.Only -> pkg in packages
+    }
+
     /** Für die Einstellungen: "exclude:com.a,com.b". */
     fun encode(): String = mode.key + ":" + packages.sorted().joinToString(",")
 

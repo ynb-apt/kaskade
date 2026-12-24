@@ -1,16 +1,18 @@
 package io.github.ynb_apt.kaskade.ui
 
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class FormatTest {
     @Test
     fun bytes() {
-        assertEquals("512 B", formatBytes(512, german = false))
-        assertEquals("1.5 KB", formatBytes(1536, german = false))
-        assertEquals("1,5 KB", formatBytes(1536, german = true))
-        assertEquals("120 MB", formatBytes(120L * 1024 * 1024, german = true))
-        assertEquals("1,5 KB/s", formatRate(1536, german = true))
+        assertEquals("512 B", formatBytes(512, Locale.ENGLISH))
+        assertEquals("1.5 KB", formatBytes(1536, Locale.ENGLISH))
+        assertEquals("1,5 KB", formatBytes(1536, Locale.GERMAN))
+        assertEquals("120 MB", formatBytes(120L * 1024 * 1024, Locale.GERMAN))
+        assertEquals("1,5 KB/s", formatRate(1536, Locale.GERMAN))
+        assertEquals("۱٫۵ KB", formatBytes(1536, Locale("fa")))
     }
 
     @Test

@@ -28,6 +28,10 @@ class Store(context: Context) {
         get() = AppRules.decode(prefs.getString("apps", null))
         set(v) = prefs.edit { putString("apps", v.encode()) }
 
+    var exitRules: ExitRules
+        get() = ExitRules.decode(prefs.getString("app_exits", null))
+        set(v) = prefs.edit { putString("app_exits", v.encode()) }
+
     /** Profile im Format der Desktop-Version (profiles.conf). */
     var profiles: List<Profile>
         get() = runCatching { Profiles.parse(profileFile.readText()) }.getOrDefault(emptyList())

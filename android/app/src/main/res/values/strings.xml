@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">kaskade</string>
+    <!-- Kennung dieser Sprache: danach richten sich Ländernamen und Zahlen. -->
+    <string name="language_code">en</string>
     <string name="status">Status</string>
     <string name="status_off">Disconnected</string>
-    <string name="status_starting">Connecting … %1$d %%</string>
+    <string name="status_starting">Connecting … %1$d%%</string>
     <string name="status_starting_short">Connecting …</string>
     <string name="status_connected">Connected</string>
     <string name="status_stopping">Disconnecting …</string>
@@ -38,6 +40,19 @@
         <item quantity="one">Only %1$d matching relay. Tor may not find a path.</item>
         <item quantity="other">Only %1$d matching relays. Tor may not find a path.</item>
     </plurals>
+    <string name="bridge">Bridge</string>
+    <string name="spread">Choice</string>
+    <string name="spread_5">wide</string>
+    <string name="spread_4">fairly wide</string>
+    <string name="spread_3">medium</string>
+    <string name="spread_2">narrow</string>
+    <string name="spread_1">very narrow</string>
+    <string name="spread_no_route">no route fits</string>
+    <string name="spread_percent">%1$s of routes</string>
+    <string name="spread_one_in">1 in %1$s routes</string>
+    <string name="spread_million">1 in over 1 million routes</string>
+    <string name="spread_role">%1$s has only %2$s of Tor\'s capacity: more countries stand out less.</string>
+    <string name="spread_blocked">Blocked: only %1$s of %2$s capacity left.</string>
     <string name="no_stats">Relay counts appear after the first connection.</string>
     <string name="search">Search country</string>
     <string name="clear">Clear</string>
@@ -105,15 +120,14 @@
     <string name="wg_import">Import config</string>
     <string name="wg_replace">Other config</string>
     <string name="wg_remove_again">Tap ✕ again to remove the config</string>
-    <string name="wg_hint">Your network then only sees WireGuard, not Tor; your VPN provider sees Tor, but not what you do. The config with its private key stays inside the app. Plain WireGuard only (no AmneziaWG), and your network must let WireGuard (UDP) through. Bridges cannot be combined with WireGuard.</string>
+    <string name="wg_hint">Your network then only sees WireGuard, not Tor; your VPN provider sees Tor, but not what you do. The config with its private key stays inside the app. Plain WireGuard only (no AmneziaWG), and your network must let WireGuard (UDP) through. With a bridge as well, the provider does not see Tor either.</string>
     <string name="wg_imported">WireGuard config imported</string>
-    <string name="wg_bridges_off">Bridges turned off: they cannot be combined with WireGuard.</string>
-    <string name="wg_turned_off">WireGuard turned off: it cannot be combined with bridges.</string>
     <string name="wg_read_error">Could not read the file (or it is larger than 64 KB).</string>
     <string name="wg_save_error">Could not save the config: %1$s</string>
     <string name="wg_err_missing">Not a usable WireGuard config: %1$s is missing.</string>
     <string name="wg_err_key">%1$s in the config is not a valid WireGuard key.</string>
     <string name="wg_err_value">Invalid value for %1$s in the config.</string>
+    <string name="wg_err_line">Line %1$d of the config has no “=”.</string>
     <string name="wg_err_peers">The config needs exactly one [Peer], it has %1$d.</string>
     <string name="wg_err_amnezia">AmneziaWG configs are not supported, only plain WireGuard.</string>
     <string name="wg_connecting">WireGuard handshake …</string>
@@ -128,7 +142,6 @@
     <string name="error_wg_handshake">The WireGuard server %1$s does not answer. Is UDP blocked here, or is the config out of date?</string>
     <string name="error_wg_start">WireGuard does not start: %1$s</string>
     <string name="error_wg_missing">This build of the app has no WireGuard (libwgsocks.so is missing).</string>
-    <string name="error_wg_bridges">WireGuard and bridges cannot be combined: turn one of them off.</string>
     <string name="log_apps">Apps: %1$s</string>
     <plurals name="apps_excluded">
         <item quantity="one">%1$d app excluded</item>
@@ -149,6 +162,25 @@
     <string name="search_apps">Search app</string>
     <string name="apps_loading">Loading apps …</string>
     <string name="apps_applied">App rules are active.</string>
+    <string name="app_exits">Exit per app</string>
+    <plurals name="app_exits_count">
+        <item quantity="one">%1$d app</item>
+        <item quantity="other">%1$d apps</item>
+    </plurals>
+    <string name="app_exits_hint">An app can leave Tor in a country of its own, for example the browser in Switzerland and everything else as usual. Entry, middle, bridges and WireGuard apply to it as well. Experimental.</string>
+    <string name="app_exit_automatic">like all others</string>
+    <string name="app_exit_outside">not through Tor</string>
+    <string name="app_exit_excluded">%1$s is excluded, so this app uses the normal selection.</string>
+    <string name="app_exit_limits">If Tor has no suitable exit in this country, the app gets no connection rather than one through another country. A fixed country makes you easier to tell apart from other Tor users.</string>
+    <plurals name="log_app_exits">
+        <item quantity="one">Exit country of its own: %1$d app</item>
+        <item quantity="other">Exit country of their own: %1$d apps</item>
+    </plurals>
+    <string name="log_exit_app">Exit for apps in %1$s: %2$s</string>
+    <string name="log_exit_unknown_app">Connection refused: Android does not say which app it belongs to</string>
+    <string name="log_exit_not_ready">Connection of an app with its own exit country refused: Tor has no relay list yet</string>
+    <string name="log_exit_ipv6">Connection of an app with its own exit country to an IPv6 address refused, apps use IPv4 then</string>
+    <string name="log_exit_none">Connection of an app refused: no exit in %1$s for port %2$d</string>
     <string name="profiles_empty">No profiles yet.</string>
     <string name="profiles_hint">Tap a profile to load it and connect. The format is the profiles.conf of the desktop version: share profiles to your computer or paste them from there.</string>
     <string name="profile_save">Save current choice</string>
@@ -167,6 +199,52 @@
         <item quantity="one">%1$d profile</item>
         <item quantity="other">%1$d profiles</item>
     </plurals>
+    <string name="diag_title">Diagnostic report</string>
+    <string name="diag_hint">Checks kaskade on this phone without any network connection. The report has no IP addresses, keys, or names of servers, relays and apps; countries appear only as a number. So you can paste it into an issue on GitHub.</string>
+    <string name="diag_copy">Copy</string>
+    <string name="diag_copied">Report copied</string>
+    <string name="diag_running">Checking …</string>
+    <string name="diag_result_ok">Result: everything is fine</string>
+    <string name="diag_result">Result: problems: %1$d, notes: %2$d</string>
+    <string name="diag_connection">Connection</string>
+    <string name="diag_vpn_allowed">Android allows kaskade as a VPN</string>
+    <string name="diag_vpn_not_allowed">No VPN permission yet: Android asks when you connect</string>
+    <string name="diag_lockdown">Always-on VPN, connections without VPN are blocked</string>
+    <string name="diag_always_on">Always-on VPN, but connections without VPN are not blocked</string>
+    <string name="diag_not_always_on">Not set as always-on VPN</string>
+    <string name="diag_no_notifications">Notifications are off: Android shows no connection status</string>
+    <string name="diag_battery_on">Battery optimization is on for kaskade; some phones then stop it in the background</string>
+    <string name="diag_battery_off">No battery limits for kaskade</string>
+    <string name="diag_private_dns">Private DNS: %1$s</string>
+    <string name="diag_dns_off">off</string>
+    <string name="diag_dns_host">own provider</string>
+    <string name="diag_check_match">Exit check: over Tor, the exit matches the selection</string>
+    <string name="diag_check_mismatch">Exit check: over Tor, but the exit is not in a chosen country</string>
+    <string name="diag_check_excluded">Exit check: over Tor, but the exit is in an excluded country</string>
+    <string name="diag_no_geoip">GeoIP files are missing: Tor knows no countries</string>
+    <string name="diag_relays">Relay data: %1$d relays in %2$d countries</string>
+    <string name="diag_all_automatic">All positions automatic</string>
+    <string name="diag_role">%1$s: countries: %2$d</string>
+    <string name="diag_role_enough">%1$s: countries: %2$d, enough matching relays</string>
+    <string name="diag_role_few">%1$s: countries: %2$d, fewer than %3$d matching relays</string>
+    <string name="diag_role_bridge">%1$s: countries: %2$d (does not apply with bridges)</string>
+    <string name="diag_spread">Room left by the choice: %1$s</string>
+    <string name="diag_excluded">Excluded countries: %1$d</string>
+    <string name="diag_bridges_custom">Custom: %1$s</string>
+    <string name="diag_bridge_line">Custom bridge %1$d: %2$s</string>
+    <string name="bridge_bad_transport">unknown type</string>
+    <string name="bridge_bad_address">address and port are missing or broken</string>
+    <string name="bridge_bad_fingerprint">the fingerprint does not have 40 hex digits</string>
+    <string name="bridge_no_cert">“cert=…” is missing</string>
+    <string name="bridge_no_url">“url=…” is missing</string>
+    <string name="diag_wg_none">no config</string>
+    <string name="diag_wg_on">On, the config is fine (%1$s in the tunnel)</string>
+    <string name="diag_wg_off">Off, the config is fine (%1$s in the tunnel)</string>
+    <string name="diag_wg_broken">The saved config is broken: import it again</string>
+    <string name="diag_apps_exclude">Apps outside Tor: %1$d</string>
+    <string name="diag_apps_only">Only through Tor: apps: %1$d</string>
+    <string name="diag_app_exits">Apps with an exit country of their own: %1$d</string>
+    <string name="diag_app_exits_excluded">Of these with an excluded country, so without effect: %1$d</string>
     <string name="licenses">Licenses</string>
     <string name="licenses_link">kaskade is free software (GPL-3.0) · Licenses</string>
 </resources>

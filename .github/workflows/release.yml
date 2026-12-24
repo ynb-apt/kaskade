@@ -4,6 +4,7 @@ name: Release
 # als Archiv, Debian- und RPM-Paket, eine für macOS (Apple-Chip und Intel in einer Datei) und eine für
 # Windows (nur Tor), dazu die Android-App (APK), jeweils mit Prüfsumme und einer
 # Build-Attestierung von GitHub (prüfen mit: gh attestation verify <datei> --repo ynb-apt/kaskade).
+# Die APKs baut danach ein zweiter Rechner nach und vergleicht sie (tools/android-reproduce.sh).
 # Reguläre Releases kommen außerdem in die Paketquellen auf GitHub Pages (apt und F-Droid, Job pages).
 # Von Hand gestartet (workflow_dispatch) wird nur gebaut, die Dateien liegen dann als Artefakte am Lauf;
 # mit pages_tag entstehen stattdessen nur die Paketquellen aus den Dateien dieses regulären Releases.
@@ -346,8 +347,12 @@ jobs:
           java-version: "25"
       - name: Android-NDK installieren
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358" > /dev/null
-      - name: Rust-Ziele für wgsocks (WireGuard)
-        run: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+      - name: Rust für wgsocks (WireGuard)
+        # Feste Version, sonst ließe sich die APK später nicht Byte für Byte nachbauen.
+        run: |
+          rust=$(sed -n 's/^release-rust = "\(.*\)"$/\1/p' android/wgsocks/Cargo.toml)
+          rustup toolchain install "$rust" --profile minimal --target aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+          rustup default "$rust"
       - name: Signierschlüssel bereitstellen
         # Der Schlüssel liegt nur als Secret vor (base64), nie im Repo. Ohne ihn lässt sich die APK
         # nicht installieren, deshalb bricht ein Release dann ab.
@@ -396,3 +401,29 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "${{ github.event.release.tag_name }}" --clobber "$ASSET"-*.apk "$ASSET"-*.apk.sha256
+
+  reproduce:
+    name: APKs nachbauen
+    # Baut die App auf einem zweiten Rechner in einem anderen Ordner noch einmal und vergleicht sie mit
+    # den veröffentlichten APKs. So fällt gleich auf, wenn sich ein Release nicht nachbauen lässt.
+    needs: android
+    if: github.event_name == 'release'
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: Android-NDK installieren
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358" > /dev/null
+      - name: Rust für wgsocks (WireGuard)
+        run: |
+          rust=$(sed -n 's/^release-rust = "\(.*\)"$/\1/p' android/wgsocks/Cargo.toml)
+          rustup toolchain install "$rust" --profile minimal --target aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - name: Nachbauen und vergleichen
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: tools/android-reproduce.sh "$TAG"

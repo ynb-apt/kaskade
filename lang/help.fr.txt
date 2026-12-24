@@ -1,0 +1,44 @@
+kaskade – Tor avec des pays d'entrée, intermédiaire et de sortie au choix, au besoin derrière un VPN
+
+Usage :  kaskade [options]          (Tor seulement)
+         sudo kaskade [options]     (avec un VPN de ~/.config/kaskade/<fournisseur>/*.conf
+                                     ou *.ovpn ; le VPN ne sert qu'à Tor)
+         kaskade --headless [...]   (sans fenêtre, p. ex. comme service systemd)
+
+Options :
+  -c, --connect              Se connecter dès le lancement
+  --profile <nom|n°>         Démarrer avec ce profil enregistré et se connecter
+  --entry, --middle, --exit <de,nl,…>
+                             Démarrer avec ces pays par rôle au lieu de la dernière
+                             sélection ; les rôles non indiqués sont automatiques
+  --exclude <de,nl,…>        Ne jamais utiliser ces pays
+  --headless                 Sans fenêtre : connexion immédiate, journal sur stdout (sous systemd,
+                             dans le journal), arrêt avec SIGTERM ou Ctrl+C, SIGUSR1 = autre route
+  --user <nom>               Lancé en root : Tor et les fichiers appartiennent à cet utilisateur,
+                             comme avec sudo (pour le service systemd kaskade@<nom>)
+  --configs <dossier>        Configs VPN (par défaut : ~/.config/kaskade) ; WireGuard et
+                             AmneziaWG en *.conf, OpenVPN en *.ovpn (identifiants : auth.txt)
+                             Structure : <dossier>/mullvad/*.conf, <dossier>/proton/*.ovpn
+  --socks-port <port>        Port SOCKS de Tor (par défaut : 9250)
+  --control-port <port>      Port de contrôle de Tor (par défaut : 9251)
+  --http-port <port>         Proxy HTTP (par défaut : port SOCKS + 2, soit 9252 ; se coupe avec o)
+  --tor-browser <dossier>    Chercher Tor Browser ici et non aux emplacements habituels
+  --marker <style>           Style de carte : braille (par défaut), halfblock, dot
+  --lang <de|en|es|fr>       Langue (par défaut : celle du système ; se change avec o)
+  --allow-tor-without-vpn    Lancer Tor sans VPN même s'il y a des configs VPN
+  --setup-mullvad            Configurer Mullvad : demande le numéro de compte (non affiché), enregistre
+                             une clé et écrit les configs dans <configs>/mullvad/
+    --countries <de,ch,…>    seulement ces pays (par défaut : tous)
+    --per-country <n>        serveurs par pays (par défaut : 2, 0 = tous)
+  --doctor                   Vérifier Tor, ponts, VPN et droits et afficher un rapport à joindre à un
+                             ticket (sans IP, clés ni noms ; sans connexion réseau)
+  -V, --version              Afficher la version
+  -h, --help                 Cette aide
+
+Sans config VPN, Tor se connecte directement (votre FAI voit alors que vous utilisez Tor ;
+les ponts aident contre cela, voir o).
+Dans l'interface, ? montre toutes les touches. Un clic sur un pays ouvre le menu des rôles,
+/ cherche un pays, p gère les profils (enregistrés dans ~/.config/kaskade/profiles.conf),
+o ouvre les extras : Tor Browser, programme via Tor, débit, bloquer des pays, ponts,
+reconnexion automatique, notifications, minuterie de route, proxy HTTP, couleurs, langue.
+Sans couleurs : NO_COLOR=1. Plus : man kaskade (en anglais).

@@ -1,8 +1,8 @@
 //! WireGuard-Config im Format von wg-quick (`[Interface]`, `[Peer]`), wie sie Proton, Mullvad und
 //! andere Anbieter zum Herunterladen anbieten. Gelesen wird nur, was ein einzelner Client-Tunnel
-//! braucht; DNS, AllowedIPs, PostUp & Co. haben hier keine Bedeutung.
+//! braucht; AllowedIPs, PostUp & Co. haben hier keine Bedeutung.
 
-use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs};
 
 use base64::Engine;
 
@@ -12,6 +12,8 @@ pub struct Conf {
     /// Adressen im Tunnel mit Präfixlänge (`Address = 10.2.0.2/32, fd00::2/128`).
     pub addresses: Vec<(IpAddr, u8)>,
     pub mtu: u16,
+    /// Nameserver aus `DNS`; die Suchdomains, die dort auch stehen dürfen, zählen nicht.
+    pub dns: Vec<IpAddr>,
     pub peer_public: [u8; 32],
     pub preshared: Option<[u8; 32]>,
     /// Host (Name oder IP) und Port des Servers.
@@ -21,6 +23,15 @@ pub struct Conf {
 
 /// Standard von wg-quick: passt auch hinter IPv6 und PPPoE.
 const DEFAULT_MTU: u16 = 1420;
+
+/// Nameserver für Configs ohne eigenen (Cloudflare und Quad9). Auch sie werden nur durch den
+/// Tunnel gefragt, und nur nach den Servern von Bridges.
+const PUBLIC_DNS: &[IpAddr] = &[
+    IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1)),
+    IpAddr::V4(Ipv4Addr::new(9, 9, 9, 9)),
+    IpAddr::V6(Ipv6Addr::new(0x2606, 0x4700, 0x4700, 0, 0, 0, 0, 0x1111)),
+    IpAddr::V6(Ipv6Addr::new(0x2620, 0xfe, 0, 0, 0, 0, 0, 0xfe)),
+];
 
 /// Schlüssel nur von AmneziaWG: Mit ihnen spricht der Server ein verändertes Protokoll.
 const AMNEZIA_KEYS: &[&str] = &["jc", "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5"];
@@ -58,9 +69,9 @@ fn endpoint(v: &str) -> Result<(String, u16), String> {
 pub fn parse(text: &str) -> Result<Conf, String> {
     let mut section = String::new();
     let (mut private_key, mut peer_public, mut preshared, mut ep, mut keepalive) = (None, None, None, None, None);
-    let (mut addresses, mut mtu, mut peers, mut amnezia) = (Vec::new(), DEFAULT_MTU, 0, false);
+    let (mut addresses, mut dns, mut mtu, mut peers, mut amnezia) = (Vec::new(), Vec::new(), DEFAULT_MTU, 0, false);
     // Unter Windows gespeicherte Configs beginnen manchmal mit einer BOM.
-    for raw in text.trim_start_matches('\u{feff}').lines() {
+    for (i, raw) in text.trim_start_matches('\u{feff}').lines().enumerate() {
         let line = raw.split('#').next().unwrap_or("").trim();
         if line.is_empty() {
             continue;
@@ -73,7 +84,8 @@ pub fn parse(text: &str) -> Result<Conf, String> {
             continue;
         }
         let Some((k, v)) = line.split_once('=') else {
-            return Err(format!("line without '=': {line}"));
+            // Nur die Nummer: In der Zeile kann ein Stück eines Schlüssels stehen.
+            return Err(format!("line {} has no '='", i + 1));
         };
         let (k, v) = (k.trim().to_ascii_lowercase(), v.trim());
         match (section.as_str(), k.as_str()) {
@@ -83,6 +95,7 @@ pub fn parse(text: &str) -> Result<Conf, String> {
                     addresses.push(address(part)?);
                 }
             }
+            ("interface", "dns") => dns.extend(v.split(',').filter_map(|p| p.trim().parse::<IpAddr>().ok())),
             ("interface", "mtu") => mtu = v.parse().ok().filter(|m| (576..=9000).contains(m)).ok_or(format!("bad MTU: {v}"))?,
             ("interface", k) if AMNEZIA_KEYS.contains(&k) => amnezia = true,
             ("peer", "publickey") => peer_public = Some(key(v, "PublicKey")?),
@@ -108,6 +121,7 @@ pub fn parse(text: &str) -> Result<Conf, String> {
         private_key: private_key.ok_or("PrivateKey missing")?,
         addresses,
         mtu,
+        dns,
         peer_public: peer_public.ok_or("PublicKey missing")?,
         preshared,
         endpoint: ep.ok_or("Endpoint missing")?,
@@ -116,6 +130,18 @@ pub fn parse(text: &str) -> Result<Conf, String> {
 }
 
 impl Conf {
+    /// Hat der Tunnel eine Adresse dieser Art?
+    pub fn has_family(&self, ipv4: bool) -> bool {
+        self.addresses.iter().any(|(ip, _)| ip.is_ipv4() == ipv4)
+    }
+
+    /// Nameserver, die durch den Tunnel erreichbar sind; ohne eigene die öffentlichen.
+    pub fn nameservers(&self) -> Vec<IpAddr> {
+        let usable = |list: &[IpAddr]| -> Vec<IpAddr> { list.iter().copied().filter(|ip| self.has_family(ip.is_ipv4())).collect() };
+        let own = usable(&self.dns);
+        if own.is_empty() { usable(PUBLIC_DNS) } else { own }
+    }
+
     /// Adressen des Servers; mit einer IPv4-Adresse im Tunnel zuerst IPv4 (das hat jedes Netz).
     pub fn resolve_endpoint(&self) -> Result<Vec<SocketAddr>, String> {
         let (host, port) = &self.endpoint;
@@ -174,6 +200,21 @@ mod tests {
     }
 
     #[test]
+    fn nameservers() {
+        let dns = |line: &str| parse(&proton().replace("DNS = 10.2.0.1", line)).unwrap().nameservers();
+        let ips = |s: &str| s.split(' ').map(|ip| ip.parse().unwrap()).collect::<Vec<IpAddr>>();
+        assert_eq!(dns("DNS = 10.2.0.1"), ips("10.2.0.1"));
+        assert_eq!(dns("DNS = 10.64.0.1,fc00::1, firma.example\nDNS=10.64.0.2"), ips("10.64.0.1 10.64.0.2"), "Tunnel ohne IPv6");
+        assert_eq!(dns(""), ips("1.1.1.1 9.9.9.9"));
+        assert_eq!(dns("DNS = firma.example"), ips("1.1.1.1 9.9.9.9"));
+        let v6 = proton().replace("10.2.0.2/32", "fd00::2/128");
+        assert_eq!(parse(&v6).unwrap().nameservers(), ips("2606:4700:4700::1111 2620:fe::fe"), "Tunnel nur mit IPv6");
+        let both = parse(&proton().replace("10.2.0.2/32", "10.2.0.2/32, fd00::2/128")).unwrap();
+        assert!(both.has_family(true) && both.has_family(false));
+        assert_eq!(both.nameservers(), ips("10.2.0.1"));
+    }
+
+    #[test]
     fn says_what_is_wrong() {
         let err = |t: String| parse(&t).unwrap_err();
         assert!(err(proton().replace(&format!("PrivateKey = {K1}\n"), "")).contains("PrivateKey"));
@@ -186,6 +227,7 @@ mod tests {
         assert!(err(format!("{}[Peer]\nPublicKey = {K3}\n", proton())).contains("one [Peer]"));
         assert!(err(proton().replace("DNS = 10.2.0.1", "Jc = 4\nH1 = 123")).contains("AmneziaWG"));
         assert!(err(proton().replace("DNS = 10.2.0.1", "MTU = 70000")).contains("MTU"));
+        assert_eq!(err(format!("[Interface]\n\n{}\n", K1.trim_end_matches('='))), "line 3 has no '='", "ohne den Inhalt");
     }
 
     #[test]

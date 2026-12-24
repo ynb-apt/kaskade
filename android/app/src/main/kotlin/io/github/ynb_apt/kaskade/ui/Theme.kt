@@ -25,16 +25,22 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.ynb_apt.kaskade.R
 import io.github.ynb_apt.kaskade.Role
+import java.util.Locale
 
 /** Farben der Terminal-Oberfläche (src/ui.rs), damit die App aussieht wie kaskade. */
 object K {
@@ -79,13 +85,18 @@ val Hack = FontFamily(
 
 private fun TextStyle.mono() = copy(fontFamily = Hack)
 
-private val Mono = Typography().run {
+private val Mono = typography { mono() }
+
+/** Für Persisch: Die Buchstaben eines Wortes hängen zusammen, Abstände dazwischen reißen es auseinander. */
+private val MonoJoined = typography { mono().copy(letterSpacing = 0.sp) }
+
+private fun typography(style: TextStyle.() -> TextStyle) = Typography().run {
     Typography(
-        displayLarge = displayLarge.mono(), displayMedium = displayMedium.mono(), displaySmall = displaySmall.mono(),
-        headlineLarge = headlineLarge.mono(), headlineMedium = headlineMedium.mono(), headlineSmall = headlineSmall.mono(),
-        titleLarge = titleLarge.mono(), titleMedium = titleMedium.mono(), titleSmall = titleSmall.mono(),
-        bodyLarge = bodyLarge.mono(), bodyMedium = bodyMedium.mono(), bodySmall = bodySmall.mono(),
-        labelLarge = labelLarge.mono(), labelMedium = labelMedium.mono(), labelSmall = labelSmall.mono(),
+        displayLarge = displayLarge.style(), displayMedium = displayMedium.style(), displaySmall = displaySmall.style(),
+        headlineLarge = headlineLarge.style(), headlineMedium = headlineMedium.style(), headlineSmall = headlineSmall.style(),
+        titleLarge = titleLarge.style(), titleMedium = titleMedium.style(), titleSmall = titleSmall.style(),
+        bodyLarge = bodyLarge.style(), bodyMedium = bodyMedium.style(), bodySmall = bodySmall.style(),
+        labelLarge = labelLarge.style(), labelMedium = labelMedium.style(), labelSmall = labelSmall.style(),
     )
 }
 
@@ -106,10 +117,20 @@ fun KaskadeTheme(content: @Composable () -> Unit) {
             outline = K.Border,
             error = K.Red,
         ),
-        typography = Mono,
+        typography = if (LocalLayoutDirection.current == LayoutDirection.Rtl) MonoJoined else Mono,
         content = content,
     )
 }
+
+/** Kleine, gesperrte Beschriftung über einem Wert; auf Persisch ohne Abstände (siehe [MonoJoined]). */
+@Composable
+internal fun spacedLabel(): TextStyle = MaterialTheme.typography.labelSmall.let {
+    if (LocalLayoutDirection.current == LayoutDirection.Rtl) it else it.copy(letterSpacing = 1.2.sp)
+}
+
+/** Zeichnet gespiegelt, wenn die Sprache von rechts nach links läuft. */
+internal fun DrawScope.inReadingDirection(draw: DrawScope.() -> Unit) =
+    if (layoutDirection == LayoutDirection.Rtl) scale(-1f, 1f) { draw() } else draw()
 
 /**
  * Hintergrund aller Ansichten: dunkel mit feinem Punktraster wie Millimeterpapier und einem
@@ -264,7 +285,7 @@ fun flag(cc: String): String {
 }
 
 /** Bytes lesbar: 512 B, 1,5 KB, 12 MB. */
-fun formatBytes(b: Long, german: Boolean): String {
+fun formatBytes(b: Long, locale: Locale): String {
     val units = listOf("B", "KB", "MB", "GB", "TB")
     var v = b.toDouble()
     var i = 0
@@ -272,9 +293,8 @@ fun formatBytes(b: Long, german: Boolean): String {
         v /= 1024
         i++
     }
-    val s = String.format(java.util.Locale.ROOT, if (i == 0 || v >= 100) "%.0f" else "%.1f", v)
-    return (if (german) s.replace('.', ',') else s) + " " + units[i]
+    return String.format(locale, if (i == 0 || v >= 100) "%.0f" else "%.1f", v) + " " + units[i]
 }
 
 /** Datenrate pro Sekunde, z. B. 1,2 MB/s. */
-fun formatRate(bytesPerSecond: Long, german: Boolean): String = formatBytes(bytesPerSecond, german) + "/s"
+fun formatRate(bytesPerSecond: Long, locale: Locale): String = formatBytes(bytesPerSecond, locale) + "/s"

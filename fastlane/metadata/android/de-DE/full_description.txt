@@ -4,20 +4,23 @@
 <ul>
 <li>VPN für das ganze Handy: jede App geht durch Tor, auch DNS und IPv6</li>
 <li>Länder für Entry, Middle und Exit; Änderungen gelten sofort, ohne neu zu verbinden</li>
+<li>Zeigt, wie viel Auswahl deine Länder Tor lassen, und meldet, wenn es eng wird</li>
 <li>Der aktuelle Pfad auf der Karte und als Kaskade, Live-Verkehr, neue Identität mit einem Tipp</li>
 <li>Bridges, wo Tor gesperrt ist: obfs4, Snowflake, meek oder eigene (z. B. WebTunnel)</li>
-<li>WireGuard vor Tor: eine Config deines VPN-Anbieters importieren, dann sieht dein Netz nur WireGuard</li>
+<li>WireGuard vor Tor: eine Config deines VPN-Anbieters importieren, dann sieht dein Netz nur WireGuard; auch zusammen mit Bridges</li>
 <li>Einzelne Apps ausnehmen (z. B. Banking-Apps, die Tor sperren) oder nur gewählte Apps durch Tor schicken</li>
+<li>Experimentell: Einzelne Apps können Tor in einem eigenen Land verlassen</li>
 <li>Exit-Prüfung über check.torproject.org mit Warnung, wenn der Exit im falschen Land steht</li>
 <li>Profile im Format der Desktop-Version, zum Austausch zwischen Rechner und Handy</li>
 <li>Schnellkachel und „Durchgehend aktives VPN“</li>
+<li>Diagnosebericht für Fehlermeldungen, ohne IP-Adressen, Schlüssel und Servernamen</li>
 <li>Eigenes Tor (tor-android), kein Orbot nötig; kein Konto, kein Tracking, keine Werbung</li>
-<li>Deutsch und Englisch</li>
+<li>Deutsch, Englisch, Spanisch, Französisch und Persisch</li>
 </ul>
 
 <p><b>Gut zu wissen</b></p>
 <ul>
-<li>Das ist eine Vorschau.</li>
+<li>Die App ist noch jung. Melde bitte, was bei dir nicht funktioniert.</li>
 <li>Tor macht dich privater, nicht unsichtbar: Apps erkennen dich weiter an deinen Konten und ihren eigenen Daten.</li>
 <li>Zum Surfen schützt der Tor Browser viel besser als jede App über ein VPN.</li>
 <li>Wer Länder einschränkt, verkleinert die Auswahl an Relays und ist leichter zu unterscheiden.</li>

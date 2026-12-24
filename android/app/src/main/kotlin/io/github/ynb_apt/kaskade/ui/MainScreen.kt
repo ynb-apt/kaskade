@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,21 +55,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import io.github.ynb_apt.kaskade.Countries
-import io.github.ynb_apt.kaskade.HISTORY
 import io.github.ynb_apt.kaskade.AppMode
 import io.github.ynb_apt.kaskade.AppRules
+import io.github.ynb_apt.kaskade.BridgeMode
+import io.github.ynb_apt.kaskade.Countries
 import io.github.ynb_apt.kaskade.ExitCheck
+import io.github.ynb_apt.kaskade.HISTORY
 import io.github.ynb_apt.kaskade.Hop
-import io.github.ynb_apt.kaskade.Verdict
 import io.github.ynb_apt.kaskade.MIN_RELAYS
 import io.github.ynb_apt.kaskade.Phase
 import io.github.ynb_apt.kaskade.R
 import io.github.ynb_apt.kaskade.RelayStats
 import io.github.ynb_apt.kaskade.Role
 import io.github.ynb_apt.kaskade.Selection
+import io.github.ynb_apt.kaskade.Spread
 import io.github.ynb_apt.kaskade.Status
+import io.github.ynb_apt.kaskade.Verdict
+import io.github.ynb_apt.kaskade.shareText
+import java.util.Locale
 import kotlin.math.max
 
 /** Was die Hauptansicht an die Activity meldet. */
@@ -87,7 +91,7 @@ fun MainScreen(
     selection: Selection,
     relays: RelayStats,
     version: String,
-    german: Boolean,
+    locale: Locale,
     actions: MainActions,
     extras: ExtrasState = ExtrasState(),
     extrasActions: ExtrasActions = ExtrasActions({}, {}, {}),
@@ -101,10 +105,10 @@ fun MainScreen(
             .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
         Header(version)
-        StatusPanel(status, german, extras.apps, actions)
-        PathPanel(status, selection, german, extras.wireguard)
-        CountriesPanel(selection, relays, actions)
-        ExtrasPanel(extras.profiles, extras.bridges, extras.apps, extrasActions, extras.wireguard)
+        StatusPanel(status, locale, extras.apps, actions)
+        PathPanel(status, selection, locale, extras.wireguard)
+        CountriesPanel(selection, relays, extras.bridges != BridgeMode.Off, actions)
+        ExtrasPanel(extras, extrasActions)
         Row(
             Modifier
                 .padding(top = 14.dp)
@@ -166,7 +170,7 @@ private fun Header(version: String) {
 }
 
 @Composable
-private fun StatusPanel(status: Status, german: Boolean, apps: AppRules, actions: MainActions) {
+private fun StatusPanel(status: Status, locale: Locale, apps: AppRules, actions: MainActions) {
     val haptics = LocalHapticFeedback.current
     val target = when (status.phase) {
         Phase.Off -> K.Faint
@@ -198,7 +202,7 @@ private fun StatusPanel(status: Status, german: Boolean, apps: AppRules, actions
                 val exit = status.circuit.getOrNull(2)?.cc
                 if (status.phase == Phase.Connected && exit != null) {
                     Text(
-                        "${flag(exit)} ${Countries.name(exit, german)}",
+                        "${flag(exit)} ${Countries.name(exit, locale)}",
                         Modifier.padding(top = 6.dp),
                         color = K.Exit,
                         fontWeight = FontWeight.Bold,
@@ -213,9 +217,9 @@ private fun StatusPanel(status: Status, german: Boolean, apps: AppRules, actions
             SegmentBar(status.bootstrap, Modifier.padding(top = 12.dp))
         }
         if (status.phase == Phase.Connected) {
-            Traffic(status, german, Modifier.padding(top = 12.dp))
+            Traffic(status, locale, Modifier.padding(top = 12.dp))
         }
-        if (status.phase == Phase.Connected) ExitCheckLine(status.exitCheck, german)
+        if (status.phase == Phase.Connected) ExitCheckLine(status.exitCheck, locale)
         status.warning?.let { Text("⚠ $it", Modifier.padding(top = 8.dp), color = K.Warn, style = MaterialTheme.typography.bodySmall) }
         status.error?.let { Text("✕ $it", Modifier.padding(top = 8.dp), color = K.Red, style = MaterialTheme.typography.bodySmall) }
         Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -247,8 +251,8 @@ private fun StatusPanel(status: Status, german: Boolean, apps: AppRules, actions
 
 /** Ergebnis von check.torproject.org: grün bei Treffer, rot bei falschem Land oder ohne Tor. */
 @Composable
-private fun ExitCheckLine(check: ExitCheck?, german: Boolean) {
-    val where = check?.cc?.let { "${flag(it)} ${Countries.name(it, german)}" } ?: "??"
+private fun ExitCheckLine(check: ExitCheck?, locale: Locale) {
+    val where = check?.cc?.let { "${flag(it)} ${Countries.name(it, locale)}" } ?: "??"
     val ip = check?.ip ?: "?"
     val (text, color) = when (check?.verdict) {
         null -> stringResource(R.string.check_running) to K.Dim
@@ -316,7 +320,7 @@ private fun StatusRing(status: Status, modifier: Modifier) {
             }
         }
         if (status.phase == Phase.Starting) {
-            Text("${status.bootstrap}%", color = K.Text, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+            Text(shareText(status.bootstrap / 100.0, uiLocale(), digits = 0), color = K.Text, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
         }
     }
 }
@@ -348,34 +352,36 @@ private fun SegmentBar(progress: Int, modifier: Modifier = Modifier) {
         val gap = 2.5.dp.toPx()
         val w = (size.width - gap * (n - 1)) / n
         val filled = (progress.coerceIn(0, 100) * n + 50) / 100
-        for (i in 0 until n) {
-            val color = when {
-                i < filled -> cascadeColor(i / (n - 1f))
-                i == filled -> cascadeColor(i / (n - 1f)).copy(alpha = 0.6f * blink)
-                else -> K.RowBg
+        inReadingDirection {
+            for (i in 0 until n) {
+                val color = when {
+                    i < filled -> cascadeColor(i / (n - 1f))
+                    i == filled -> cascadeColor(i / (n - 1f)).copy(alpha = 0.6f * blink)
+                    else -> K.RowBg
+                }
+                drawRoundRect(color, Offset(i * (w + gap), 0f), Size(w, size.height), CornerRadius(2.dp.toPx()))
             }
-            drawRoundRect(color, Offset(i * (w + gap), 0f), Size(w, size.height), CornerRadius(2.dp.toPx()))
         }
     }
 }
 
 /** Aktuelle Datenraten und die Kurve der letzten Minute (↓ Empfangen, ↑ Gesendet). */
 @Composable
-private fun Traffic(status: Status, german: Boolean, modifier: Modifier = Modifier) {
+private fun Traffic(status: Status, locale: Locale, modifier: Modifier = Modifier) {
     Column(modifier) {
         Row(verticalAlignment = Alignment.Bottom) {
-            Rate("↓", status.rxRates.lastOrNull() ?: 0, status.rx, K.Entry, german, Modifier.weight(1f))
-            Rate("↑", status.txRates.lastOrNull() ?: 0, status.tx, K.Exit, german, Modifier.weight(1f))
+            Rate("↓", status.rxRates.lastOrNull() ?: 0, status.rx, K.Entry, locale, Modifier.weight(1f))
+            Rate("↑", status.txRates.lastOrNull() ?: 0, status.tx, K.Exit, locale, Modifier.weight(1f))
         }
         TrafficGraph(status.rxRates, status.txRates, Modifier.padding(top = 8.dp).fillMaxWidth().height(52.dp))
     }
 }
 
 @Composable
-private fun Rate(arrow: String, rate: Long, total: Long, color: Color, german: Boolean, modifier: Modifier) {
+private fun Rate(arrow: String, rate: Long, total: Long, color: Color, locale: Locale, modifier: Modifier) {
     Column(modifier) {
-        Text("$arrow ${formatRate(rate, german)}", color = color, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
-        Text(formatBytes(total, german), color = K.Dim, style = MaterialTheme.typography.labelSmall)
+        Text("$arrow ${formatRate(rate, locale)}", color = color, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+        Text(formatBytes(total, locale), color = K.Dim, style = MaterialTheme.typography.labelSmall)
     }
 }
 
@@ -418,7 +424,7 @@ private fun TrafficGraph(rx: List<Long>, tx: List<Long>, modifier: Modifier) {
  * Mit WireGuard steht dessen Config hinter „Du“.
  */
 @Composable
-private fun PathPanel(status: Status, selection: Selection, german: Boolean, wireguard: String? = null) {
+private fun PathPanel(status: Status, selection: Selection, locale: Locale, wireguard: String? = null) {
     Panel(stringResource(R.string.path), accent = K.Exit) {
         val hops = status.circuit
         val roles = Role.entries
@@ -436,7 +442,7 @@ private fun PathPanel(status: Status, selection: Selection, german: Boolean, wir
                 .clip(RoundedCornerShape(6.dp))
                 .background(K.Bg.copy(alpha = 0.7f)),
         )
-        Cascade(status, selection, german, wireguard, Modifier.padding(top = 10.dp))
+        Cascade(status, selection, locale, wireguard, Modifier.padding(top = 10.dp))
         when {
             status.phase == Phase.Off -> Text(stringResource(R.string.path_off), Modifier.padding(top = 6.dp), color = K.Dim, style = MaterialTheme.typography.bodySmall)
             hops.isEmpty() -> Text(stringResource(R.string.path_waiting), Modifier.padding(top = 6.dp), color = K.Dim, style = MaterialTheme.typography.bodySmall)
@@ -450,57 +456,60 @@ private val Indent = 15.dp
 private val Rail = 14.dp
 
 @Composable
-private fun Cascade(status: Status, selection: Selection, german: Boolean, wireguard: String?, modifier: Modifier = Modifier) {
+private fun Cascade(status: Status, selection: Selection, locale: Locale, wireguard: String?, modifier: Modifier = Modifier) {
     val hops = status.circuit
     val live = status.phase == Phase.Connected && hops.isNotEmpty()
     val motion = rememberInfiniteTransition(label = "cascade")
     val flow by motion.animateFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "packets")
-    val colors = listOf(K.Faint) + K.Cascade + K.Vpn
-    val heights = listOf(EndRow, HopRow, HopRow, HopRow, EndRow)
     Box(modifier.fillMaxWidth()) {
-        Canvas(Modifier.matchParentSize()) {
-            val ys = heights.runningFold(0f) { acc, h -> acc + h.toPx() }
-            val nodes = heights.indices.map { i -> Offset((Rail / 2 + Indent * i).toPx(), (ys[i] + ys[i + 1]) / 2f) }
-            for (i in 0 until nodes.size - 1) {
-                val a = nodes[i]
-                val b = nodes[i + 1]
-                val corner = Offset(a.x, b.y)
-                val stairs = Path().apply {
-                    moveTo(a.x, a.y)
-                    lineTo(corner.x, corner.y)
-                    lineTo(b.x, b.y)
-                }
-                val c = colors[i + 1]
-                drawPath(stairs, (if (live) c else K.Border).copy(alpha = if (live) 0.55f else 0.8f), style = Stroke(1.6.dp.toPx(), join = StrokeJoin.Round))
-                if (live) {
-                    // Zwei Pakete je Stufe, versetzt, damit es wie ein Strom aussieht.
-                    val down = corner.y - a.y
-                    val across = b.x - corner.x
-                    for (k in 0..1) {
-                        val t = (flow + k * 0.5f + i * 0.17f) % 1f
-                        val d = t * (down + across)
-                        val p = if (d <= down) Offset(a.x, a.y + d) else Offset(corner.x + (d - down), b.y)
-                        drawCircle(c.copy(alpha = 0.35f), 4.dp.toPx(), p)
-                        drawCircle(c, 2.dp.toPx(), p)
-                    }
-                }
-            }
-            for ((i, p) in nodes.withIndex()) {
-                val c = colors[i]
-                val on = live || i == 0
-                if (i in 1..3 && live) drawCircle(c.copy(alpha = 0.22f), 8.dp.toPx(), p)
-                drawCircle(K.Card, 5.5.dp.toPx(), p)
-                drawCircle(if (on) c else K.Border, 5.5.dp.toPx(), p, style = Stroke(2.dp.toPx()))
-                if (on && i in 1..3) drawCircle(c, 2.8.dp.toPx(), p)
-            }
-        }
+        Canvas(Modifier.matchParentSize()) { inReadingDirection { drawCascade(live, flow) } }
         Column {
             EndLine(0, stringResource(R.string.you), wireguard?.let { stringResource(R.string.via_wireguard, it) })
             for ((i, r) in Role.entries.withIndex()) {
-                HopLine(i + 1, r, hops.getOrNull(i), selection.get(r), german)
+                HopLine(i + 1, r, hops.getOrNull(i), selection.get(r), locale)
             }
             EndLine(4, stringResource(R.string.internet))
         }
+    }
+}
+
+/** Die Treppe neben den Zeilen: je Station ein Kreis, dazwischen Linien, auf denen Pakete fließen. */
+private fun DrawScope.drawCascade(live: Boolean, flow: Float) {
+    val colors = listOf(K.Faint) + K.Cascade + K.Vpn
+    val heights = listOf(EndRow, HopRow, HopRow, HopRow, EndRow)
+    val ys = heights.runningFold(0f) { acc, h -> acc + h.toPx() }
+    val nodes = heights.indices.map { i -> Offset((Rail / 2 + Indent * i).toPx(), (ys[i] + ys[i + 1]) / 2f) }
+    for (i in 0 until nodes.size - 1) {
+        val a = nodes[i]
+        val b = nodes[i + 1]
+        val corner = Offset(a.x, b.y)
+        val stairs = Path().apply {
+            moveTo(a.x, a.y)
+            lineTo(corner.x, corner.y)
+            lineTo(b.x, b.y)
+        }
+        val c = colors[i + 1]
+        drawPath(stairs, (if (live) c else K.Border).copy(alpha = if (live) 0.55f else 0.8f), style = Stroke(1.6.dp.toPx(), join = StrokeJoin.Round))
+        if (live) {
+            // Zwei Pakete je Stufe, versetzt, damit es wie ein Strom aussieht.
+            val down = corner.y - a.y
+            val across = b.x - corner.x
+            for (k in 0..1) {
+                val t = (flow + k * 0.5f + i * 0.17f) % 1f
+                val d = t * (down + across)
+                val p = if (d <= down) Offset(a.x, a.y + d) else Offset(corner.x + (d - down), b.y)
+                drawCircle(c.copy(alpha = 0.35f), 4.dp.toPx(), p)
+                drawCircle(c, 2.dp.toPx(), p)
+            }
+        }
+    }
+    for ((i, p) in nodes.withIndex()) {
+        val c = colors[i]
+        val on = live || i == 0
+        if (i in 1..3 && live) drawCircle(c.copy(alpha = 0.22f), 8.dp.toPx(), p)
+        drawCircle(K.Card, 5.5.dp.toPx(), p)
+        drawCircle(if (on) c else K.Border, 5.5.dp.toPx(), p, style = Stroke(2.dp.toPx()))
+        if (on && i in 1..3) drawCircle(c, 2.8.dp.toPx(), p)
     }
 }
 
@@ -517,7 +526,7 @@ private fun EndLine(level: Int, text: String, via: String? = null) {
 }
 
 @Composable
-private fun HopLine(level: Int, role: Role, hop: Hop?, planned: List<String>, german: Boolean) {
+private fun HopLine(level: Int, role: Role, hop: Hop?, planned: List<String>, locale: Locale) {
     Column(
         Modifier.height(HopRow).fillMaxWidth().padding(start = textStart(level)),
         verticalArrangement = Arrangement.Center,
@@ -527,7 +536,7 @@ private fun HopLine(level: Int, role: Role, hop: Hop?, planned: List<String>, ge
                 roleLabel(role).uppercase(),
                 color = role.color(),
                 fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
+                style = spacedLabel(),
             )
             if (hop != null) {
                 Text(
@@ -547,7 +556,7 @@ private fun HopLine(level: Int, role: Role, hop: Hop?, planned: List<String>, ge
                 hop == null && planned.isEmpty() -> stringResource(R.string.automatic)
                 hop == null -> planned.joinToString("  ") { "${flag(it)} ${it.uppercase()}" }
                 cc == null -> "?"
-                else -> "${flag(cc)} ${cc.uppercase()}  ${Countries.name(cc, german)}"
+                else -> "${flag(cc)} ${cc.uppercase()}  ${Countries.name(cc, locale)}"
             },
             color = if (hop == null) K.Dim else K.Text,
             fontWeight = FontWeight.Bold,
@@ -559,7 +568,8 @@ private fun HopLine(level: Int, role: Role, hop: Hop?, planned: List<String>, ge
 }
 
 @Composable
-private fun CountriesPanel(selection: Selection, relays: RelayStats, actions: MainActions) {
+private fun CountriesPanel(selection: Selection, relays: RelayStats, bridges: Boolean, actions: MainActions) {
+    val spread = remember(selection, relays, bridges) { if (relays.isEmpty || selection.isEmpty) null else Spread(selection, relays, bridges) }
     Panel(stringResource(R.string.countries), accent = K.Middle) {
         for ((i, tab) in Tab.entries.withIndex()) {
             if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(K.Border.copy(alpha = 0.45f)))
@@ -579,7 +589,7 @@ private fun CountriesPanel(selection: Selection, relays: RelayStats, actions: Ma
                         tab.label().uppercase(),
                         color = color,
                         fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
+                        style = spacedLabel(),
                     )
                     val preset = if (tab == Tab.Exclude) selection.presetName() else null
                     val summary = when {
@@ -595,17 +605,37 @@ private fun CountriesPanel(selection: Selection, relays: RelayStats, actions: Ma
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
-                val available = tab.role?.takeIf { !relays.isEmpty }?.let { selection.available(it, relays) }
-                if (available != null) {
-                    val few = available < MIN_RELAYS
-                    Text(
-                        (if (few) "⚠ " else "") + pluralStringResource(countLabel(tab), available, available),
-                        Modifier.padding(start = 8.dp),
-                        color = if (few) K.Warn else K.Dim,
-                        style = MaterialTheme.typography.labelSmall,
-                    )
+                // Was übrig bleibt: passende Relays und ihr Anteil an Tors Kapazität.
+                val left = tab.role?.let { spread?.get(it) }?.takeIf { it.share < 1 }
+                if (left != null) {
+                    val few = list.isNotEmpty() && left.relays < MIN_RELAYS
+                    Column(Modifier.padding(start = 8.dp), horizontalAlignment = Alignment.End) {
+                        Text(
+                            (if (few) "⚠ " else "") + pluralStringResource(countLabel(tab), left.relays, left.relays),
+                            color = if (few) K.Warn else K.Dim,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                        Text(shareText(left.share, uiLocale()), color = K.Faint, style = MaterialTheme.typography.labelSmall)
+                    }
+                } else if (tab == Tab.Entry && bridges) {
+                    Text(stringResource(R.string.bridge), Modifier.padding(start = 8.dp), color = K.Entry, style = MaterialTheme.typography.labelSmall)
                 }
                 Text("  ›", color = K.Dim, style = MaterialTheme.typography.titleMedium)
+            }
+        }
+        if (spread != null) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(K.Border.copy(alpha = 0.45f)))
+            Column(Modifier.padding(top = 10.dp)) {
+                Text(
+                    stringResource(R.string.spread).uppercase(),
+                    color = K.Faint,
+                    fontWeight = FontWeight.Bold,
+                    style = spacedLabel(),
+                )
+                SpreadLine(spread)
+                spreadHint(spread, selection)?.let {
+                    Text(it, Modifier.padding(top = 4.dp), color = K.Warn, style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
     }
